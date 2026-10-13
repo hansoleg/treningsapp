@@ -141,8 +141,11 @@ function appendItems(items) {
   scrollToBottom();
 }
 
+let currentConvId = null; // samtalen som vises nå
+
 async function loadChat() {
-  const { items } = await api("/api/chat");
+  const { conversation_id, items } = await api("/api/chat");
+  currentConvId = conversation_id;
   chatLog.innerHTML = items.length ? "" :
     `<p class="empty-chat">Fortell hva du har trent, eller spør om råd.</p>`;
   appendItems(items);
@@ -178,9 +181,16 @@ async function sendMessage() {
   scrollToBottom();
   $("#send-btn").disabled = true;
   try {
-    const { items } = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
+    const { conversation_id, items } = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
     $("#thinking")?.remove();
-    appendItems(items);
+    if (currentConvId !== null && conversation_id !== currentConvId) {
+      // Serveren startet en ny samtale (f.eks. etter en oppdatering av appen): vis den i stedet.
+      await loadChat();
+      chatLog.insertAdjacentHTML("afterbegin", `<div class="chat-note">Ny samtale startet</div>`);
+    } else {
+      currentConvId = conversation_id;
+      appendItems(items);
+    }
   } catch (err) {
     $("#thinking")?.remove();
     chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);

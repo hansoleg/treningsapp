@@ -11,6 +11,7 @@ for at vi stapper all historikk inn i hver forespørsel. I tillegg får den et
 kort sammendrag (lagrede fakta + siste to uker) i starten av hver samtale.
 """
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -261,6 +262,17 @@ TOOL_DEFS = [
 ]
 
 
+# Fingeravtrykk av alt som ligger "foran" samtalen hos API-et. Claude binder tankeblokkene
+# sine til nøyaktig disse instruksjonene og verktøyene, så når de endres i en ny versjon
+# av appen, kan en gammel samtale ikke fortsettes. Da starter vi en ny i stedet.
+PROMPT_VERSION = hashlib.sha256(
+    json.dumps([ai.MODEL, SYSTEM_PROMPT, TOOL_DEFS], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def start_conversation() -> int:
+    return db.new_conversation(PROMPT_VERSION)
+
+
 def execute_tool(name: str, raw_input: dict) -> tuple[str, list, bool]:
     """Kjører et verktøy. Returnerer (resultattekst, kort til appen, is_error)."""
     tool = TOOLS.get(name)
@@ -369,7 +381,7 @@ def context_snapshot(today: date) -> str:
 def active_conversation_id() -> int | None:
     """Siste samtale, med mindre den har ligget stille lenge."""
     latest = db.latest_conversation()
-    if not latest:
+    if not latest or latest["prompt_version"] != PROMPT_VERSION:
         return None
     last = datetime.fromisoformat(latest["last_activity"]).replace(tzinfo=timezone.utc)
     if datetime.now(timezone.utc) - last > NEW_CONVERSATION_AFTER:
@@ -387,7 +399,7 @@ def ui_items(conversation_id: int) -> list[dict]:
 
 def run_turn(text: str) -> dict:
     """Én melding fra brukeren i den pågående samtalen."""
-    conv_id = active_conversation_id() or db.new_conversation()
+    conv_id = active_conversation_id() or start_conversation()
     return run_agent(conv_id, text)
 
 
@@ -422,13 +434,19 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
             tools=TOOL_DEFS,
             messages=messages,
             output_config={"effort": "medium"},
+            # Sikkerhetsnett: hvis en gammel tankeblokk ikke passer med samtalen lenger,
+            # dropper API-et den i stedet for å avvise hele forespørselen.
+            thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
             # Prompt caching: gjentatte deler (system, verktøy, tidligere meldinger)
             # blir mye billigere fra andre kall og utover.
             cache_control={"type": "ephemeral"},
             # Hvis modellen skulle avslå, prøver API-et automatisk en annen modell.
-            betas=["server-side-fallback-2026-07-01"],
+            betas=["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
             fallbacks="default",
         )
+        dropped = getattr(response, "input_transformations", None)
+        if dropped:
+            log.warning("API droppet tankeblokker: %s", dropped)
         usage["in"] += response.usage.input_tokens
         usage["cache_write"] += response.usage.cache_creation_input_tokens or 0
         usage["cache_read"] += response.usage.cache_read_input_tokens or 0

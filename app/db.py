@@ -90,8 +90,9 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
 
 -- Chat: én samtale har mange meldinger
 CREATE TABLE IF NOT EXISTS conversations (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    prompt_version TEXT,                  -- fingeravtrykk av instruksjoner + verktøy (se chat.py)
+    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS chat_messages (
@@ -122,6 +123,10 @@ def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
         migrate_day_plan(conn)
+        # Migrering: eldre databaser mangler prompt_version-kolonnen
+        columns = [r["name"] for r in conn.execute("PRAGMA table_info(conversations)")]
+        if "prompt_version" not in columns:
+            conn.execute("ALTER TABLE conversations ADD COLUMN prompt_version TEXT")
 
 
 def migrate_day_plan(conn: sqlite3.Connection) -> None:
@@ -231,16 +236,17 @@ def delete_memory(memory_id: int) -> bool:
 
 # ---------- Samtaler ----------
 
-def new_conversation() -> int:
+def new_conversation(prompt_version: str | None = None) -> int:
     with connect() as conn:
-        return conn.execute("INSERT INTO conversations DEFAULT VALUES").lastrowid
+        return conn.execute("INSERT INTO conversations (prompt_version) VALUES (?)",
+                            (prompt_version,)).lastrowid
 
 
 def latest_conversation() -> dict | None:
     """Siste samtale, med tidspunkt for siste melding."""
     with connect() as conn:
         row = conn.execute(
-            """SELECT c.id, COALESCE(MAX(m.created_at), c.created_at) AS last_activity
+            """SELECT c.id, c.prompt_version, COALESCE(MAX(m.created_at), c.created_at) AS last_activity
                FROM conversations c LEFT JOIN chat_messages m ON m.conversation_id = c.id
                GROUP BY c.id ORDER BY c.id DESC LIMIT 1""").fetchone()
         return dict(row) if row else None

@@ -115,7 +115,7 @@ def chat_post(req: ChatRequest) -> dict:
 
 @app.post("/api/chat/new")
 def chat_new() -> dict:
-    return {"conversation_id": db.new_conversation()}
+    return {"conversation_id": chat.start_conversation()}
 
 
 @app.get("/api/memories")

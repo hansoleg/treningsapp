@@ -49,7 +49,7 @@ def generate_and_send(force: bool = False) -> dict:
         prev_to=(monday - timedelta(days=1)).isoformat(),
         week_from=key,
     )
-    result = chat.run_agent(db.new_conversation(), prompt, show_user=False)
+    result = chat.run_agent(chat.start_conversation(), prompt, show_user=False)
     body = "\n\n".join(i["text"] for i in result["items"] if i["kind"] == "assistant").strip()
     if not body:
         raise RuntimeError("AI-en ga ingen rapporttekst")
