@@ -185,6 +185,31 @@ def exercises() -> list[str]:
     return db.exercise_names()
 
 
+class NotesUpdate(BaseModel):
+    notes: str | None = None
+
+
+@app.patch("/api/sessions/{session_id}")
+def session_notes(session_id: int, req: NotesUpdate) -> dict:
+    """Kommentar på en økt."""
+    if not db.set_session_notes(session_id, (req.notes or "").strip()):
+        raise HTTPException(404, "Fant ikke økten")
+    return {"ok": True}
+
+
+@app.patch("/api/exercises/{exercise_id}")
+def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
+    """Kommentar på en øvelse."""
+    if not db.set_exercise_notes(exercise_id, (req.notes or "").strip()):
+        raise HTTPException(404, "Fant ikke øvelsen")
+    return {"ok": True}
+
+
+@app.get("/api/progress/overview")
+def progress_overview() -> list[dict]:
+    return progression.overview(db.exercise_names(), db.exercise_history)
+
+
 @app.get("/api/progress")
 def progress(name: str) -> dict:
     history = db.exercise_history(name)

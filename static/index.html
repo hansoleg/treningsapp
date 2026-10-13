@@ -27,7 +27,11 @@
     </form>
   </div>
 
-  <header><h1 id="view-title">Trener</h1></header>
+  <header>
+    <h1 id="view-title">Trener</h1>
+    <button id="profile-btn" class="icon-btn" aria-label="Profil og innstillinger">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg></button>
+  </header>
 
   <main>
     <!-- TRENER (chat) -->
@@ -48,22 +52,14 @@
       <div id="week-list"></div>
     </section>
 
-    <!-- LOGG (historikk + progresjon) -->
-    <section id="view-log" class="view">
-      <div id="exercise-chips" class="chips"></div>
-      <div id="history-list"></div>
+    <!-- PROGRESJON -->
+    <section id="view-progress" class="view">
+      <div id="progress-list"></div>
     </section>
 
-    <!-- PROFIL -->
-    <section id="view-profile" class="view">
-      <h2 class="section-title">Dette husker treneren</h2>
-      <div id="memory-list"></div>
-      <h2 class="section-title">Ukesbrev</h2>
-      <div class="card">
-        <p class="meta">Kommer på e-post mandag morgen.</p>
-        <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
-        <p id="report-status" class="meta"></p>
-      </div>
+    <!-- LOGG (alle økter; trykk for å kommentere) -->
+    <section id="view-log" class="view">
+      <div id="history-list"></div>
     </section>
   </main>
 
@@ -93,12 +89,12 @@
     <button data-view="plan">
       <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M4 18h3"/></svg>
       <span>Plan</span></button>
-    <button data-view="log">
+    <button data-view="progress">
       <svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-4 3 3 7-7"/><path d="M15 7h4v4"/></svg>
+      <span>Progresjon</span></button>
+    <button data-view="log">
+      <svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6M9 11h4"/></svg>
       <span>Logg</span></button>
-    <button data-view="profile">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
-      <span>Profil</span></button>
   </nav>
 
   <script src="app.js"></script>

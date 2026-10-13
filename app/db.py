@@ -197,7 +197,7 @@ def exercise_history(name: str) -> list[dict]:
     """Alle loggførte forekomster av én øvelse, eldste først."""
     with connect() as conn:
         return [dict(r) for r in conn.execute(
-            """SELECT s.date, s.type, s.rpe, e.*
+            """SELECT s.date, s.type, s.rpe, s.notes AS session_notes, e.*
                FROM exercises e JOIN sessions s ON s.id = e.session_id
                WHERE e.name = ?
                ORDER BY s.date, e.id""", (name,))]
@@ -388,3 +388,25 @@ def save_report(week_start: str, body: str) -> None:
 def mark_report_sent(week_start: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE weekly_reports SET sent_at = datetime('now') WHERE week_start = ?", (week_start,))
+
+
+# ---------- Kommentarer ----------
+
+def set_session_notes(session_id: int, notes: str | None) -> bool:
+    with connect() as conn:
+        return conn.execute("UPDATE sessions SET notes = ? WHERE id = ?",
+                            (notes or None, session_id)).rowcount > 0
+
+
+def set_exercise_notes(exercise_id: int, notes: str | None) -> bool:
+    with connect() as conn:
+        return conn.execute("UPDATE exercises SET notes = ? WHERE id = ?",
+                            (notes or None, exercise_id)).rowcount > 0
+
+
+def first_exercise_id(session_id: int, name: str) -> int | None:
+    """Første rad med dette øvelsesnavnet i økta (ignorerer store/små bokstaver)."""
+    with connect() as conn:
+        row = conn.execute("""SELECT id FROM exercises WHERE session_id = ? AND lower(name) = lower(?)
+                              ORDER BY id LIMIT 1""", (session_id, name)).fetchone()
+        return row["id"] if row else None

@@ -48,6 +48,8 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
+- Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
+Ta hensyn til kommentarer i historikken når du gir råd.
 
 Minne og mål:
 - Mål (grad, tur, styrke, form) lagres med set_goal og endres med update_goal. Spør etter måldato hvis den mangler.
@@ -104,6 +106,12 @@ class GetSessionsInput(BaseModel):
     type: Optional[ai.SessionType] = None
 
 
+class SetNotesInput(BaseModel):
+    session_id: int
+    exercise_name: Optional[str] = Field(None, description="Øvelsen kommentaren gjelder, eller null for hele økta")
+    notes: str = Field(description="Hele kommentaren slik den skal stå (erstatter eventuell gammel)")
+
+
 class ExerciseHistoryInput(BaseModel):
     name: str = Field(description="Eksakt øvelsesnavn")
 
@@ -139,6 +147,20 @@ def tool_delete_session(args: DeleteSessionInput):
         raise ToolError(f"Fant ingen økt med id {args.session_id}")
     return f"Slettet økt {args.session_id}", [
         {"kind": "note", "text": f"🗑 Slettet: {session['title']} ({session['date']})"}]
+
+
+def tool_set_notes(args: SetNotesInput):
+    if args.exercise_name:
+        ex_id = db.first_exercise_id(args.session_id, args.exercise_name)
+        if ex_id is None:
+            raise ToolError(f"Fant ikke øvelsen '{args.exercise_name}' i økt {args.session_id}")
+        db.set_exercise_notes(ex_id, args.notes)
+        target = args.exercise_name
+    else:
+        if not db.set_session_notes(args.session_id, args.notes):
+            raise ToolError(f"Fant ingen økt med id {args.session_id}")
+        target = "økta"
+    return "Kommentar lagret.", [{"kind": "note", "text": f"💬 Kommentar på {target}: {args.notes}"}]
 
 
 def tool_get_sessions(args: GetSessionsInput):
@@ -243,6 +265,7 @@ class Tool:
 TOOLS: dict[str, Tool] = {
     "log_sessions": Tool("Lagre én eller flere gjennomførte treningsøkter.", LogSessionsInput, tool_log_sessions),
     "delete_session": Tool("Slette en lagret økt (brukes ved retting).", DeleteSessionInput, tool_delete_session),
+    "set_notes": Tool("Lagre en kommentar på en økt eller en øvelse i økta.", SetNotesInput, tool_set_notes),
     "get_sessions": Tool("Hente økter i en datoperiode, valgfritt filtrert på type.", GetSessionsInput, tool_get_sessions),
     "get_exercise_history": Tool("All historikk for én øvelse, pluss et regelbasert progresjonsforslag.",
                                  ExerciseHistoryInput, tool_exercise_history),

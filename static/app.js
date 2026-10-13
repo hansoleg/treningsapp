@@ -61,7 +61,7 @@ function monthYear(iso) {
 const CHECK_SVG = `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 
 // Settene i én øvelse som tekst: "6×10s · +12 kg"
-function setsText(e, type = e.type) {
+function setsText(e, type = e.type, withNotes = true) {
   const parts = [];
   if (e.sets && e.reps) parts.push(`${e.sets}×${e.reps}`);
   else if (e.sets && e.duration_s) parts.push(`${e.sets}×${e.duration_s}s`);
@@ -74,28 +74,30 @@ function setsText(e, type = e.type) {
   if (e.grip && !e.name.toLowerCase().includes(e.grip.toLowerCase())) parts.push(e.grip);
   if (e.distance_km != null) parts.push(`${e.distance_km} km`);
   if (e.grade && !e.name.includes(e.grade)) parts.push(e.grade);
-  if (e.notes) parts.push(e.notes);
+  if (withNotes && e.notes) parts.push(e.notes);
   return parts.join(" · ");
 }
 
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
-function sessionCard(s, action = "") {
+function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
   if (s.rpe) meta.push(`RPE ${s.rpe}`);
   // Samme øvelse flere ganger (f.eks. 60 kg og så 62 kg) blir én linje
   const groups = [];
   for (const e of s.exercises) {
-    const g = groups.find((x) => x.name === e.name);
-    if (g) g.sets.push(setsText(e, s.type));
-    else groups.push({ name: e.name, sets: [setsText(e, s.type)] });
+    let g = groups.find((x) => x.name === e.name);
+    if (!g) groups.push(g = { name: e.name, sets: [], notes: [] });
+    g.sets.push(setsText(e, s.type, false));
+    if (e.notes) g.notes.push(e.notes);
   }
   const exercises = groups.map((g) => `<li>
       <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>
-      <span class="ex-sets">${esc(g.sets.filter(Boolean).join(", "))}</span></li>`).join("");
+      <span class="ex-sets">${esc(g.sets.filter(Boolean).join(", "))}</span>
+      ${g.notes.length ? `<div class="ex-note">${esc(g.notes.join("; "))}</div>` : ""}</li>`).join("");
   // Tittelen droppes når den bare gjentar navnet på eneste øvelse ("Benkpress" / "Benkpress")
   const showTitle = !(groups.length === 1 && groups[0].name.toLowerCase() === s.title.toLowerCase());
-  return `<div class="card session">
+  return `<div class="card session" ${editable ? `data-edit-session="${s.id}"` : ""}>
       <div class="session-head"><span class="tag">${esc(s.type)}</span>
         <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
@@ -106,7 +108,7 @@ function sessionCard(s, action = "") {
 
 // ---------- Navigasjon mellom faner ----------
 
-const titles = { chat: "Trener", plan: "Plan", log: "Logg", profile: "Profil" };
+const titles = { chat: "Trener", plan: "Plan", progress: "Progresjon", log: "Logg" };
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -118,8 +120,8 @@ function showView(name) {
   window.scrollTo({ top: 0 });
   if (name === "chat") scrollToBottom();
   if (name === "plan") loadPlan();
+  if (name === "progress") loadProgressList();
   if (name === "log") loadLog();
-  if (name === "profile") loadMemories();
 }
 
 document.querySelectorAll("nav button").forEach((b) =>
@@ -408,40 +410,139 @@ async function loadWeek(justToggled = null) {
     }));
 }
 
-// ---------- Logg (historikk + progresjon) ----------
+// ---------- Ark (glir opp fra bunnen) ----------
+
+function openSheet(title, html) {
+  $("#sheet-title").textContent = title;
+  $("#sheet-body").innerHTML = html;
+  $("#sheet").hidden = false;
+  $(".sheet-panel").scrollTop = 0;
+}
+
+function closeSheet() { $("#sheet").hidden = true; }
+
+// ---------- Progresjon ----------
+
+// Liten graf uten akser (sparkline) for oversikten
+function sparkline(points) {
+  if (points.length < 2) return `<svg class="spark" viewBox="0 0 72 28"></svg>`;
+  const ys = points.map((p) => p.weight_kg);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  if (min === max) { min -= 1; max += 1; }
+  const t = (p) => new Date(p.date + "T12:00").getTime();
+  const t0 = t(points[0]), t1 = t(points.at(-1));
+  const pts = points.map((p) => `${2 + ((t(p) - t0) / (t1 - t0)) * 68},${3 + (1 - (p.weight_kg - min) / (max - min)) * 22}`);
+  return `<svg class="spark" viewBox="0 0 72 28"><polyline points="${pts.join(" ")}"/></svg>`;
+}
+
+async function loadProgressList() {
+  const list = $("#progress-list");
+  const rows = await api("/api/progress/overview");
+  if (!rows.length) {
+    list.innerHTML = `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
+    return;
+  }
+  list.innerHTML = `<div class="card">${rows.map((r) => {
+    let latest, delta = "";
+    if (r.last) {
+      const l = r.last;
+      const reps = l.duration_s ? `${l.sets ? `${l.sets}×` : ""}${l.duration_s}s` : l.reps ? `× ${l.reps}` : "";
+      latest = `${kg(l.weight_kg, r.added)} ${reps} · ${formatDate(r.last_date)}`;
+      if (r.change_4w != null) {
+        const c = r.change_4w;
+        delta = c > 0 ? `<span class="delta up">▲ ${c} kg</span>`
+          : c < 0 ? `<span class="delta down">▼ ${Math.abs(c)} kg</span>`
+          : `<span class="delta flat">± 0</span>`;
+      } else {
+        delta = `<span class="delta flat"></span>`;
+      }
+    } else {
+      latest = `${r.sessions} økt${r.sessions > 1 ? "er" : ""} · sist ${formatDate(r.last_date)}`;
+    }
+    return `<button class="progress-row" data-exercise="${esc(r.name)}">
+      <div class="info"><div class="name">${esc(r.name)}</div><div class="latest">${esc(latest)}</div></div>
+      ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
+  }).join("")}</div>
+  <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
+}
+
+// ---------- Logg ----------
+
+let loggedSessions = {}; // id -> økt, så redigeringsarket har dataene
 
 async function loadLog() {
+  const list = $("#history-list");
   try {
-    const [names, sessions] = await Promise.all([api("/api/exercises"), api("/api/sessions")]);
-    $("#exercise-chips").innerHTML = names.map((n) =>
-      `<button class="chip" data-exercise="${esc(n)}">${esc(n)}</button>`).join("");
-    const list = $("#history-list");
-    if (!sessions.length) {
-      list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
-      return;
-    }
-    list.innerHTML = sessions.map((s) =>
-      sessionCard(s, `<button class="link-btn danger" data-delete="${s.id}">Slett</button>`)).join("");
-    list.querySelectorAll("[data-delete]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        if (!confirm("Slette denne økten?")) return;
-        await api(`/api/sessions/${b.dataset.delete}`, { method: "DELETE" });
-        loadLog();
-      }));
+    const sessions = await api("/api/sessions");
+    loggedSessions = Object.fromEntries(sessions.map((s) => [s.id, s]));
+    list.innerHTML = sessions.length
+      ? sessions.map((s) => sessionCard(s, "", true)).join("") +
+        `<p class="hint">Trykk på en økt for å legge til kommentarer.</p>`
+      : `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
   } catch (err) {
-    $("#history-list").innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
   }
+}
+
+// Redigeringsark: kommentar på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
+function openEditSession(id) {
+  const s = loggedSessions[id];
+  if (!s) return;
+  const groups = [];
+  for (const e of s.exercises) {
+    const g = groups.find((x) => x.name === e.name);
+    if (g) g.rows.push(e); else groups.push({ name: e.name, rows: [e] });
+  }
+  const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
+  const html = `<form id="edit-form">
+      <p class="meta">${esc(s.type)} · ${esc(formatDate(s.date))}</p>
+      <label class="field"><span class="field-label"><strong>Kommentar til økta</strong></span>
+        <textarea id="edit-session-notes" rows="2" placeholder="Hvordan føltes økta?">${esc(s.notes || "")}</textarea></label>
+      ${groups.map((g, i) => `<label class="field"><span class="field-label"><strong>${esc(g.name)}</strong>
+          <span class="meta">${esc(g.rows.map((r) => setsText(r, s.type, false)).join(", "))}</span></span>
+        <textarea data-group="${i}" rows="1" placeholder="Kommentar …">${esc(notesOf(g))}</textarea></label>`).join("")}
+      <div class="sheet-actions">
+        <button class="primary" type="submit">Lagre</button>
+        <button class="link-btn danger" type="button" id="delete-session-btn">Slett økt</button>
+      </div></form>`;
+  openSheet(s.title, html);
+
+  $("#edit-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const calls = [];
+    const sessionNotes = $("#edit-session-notes").value.trim();
+    if (sessionNotes !== (s.notes || "")) {
+      calls.push(api(`/api/sessions/${s.id}`, { method: "PATCH", body: JSON.stringify({ notes: sessionNotes }) }));
+    }
+    document.querySelectorAll("#edit-form [data-group]").forEach((ta) => {
+      const g = groups[Number(ta.dataset.group)];
+      if (ta.value.trim() === notesOf(g)) return;
+      // Kommentaren lagres på første rad; eventuelle gamle notater på de andre radene fjernes
+      g.rows.forEach((r, j) => calls.push(api(`/api/exercises/${r.id}`, {
+        method: "PATCH", body: JSON.stringify({ notes: j === 0 ? ta.value.trim() : "" }),
+      })));
+    });
+    await Promise.all(calls);
+    closeSheet();
+    loadLog();
+  });
+  $("#delete-session-btn").addEventListener("click", async () => {
+    if (!confirm("Slette denne økten?")) return;
+    await api(`/api/sessions/${s.id}`, { method: "DELETE" });
+    closeSheet();
+    loadLog();
+  });
 }
 
 // Trykk på et øvelsesnavn hvor som helst (chat, logg, knapperad) åpner progresjonen.
 document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-close-sheet]")) return closeSheet();
   const ex = e.target.closest("[data-exercise]");
-  if (ex) openProgress(ex.dataset.exercise);
-  if (e.target.closest("[data-close-sheet]")) closeSheet();
+  if (ex) return openProgress(ex.dataset.exercise);
+  const card = e.target.closest("[data-edit-session]");
+  if (card) openEditSession(Number(card.dataset.editSession));
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
-
-function closeSheet() { $("#sheet").hidden = true; }
 
 // Én rad per dag: settet med høyest vekt (ved likt: flest reps). Samme som top_sets_by_day() i Python.
 function topSetsByDay(history) {
@@ -457,9 +558,7 @@ function topSetsByDay(history) {
 }
 
 async function openProgress(name) {
-  $("#sheet-title").textContent = name;
-  $("#sheet-body").innerHTML = `<p class="hint">Laster …</p>`;
-  $("#sheet").hidden = false;
+  openSheet(name, `<p class="hint">Laster …</p>`);
   const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
   const h = data.history;
   let html = "";
@@ -476,9 +575,13 @@ async function openProgress(name) {
   // Tabell: én rad per dag, nyeste først, med alle settene den dagen
   const days = [...new Set(h.map((e) => e.date))].sort().reverse();
   html += `<div class="card"><table>
-    ${days.map((d) => `<tr><td>${esc(formatDate(d))}</td><td>${
-      h.filter((e) => e.date === d).map((e) => esc(setsText(e))).join("<br>")
-    }</td></tr>`).join("")}
+    ${days.map((d) => {
+      const rows = h.filter((e) => e.date === d);
+      // Kommentarer for dagen: på øvelsen og på økta (samme økt-kommentar bare én gang)
+      const notes = [...new Set([...rows.map((e) => e.notes), ...rows.map((e) => e.session_notes)].filter(Boolean))];
+      return `<tr><td>${esc(formatDate(d))}</td><td>${rows.map((e) => esc(setsText(e, e.type, false))).join("<br>")}
+        ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}</td></tr>`;
+    }).join("")}
   </table></div>`;
   $("#sheet-body").innerHTML = html;
 }
@@ -507,35 +610,42 @@ function chart(points) {
   </svg>`;
 }
 
-// ---------- Profil ----------
+// ---------- Profil (ark fra ikonet øverst til høyre) ----------
 
-async function loadMemories() {
-  const list = $("#memory-list");
+$("#profile-btn").addEventListener("click", openProfile);
+
+async function openProfile() {
+  openSheet("Profil", `<p class="hint">Laster …</p>`);
   const memories = await api("/api/memories");
-  list.innerHTML = memories.length
-    ? `<div class="card">${memories.map((m) => `<div class="memory plan-item"><span>${esc(m.text)}</span>
-        <button class="link-btn danger" data-forget="${m.id}">Slett</button></div>`).join("")}</div>`
-    : `<p class="hint">Ingenting ennå. Fortell treneren om skader, utstyr eller faste avtaler.</p>`;
-  list.querySelectorAll("[data-forget]").forEach((b) =>
+  $("#sheet-body").innerHTML = `
+    <h2 class="section-title">Dette husker treneren</h2>
+    ${memories.length
+      ? `<div class="card">${memories.map((m) => `<div class="memory plan-item"><span>${esc(m.text)}</span>
+          <button class="link-btn danger" data-forget="${m.id}">Slett</button></div>`).join("")}</div>`
+      : `<p class="hint">Ingenting ennå. Fortell treneren om skader, utstyr eller faste avtaler.</p>`}
+    <h2 class="section-title">Ukesbrev</h2>
+    <div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
+      <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
+      <p id="report-status" class="meta"></p></div>`;
+  $("#sheet-body").querySelectorAll("[data-forget]").forEach((b) =>
     b.addEventListener("click", async () => {
       await api(`/api/memories/${b.dataset.forget}`, { method: "DELETE" });
-      loadMemories();
+      openProfile();
     }));
+  $("#send-report-btn").addEventListener("click", async () => {
+    const btn = $("#send-report-btn");
+    btn.disabled = true;
+    $("#report-status").textContent = "Lager ukesbrev … (ca. et halvt minutt)";
+    try {
+      const r = await api("/api/report/send", { method: "POST" });
+      $("#report-status").textContent = r.status === "sendt" ? "Sendt! Sjekk e-posten." : `Status: ${r.status}`;
+    } catch (err) {
+      $("#report-status").textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 }
-
-$("#send-report-btn").addEventListener("click", async () => {
-  const btn = $("#send-report-btn");
-  btn.disabled = true;
-  $("#report-status").textContent = "Lager ukesbrev … (ca. et halvt minutt)";
-  try {
-    const r = await api("/api/report/send", { method: "POST" });
-    $("#report-status").textContent = r.status === "sendt" ? "Sendt! Sjekk e-posten." : `Status: ${r.status}`;
-  } catch (err) {
-    $("#report-status").textContent = err.message;
-  } finally {
-    btn.disabled = false;
-  }
-});
 
 // ---------- Innlogging ----------
 

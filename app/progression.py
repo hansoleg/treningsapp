@@ -6,6 +6,7 @@ forslaget som ett av flere innspill og kan overstyre det.
 
 import math
 import re
+from datetime import date, timedelta
 
 FINGERBOARD_STEP_KG = 1.0
 STRENGTH_STEP_KG = 2.5
@@ -65,3 +66,31 @@ def suggest_next(history: list[dict]) -> dict | None:
     # Rund opp til nærmeste vekt som går an å laste (62 -> 65, ikke 64.5)
     nxt = math.ceil((weight + step) / step - 1e-9) * step
     return {"text": f"Sist: {fmt_kg(weight, added)}. Prøv {fmt_kg(nxt, added)} neste gang.", "weight_kg": nxt}
+
+
+def overview(names: list[str], history_for) -> list[dict]:
+    """Én rad per øvelse til Progresjon-fanen, sist trente øverst.
+
+    history_for: funksjon som gir historikken for et øvelsesnavn (db.exercise_history).
+    """
+    rows = []
+    for name in names:
+        history = history_for(name)
+        if not history:
+            continue
+        tops = top_sets_by_day(history)
+        row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
+               "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
+        if tops:
+            top = tops[-1]
+            row["last"] = {"weight_kg": top["weight_kg"], "reps": top.get("reps"),
+                           "sets": top.get("sets"), "duration_s": top.get("duration_s")}
+            row["added"] = is_added_weight(name, top.get("type"))
+            row["points"] = [{"date": t["date"], "weight_kg": t["weight_kg"]} for t in tops[-12:]]
+            # Endring siste 4 uker: mot siste toppsett som er minst 28 dager eldre enn det nyeste
+            cutoff = (date.fromisoformat(top["date"]) - timedelta(days=28)).isoformat()
+            older = [t for t in tops if t["date"] <= cutoff]
+            if older:
+                row["change_4w"] = round(top["weight_kg"] - older[-1]["weight_kg"], 2)
+        rows.append(row)
+    return sorted(rows, key=lambda r: r["last_date"], reverse=True)
