@@ -175,16 +175,31 @@ def goal_delete(goal_id: int) -> dict:
 
 @app.get("/api/week")
 def week(start: str) -> dict:
-    """Plan og faktiske økter for uken som starter på `start` (en mandag)."""
+    """Ukelista og loggede økter for uka som starter på `start` (en mandag)."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
-    return {"start": start, "end": end,
-            "plan": db.plan_between(start, end), "sessions": db.sessions_between(start, end)}
+    plan = db.plan_for_week(start)
+    linked = {p["session_id"] for p in plan if p["session_id"]}
+    sessions = db.sessions_between(start, end)
+    return {"start": start, "end": end, "plan": plan,
+            "unplanned": [s for s in sessions if s["id"] not in linked]}
 
 
-@app.delete("/api/plan/{planned_id}")
-def planned_delete(planned_id: int) -> dict:
-    if not db.delete_planned(planned_id):
-        raise HTTPException(404, "Fant ikke planlagt økt")
+class PlanItemUpdate(BaseModel):
+    done: bool
+
+
+@app.patch("/api/plan/{item_id}")
+def plan_item_update(item_id: int, req: PlanItemUpdate) -> dict:
+    """Kryss av / fjern avkrysning for hånd."""
+    if not db.set_plan_item_done(item_id, req.done):
+        raise HTTPException(404, "Fant ikke punktet")
+    return {"ok": True}
+
+
+@app.delete("/api/plan/{item_id}")
+def plan_item_delete(item_id: int) -> dict:
+    if not db.delete_plan_item(item_id):
+        raise HTTPException(404, "Fant ikke punktet")
     return {"ok": True}
 
 

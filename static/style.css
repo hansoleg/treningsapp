@@ -159,14 +159,19 @@ body.chat-open #chat-form { display: flex; }
 
 /* ---------- Plan ---------- */
 .week-nav { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 8px; }
-.day { border-top: 1px solid var(--border); padding: 10px 0; }
-.day.today .day-name { color: var(--accent); }
-.day-name { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; text-transform: capitalize; }
-.plan-item, .done-item { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
-.plan-item .details { color: var(--muted); font-size: 0.85rem; }
-.check { width: 1.2em; flex-shrink: 0; text-align: center; }
+.progress { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
+.progress-bar { height: 100%; background: var(--accent); transition: width 0.3s; }
+.plan-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+.plan-item .details { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 .plan-item.done .title { text-decoration: line-through; color: var(--muted); }
-.plan-item.missed .check { color: var(--danger); }
+.check {
+  flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--border); background: none; color: var(--accent-text); font-weight: 700;
+}
+.plan-item.done .check { background: var(--accent); border-color: var(--accent); }
+.done-extra .check { border-style: dashed; color: var(--muted); }
+h3.sub { font-size: 0.9rem; color: var(--muted); margin: 16px 0 0; font-weight: 600; }
 .goal { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .goal .meta { white-space: nowrap; }
 .plan-card li { margin: 4px 0; }

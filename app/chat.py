@@ -53,16 +53,20 @@ Minne og mål:
 - Bruk remember for andre varige fakta: skader, preferanser, utstyr, kroppsvekt, faste dager/rutiner, nåværende nivå.
 - Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
 
-Planlegging:
-- Når brukeren ber om en plan, lag den med set_plan for hele perioden (erstatter det som lå der). \
-Brukeren justerer etterpå i chatten; da kaller du set_plan på nytt for perioden.
+Planlegging (ukeliste, ikke dagplan):
+- Brukeren vil ha en liste med økter som skal gjøres i løpet av uka, og velger selv hvilken dag. \
+Ikke legg økter på bestemte dager, med mindre det er en fast avtale fra minnet (f.eks. klubbtrening tirsdag).
+- Lag/endre lista med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
-- Tunge fingerøkter (fingerbrett, hard buldring/crimpy klatring) trenger ~48 t mellom seg. \
-Ikke legg hard fingertrening dagen før en viktig klatredag.
 - Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
-- Respekter skader og faste dager fra minnet. Skriv konkret innhold i details (øvelser, sett, vekt, hvile), \
-og bruk faktiske tall fra historikken for vekter.
+- Skriv konkret innhold i details (øvelser, sett, vekt, hvile) med faktiske tall fra historikken, \
+og rekkefølge-hensyn der det trengs (f.eks. "minst 48 t etter max hangs").
+- Når du logger en økt som hører til et punkt i ukelista, sett plan_item_id. \
+Uten plan_item_id kobles økta automatisk til første åpne punkt av samme type.
+- "Hva skal jeg gjøre i dag?": velg blant de åpne punktene ut fra hva brukeren har gjort de siste dagene \
+(tunge fingerøkter trenger ~48 t mellom seg; ikke hard fingertrening rett før prosjektklatring), \
+og hvor mange dager som er igjen av uka.
 
 Råd:
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
@@ -81,8 +85,12 @@ class ToolError(Exception):
     pass
 
 
+class LoggedSession(ai.Session):
+    plan_item_id: Optional[int] = Field(None, description="Id-en til punktet i ukelista økta fullfører, hvis noe")
+
+
 class LogSessionsInput(BaseModel):
-    sessions: list[ai.Session]
+    sessions: list[LoggedSession]
 
 
 class DeleteSessionInput(BaseModel):
@@ -108,13 +116,20 @@ class ForgetInput(BaseModel):
 
 
 def tool_log_sessions(args: LogSessionsInput):
-    events = []
+    events, lines = [], []
     for s in args.sessions:
-        data = s.model_dump()
+        data = s.model_dump(exclude={"plan_item_id"})
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})
-    ids = ", ".join(str(e["session"]["id"]) for e in events)
-    return f"Lagret. Økt-id: {ids}", events
+        # Koble til ukelista: eksplisitt punkt, ellers første åpne punkt av samme type
+        if s.plan_item_id and db.link_plan_item(s.plan_item_id, data["id"]):
+            item_id = s.plan_item_id
+        else:
+            item_id = db.autolink_session(data["id"], data["date"], data["type"])
+        lines.append(f"økt {data['id']}" + (f" -> fullførte punkt {item_id} i ukelista" if item_id else ""))
+        if item_id:
+            events.append({"kind": "note", "text": "✓ Huket av i ukelista"})
+    return "Lagret: " + "; ".join(lines), events
 
 
 def tool_delete_session(args: DeleteSessionInput):
@@ -172,21 +187,18 @@ class UpdateGoalInput(BaseModel):
 
 
 class PlannedItem(BaseModel):
-    date: str = Field(description="YYYY-MM-DD")
     type: ai.SessionType
     title: str = Field(description="Kort, f.eks. 'Max hangs + pull'")
-    details: Optional[str] = Field(None, description="Konkret innhold: øvelser, sett, vekt, hvile, varighet")
+    details: Optional[str] = Field(None, description="Konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-hensyn")
 
 
 class SetPlanInput(BaseModel):
-    from_date: str = Field(description="Første dag i perioden som erstattes, YYYY-MM-DD")
-    to_date: str = Field(description="Siste dag i perioden, YYYY-MM-DD")
-    items: list[PlannedItem]
+    week_start: str = Field(description="Mandagen i uka, YYYY-MM-DD")
+    items: list[PlannedItem] = Field(description="De åpne punktene. Fullførte punkter beholdes automatisk.")
 
 
 class GetPlanInput(BaseModel):
-    from_date: str = Field(description="YYYY-MM-DD")
-    to_date: str = Field(description="YYYY-MM-DD")
+    week_start: str = Field(description="Mandagen i uka, YYYY-MM-DD")
 
 
 def tool_set_goal(args: SetGoalInput):
@@ -203,20 +215,21 @@ def tool_update_goal(args: UpdateGoalInput):
 
 
 def tool_set_plan(args: SetPlanInput):
-    outside = [i.date for i in args.items if not args.from_date <= i.date <= args.to_date]
-    if outside:
-        raise ToolError(f"Datoer utenfor perioden: {', '.join(outside)}")
-    db.replace_plan(args.from_date, args.to_date, [i.model_dump() for i in args.items])
-    return f"Plan lagret: {len(args.items)} økter.", [
-        {"kind": "plan", "from_date": args.from_date, "to_date": args.to_date,
-         "items": [i.model_dump() for i in sorted(args.items, key=lambda i: i.date)]}]
+    if date.fromisoformat(args.week_start).weekday() != 0:
+        raise ToolError("week_start må være en mandag")
+    db.replace_open_plan(args.week_start, [i.model_dump() for i in args.items])
+    items = db.plan_for_week(args.week_start)
+    done = sum(i["done"] for i in items)
+    return f"Ukelista lagret: {len(items)} punkter, {done} allerede fullført.", [
+        {"kind": "plan", "week_start": args.week_start,
+         "items": [{"title": i["title"], "type": i["type"], "done": bool(i["done"])} for i in items]}]
 
 
 def tool_get_plan(args: GetPlanInput):
-    plan = db.plan_between(args.from_date, args.to_date)
-    if not plan:
-        return "Ingen planlagte økter i perioden.", []
-    return "\n".join(fmt_planned(p) for p in plan), []
+    items = db.plan_for_week(args.week_start)
+    if not items:
+        return "Ingen ukeliste for den uka.", []
+    return "\n".join(fmt_plan_item(i) for i in items), []
 
 
 @dataclass
@@ -236,9 +249,9 @@ TOOLS: dict[str, Tool] = {
     "forget": Tool("Slette et faktum fra langtidsminnet.", ForgetInput, tool_forget),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
     "update_goal": Tool("Endre et mål (dato, status, tittel, notater).", UpdateGoalInput, tool_update_goal),
-    "set_plan": Tool("Lagre treningsplanen for en periode. Erstatter alle planlagte økter i perioden.",
-                     SetPlanInput, tool_set_plan),
-    "get_plan": Tool("Hente planlagte økter i en periode, merket med om de er gjennomført.",
+    "set_plan": Tool("Lagre ukelista (økter som skal gjøres i løpet av uka, uten dager). "
+                     "Erstatter de åpne punktene; fullførte beholdes.", SetPlanInput, tool_set_plan),
+    "get_plan": Tool("Hente ukelista for en uke, med hvilke punkter som er fullført.",
                      GetPlanInput, tool_get_plan),
 }
 
@@ -303,9 +316,12 @@ def fmt_session(s: dict) -> str:
     return line
 
 
-def fmt_planned(p: dict) -> str:
-    status = "✓ gjort" if p.get("done") else "planlagt"
-    line = f"{p['date']} {p['type']} «{p['title']}» [{status}]"
+def fmt_plan_item(p: dict) -> str:
+    if p.get("done"):
+        status = f"✓ fullført {p['session_date']}" if p.get("session_date") else "✓ fullført"
+    else:
+        status = "åpen"
+    line = f"[{p['id']}] {p['type']} «{p['title']}» ({status})"
     return line + (f" | {p['details']}" if p.get("details") else "")
 
 
@@ -325,7 +341,8 @@ def context_snapshot(today: date) -> str:
     memories = db.list_memories()
     goals = db.list_goals(active_only=True)
     monday = week_start(today)
-    plan = db.plan_between(monday.isoformat(), (monday + timedelta(days=13)).isoformat())
+    this_week = db.plan_for_week(monday.isoformat())
+    next_week = db.plan_for_week((monday + timedelta(days=7)).isoformat())
     recent = db.sessions_between((today - timedelta(days=CONTEXT_DAYS)).isoformat(), today.isoformat())
     names = db.exercise_names()
     parts = ["<kontekst>", "Aktive mål (id: mål):"]
@@ -334,8 +351,12 @@ def context_snapshot(today: date) -> str:
               + (f" – {g['notes']}" if g["notes"] else "") for g in goals] or ["(ingen ennå)"]
     parts.append("\nLagrede fakta om brukeren (id: tekst):")
     parts += [f"- [{m['id']}] {m['text']}" for m in memories] or ["(ingen ennå)"]
-    parts.append("\nPlan denne og neste uke:")
-    parts += [fmt_planned(p) for p in plan] or ["(ingen plan)"]
+    days_left = 7 - today.weekday()
+    parts.append(f"\nUkelista denne uka (uke fra {monday.isoformat()}, {days_left} dager igjen inkl. i dag):")
+    parts += [fmt_plan_item(p) for p in this_week] or ["(ingen ukeliste)"]
+    if next_week:
+        parts.append("\nUkelista neste uke:")
+        parts += [fmt_plan_item(p) for p in next_week]
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))

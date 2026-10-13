@@ -125,10 +125,10 @@ function renderItem(item) {
     case "note":
       return `<div class="chat-note">${esc(item.text)}</div>`;
     case "plan":
-      return `<div class="card plan-card"><span class="tag">plan</span>
-        <h3>${esc(formatDate(item.from_date))} – ${esc(formatDate(item.to_date))}</h3>
-        <ul>${item.items.map((i) => `<li><strong>${esc(formatDate(i.date))}:</strong> ${esc(i.title)}</li>`).join("")}</ul>
-        <div class="row"><button class="small" data-goto-plan="${esc(item.from_date)}">Se i Plan</button></div></div>`;
+      return `<div class="card plan-card"><span class="tag">ukeliste</span>
+        <h3>Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</h3>
+        <ul>${item.items.map((i) => `<li>${i.done ? "✓ " : ""}${esc(i.title)}</li>`).join("")}</ul>
+        <div class="row"><button class="small" data-goto-plan="${esc(item.week_start)}">Se i Plan</button></div></div>`;
     default:
       return "";
   }
@@ -251,34 +251,42 @@ async function loadPlan() {
 async function loadWeek() {
   const start = isoDate(currentMonday);
   const week = await api(`/api/week?start=${start}`);
-  const today = isoDate(new Date());
-  const weekNo = isoWeek(currentMonday);
-  $("#week-label").textContent = `Uke ${weekNo}`;
+  $("#week-label").textContent = `Uke ${isoWeek(currentMonday)}`;
 
+  const done = week.plan.filter((p) => p.done).length;
+  const total = week.plan.length;
   let html = "";
-  for (let i = 0; i < 7; i++) {
-    const day = isoDate(addDays(currentMonday, i));
-    const planned = week.plan.filter((p) => p.date === day);
-    const logged = week.sessions.filter((s) => s.date === day);
-    // Loggede økter som ikke matcher noe i planen, vises som ekstra.
-    const extra = logged.filter((s) => !planned.some((p) => p.type === s.type));
-    const dayName = new Date(day + "T12:00").toLocaleDateString("no-NO", { weekday: "long", day: "numeric", month: "short" });
-
-    html += `<div class="day ${day === today ? "today" : ""}"><div class="day-name">${esc(dayName)}</div>`;
-    for (const p of planned) {
-      const state = p.done ? "done" : day < today ? "missed" : "";
-      const mark = p.done ? "✓" : day < today ? "✗" : "○";
-      html += `<div class="plan-item ${state}"><span class="check">${mark}</span><div>
+  if (total) {
+    html += `<div class="progress"><div class="progress-bar" style="width:${(100 * done) / total}%"></div></div>
+      <p class="meta">${done} av ${total} gjort</p>`;
+  } else {
+    html += `<p class="hint">Ingen ukeliste for denne uka.</p>`;
+  }
+  for (const p of week.plan) {
+    const when = p.session_date ? ` · ${formatDate(p.session_date)}` : p.done ? " · krysset av" : "";
+    html += `<div class="plan-item ${p.done ? "done" : ""}">
+      <button class="check" data-toggle="${p.id}" data-done="${p.done ? 1 : 0}"
+        aria-label="${p.done ? "Fjern avkrysning" : "Kryss av"}">${p.done ? "✓" : ""}</button>
+      <div>
         <div class="title">${esc(p.title)} <span class="tag">${esc(p.type)}</span></div>
-        ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
-    }
-    for (const s of extra) {
-      html += `<div class="done-item"><span class="check">＋</span><div>${esc(s.title)} <span class="tag">${esc(s.type)}</span></div></div>`;
-    }
-    if (!planned.length && !extra.length) html += `<div class="meta">Hvile</div>`;
-    html += `</div>`;
+        ${p.done ? `<div class="details">${esc((p.session_title || "") + when)}</div>`
+                 : p.details ? `<div class="details">${esc(p.details)}</div>` : ""}
+      </div></div>`;
+  }
+  if (week.unplanned.length) {
+    html += `<h3 class="sub">Utenom lista</h3>`;
+    html += week.unplanned.map((s) => `<div class="plan-item done-extra"><span class="check">＋</span>
+      <div><div class="title">${esc(s.title)} <span class="tag">${esc(s.type)}</span></div>
+      <div class="details">${esc(formatDate(s.date))}</div></div></div>`).join("");
   }
   $("#week-days").innerHTML = html;
+  $("#week-days").querySelectorAll("[data-toggle]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await api(`/api/plan/${b.dataset.toggle}`, {
+        method: "PATCH", body: JSON.stringify({ done: b.dataset.done !== "1" }),
+      });
+      loadWeek();
+    }));
 }
 
 // ISO-ukenummer (uke 1 er uken med årets første torsdag).

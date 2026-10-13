@@ -7,6 +7,7 @@ nøyaktig hva som skjer – ingen ORM-magi.
 
 import os
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 
 # Lokalt: ./data. På serveren settes DATA_DIR til den faste disken (/data).
@@ -64,16 +65,20 @@ CREATE TABLE IF NOT EXISTS goals (
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Planlagte økter (ukeplanen). Sammenlignes med faktiske økter på dato + type.
-CREATE TABLE IF NOT EXISTS planned_sessions (
+-- Ukelisten: økter som skal gjøres i løpet av uka, i valgfri rekkefølge.
+-- Et punkt er fullført når det er koblet til en logget økt, eller krysset av for hånd.
+CREATE TABLE IF NOT EXISTS plan_items (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    date        TEXT NOT NULL,
+    week_start  TEXT NOT NULL,             -- mandagen i uka
     type        TEXT NOT NULL,
     title       TEXT NOT NULL,
-    details     TEXT,                      -- konkret innhold: øvelser, sett, vekt, hvile
+    details     TEXT,                      -- konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-tips
+    sort        INTEGER NOT NULL DEFAULT 0,
+    session_id  INTEGER REFERENCES sessions(id) ON DELETE SET NULL,  -- økta som fullførte punktet
+    done_manual INTEGER NOT NULL DEFAULT 0,  -- krysset av for hånd
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_planned_date ON planned_sessions(date);
+CREATE INDEX IF NOT EXISTS idx_plan_week ON plan_items(week_start);
 
 -- Ukesrapporter (e-postene), så vi ikke sender samme uke to ganger
 CREATE TABLE IF NOT EXISTS weekly_reports (
@@ -116,6 +121,29 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(exist_ok=True)
     with connect() as conn:
         conn.executescript(SCHEMA)
+        migrate_day_plan(conn)
+
+
+def migrate_day_plan(conn: sqlite3.Connection) -> None:
+    """Engangs-migrering: den gamle dagplanen (planned_sessions) blir til ukelister.
+
+    En "migrering" er kode som endrer strukturen i en database som allerede har data,
+    uten å miste noe. Den kjører ved oppstart og gjør ingenting hvis den alt er gjort.
+    """
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'planned_sessions'").fetchone()
+    if not exists:
+        return
+    # date(d, 'weekday 0', '-6 days') = mandagen i uka datoen ligger i
+    conn.execute("""INSERT INTO plan_items (week_start, type, title, details, sort)
+                    SELECT date(date, 'weekday 0', '-6 days'), type, title, details, id
+                    FROM planned_sessions ORDER BY date, id""")
+    weeks = [r[0] for r in conn.execute("SELECT DISTINCT week_start FROM plan_items")]
+    for week in weeks:
+        for s in conn.execute("""SELECT id, date, type FROM sessions
+                                 WHERE date(date, 'weekday 0', '-6 days') = ? ORDER BY date, id""", (week,)):
+            autolink(conn, s["id"], s["date"], s["type"])
+    conn.execute("DROP TABLE planned_sessions")
 
 
 def save_session(session: dict, raw_text: str | None = None) -> int:
@@ -268,30 +296,72 @@ def delete_goal(goal_id: int) -> bool:
         return conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,)).rowcount > 0
 
 
-# ---------- Plan ----------
+# ---------- Plan (ukelister) ----------
 
-def replace_plan(from_date: str, to_date: str, items: list[dict]) -> list[int]:
-    """Erstatter alle planlagte økter i perioden med nye (i én transaksjon)."""
+def week_of(iso_date: str) -> str:
+    """Mandagen i uka en ISO-dato ligger i."""
+    d = date.fromisoformat(iso_date)
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
+def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], int]:
+    """Erstatter de åpne punktene i uka. Fullførte punkter beholdes.
+    Returnerer (nye id-er, antall fullførte som ble beholdt)."""
     with connect() as conn:
-        conn.execute("DELETE FROM planned_sessions WHERE date BETWEEN ? AND ?", (from_date, to_date))
-        return [conn.execute(
-            "INSERT INTO planned_sessions (date, type, title, details) VALUES (?, ?, ?, ?)",
-            (i["date"], i["type"], i["title"], i.get("details"))).lastrowid for i in items]
+        conn.execute("""DELETE FROM plan_items
+                        WHERE week_start = ? AND session_id IS NULL AND done_manual = 0""", (week_start,))
+        kept = conn.execute("SELECT COUNT(*) FROM plan_items WHERE week_start = ?", (week_start,)).fetchone()[0]
+        ids = [conn.execute(
+            "INSERT INTO plan_items (week_start, type, title, details, sort) VALUES (?, ?, ?, ?, ?)",
+            (week_start, i["type"], i["title"], i.get("details"), kept + n)).lastrowid
+            for n, i in enumerate(items)]
+        return ids, kept
 
 
-def plan_between(from_date: str, to_date: str) -> list[dict]:
-    """Planlagte økter, merket done=True hvis en logget økt har samme dato og type."""
+def plan_for_week(week_start: str) -> list[dict]:
+    """Ukelisten med status: done og (hvis koblet) økta som fullførte punktet."""
     with connect() as conn:
         return [dict(r) for r in conn.execute(
-            """SELECT p.*, EXISTS(SELECT 1 FROM sessions s
-                                  WHERE s.date = p.date AND s.type = p.type) AS done
-               FROM planned_sessions p WHERE p.date BETWEEN ? AND ?
-               ORDER BY p.date, p.id""", (from_date, to_date))]
+            """SELECT p.*, (p.session_id IS NOT NULL OR p.done_manual = 1) AS done,
+                      s.date AS session_date, s.title AS session_title
+               FROM plan_items p LEFT JOIN sessions s ON s.id = p.session_id
+               WHERE p.week_start = ? ORDER BY done, p.sort, p.id""", (week_start,))]
 
 
-def delete_planned(planned_id: int) -> bool:
+def link_plan_item(item_id: int, session_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM planned_sessions WHERE id = ?", (planned_id,)).rowcount > 0
+        return conn.execute("UPDATE plan_items SET session_id = ? WHERE id = ?",
+                            (session_id, item_id)).rowcount > 0
+
+
+def autolink(conn: sqlite3.Connection, session_id: int, session_date: str, session_type: str) -> int | None:
+    """Kobler en logget økt til første åpne punkt av samme type i samme uke."""
+    row = conn.execute(
+        """SELECT id FROM plan_items WHERE week_start = ? AND type = ?
+           AND session_id IS NULL AND done_manual = 0 ORDER BY sort, id LIMIT 1""",
+        (week_of(session_date), session_type)).fetchone()
+    if row:
+        conn.execute("UPDATE plan_items SET session_id = ? WHERE id = ?", (session_id, row["id"]))
+        return row["id"]
+    return None
+
+
+def autolink_session(session_id: int, session_date: str, session_type: str) -> int | None:
+    with connect() as conn:
+        return autolink(conn, session_id, session_date, session_type)
+
+
+def set_plan_item_done(item_id: int, done: bool) -> bool:
+    """Kryss av / fjern avkrysning for hånd. Fjerner også eventuell kobling til økt."""
+    with connect() as conn:
+        sql = ("UPDATE plan_items SET done_manual = 1 WHERE id = ?" if done
+               else "UPDATE plan_items SET done_manual = 0, session_id = NULL WHERE id = ?")
+        return conn.execute(sql, (item_id,)).rowcount > 0
+
+
+def delete_plan_item(item_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM plan_items WHERE id = ?", (item_id,)).rowcount > 0
 
 
 # ---------- Ukesrapporter ----------

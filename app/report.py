@@ -22,14 +22,15 @@ from . import chat, db
 
 log = logging.getLogger("uvicorn.error")
 
-REPORT_PROMPT = """Det er mandag morgen. Lag ukesrapporten min.
-1. Oppsummer forrige uke ({prev_from} til {prev_to}): hva jeg faktisk gjorde mot planen, \
-belastning, og progresjon eller høydepunkter. Slå opp med get_sessions og get_plan.
+REPORT_PROMPT = """Det er mandag morgen. Lag ukesbrevet mitt.
+1. Oppsummer forrige uke ({prev_from} til {prev_to}): hva jeg gjorde mot ukelista \
+(get_plan med week_start {prev_from}, og get_sessions), belastning, og progresjon eller høydepunkter.
 2. Kort status mot målene mine.
-3. Lag planen for denne uken ({week_from} til {week_to}) med set_plan, tilpasset forrige uke, \
-målene og det du vet om meg. Hvis det allerede ligger en god plan der, behold den.
-4. Svar med selve rapporten: korte avsnitt med overskrift i **fet** skrift, planen som punktliste \
-(«- Man: …»), maks ca. 300 ord, og avslutt med én ting jeg skal fokusere på denne uken."""
+3. Lag ukelista for denne uka (week_start {week_from}) med set_plan, tilpasset forrige uke, \
+målene og det du vet om meg. Ingen dager – bare økter jeg skal få gjort i løpet av uka, \
+med rekkefølge-hensyn i details der det trengs. Finnes det allerede en god liste, behold den.
+4. Svar med selve brevet: korte avsnitt med overskrift i **fet** skrift, ukelista som punktliste \
+(«- Max hangs: …»), maks ca. 300 ord, og avslutt med én ting jeg skal fokusere på denne uka."""
 
 
 def generate_and_send(force: bool = False) -> dict:
@@ -47,7 +48,6 @@ def generate_and_send(force: bool = False) -> dict:
         prev_from=(monday - timedelta(days=7)).isoformat(),
         prev_to=(monday - timedelta(days=1)).isoformat(),
         week_from=key,
-        week_to=(monday + timedelta(days=6)).isoformat(),
     )
     result = chat.run_agent(db.new_conversation(), prompt, show_user=False)
     body = "\n\n".join(i["text"] for i in result["items"] if i["kind"] == "assistant").strip()
