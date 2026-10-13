@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     rpe          INTEGER,                  -- opplevd anstrengelse 1–10
     notes        TEXT,
     raw_text     TEXT,                     -- det du faktisk skrev i chatten
+    discipline   TEXT,                     -- klatring: tau eller buldring
+    climb_focus  TEXT,                     -- klatring: prosjekt, volum eller utholdenhet
+    outdoor      INTEGER,                  -- klatring: 1 = ute
+    max_grade    TEXT,                     -- klatring: hardeste toppet (fransk grad / farge)
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -123,10 +127,17 @@ def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
         migrate_day_plan(conn)
-        # Migrering: eldre databaser mangler prompt_version-kolonnen
-        columns = [r["name"] for r in conn.execute("PRAGMA table_info(conversations)")]
-        if "prompt_version" not in columns:
-            conn.execute("ALTER TABLE conversations ADD COLUMN prompt_version TEXT")
+        # Migreringer: legg til kolonner som eldre databaser mangler
+        add_missing_columns(conn, "conversations", {"prompt_version": "TEXT"})
+        add_missing_columns(conn, "sessions", {"discipline": "TEXT", "climb_focus": "TEXT",
+                                               "outdoor": "INTEGER", "max_grade": "TEXT"})
+
+
+def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+    for name, sql_type in columns.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
 
 
 def migrate_day_plan(conn: sqlite3.Connection) -> None:
@@ -155,11 +166,15 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
     """Lagrer en økt med øvelser i én transaksjon. Returnerer ny id."""
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
-            """INSERT INTO sessions (date, type, title, duration_min, rpe, notes, raw_text)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO sessions (date, type, title, duration_min, rpe, notes, raw_text,
+                                     discipline, climb_focus, outdoor, max_grade)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
-             session.get("notes"), raw_text),
+             session.get("notes"), raw_text,
+             session.get("discipline"), session.get("climb_focus"),
+             None if session.get("outdoor") is None else int(session["outdoor"]),
+             session.get("max_grade")),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):

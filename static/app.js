@@ -83,6 +83,8 @@ function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
   if (s.rpe) meta.push(`RPE ${s.rpe}`);
+  const climb = [s.discipline, s.climb_focus, s.outdoor ? "ute" : null,
+    s.max_grade ? `hardeste ${s.max_grade}` : null].filter(Boolean);
   // Samme øvelse flere ganger (f.eks. 60 kg og så 62 kg) blir én linje
   const groups = [];
   for (const e of s.exercises) {
@@ -101,6 +103,7 @@ function sessionCard(s, action = "", editable = false) {
       <div class="session-head"><span class="tag">${esc(s.type)}</span>
         <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
+      ${climb.length ? `<div class="climb-line">${esc(climb.join(" · "))}</div>` : ""}
       ${exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
       ${s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
     </div>`;
@@ -437,12 +440,14 @@ function sparkline(points) {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const rows = await api("/api/progress/overview");
+  const [rows, climb] = await Promise.all([api("/api/progress/overview"), api("/api/climbing")]);
+  climbData = climb;
+  const climbHtml = climbingCard(climb);
   if (!rows.length) {
-    list.innerHTML = `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
+    list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
   }
-  list.innerHTML = `<div class="card">${rows.map((r) => {
+  list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2><div class="card">${rows.map((r) => {
     let latest, delta = "";
     if (r.last) {
       const l = r.last;
@@ -464,6 +469,99 @@ async function loadProgressList() {
       ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
   }).join("")}</div>
   <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
+}
+
+// ---------- Klatring ----------
+
+let climbData = null;
+const FOCUS_LABELS = { prosjekt: "Prosjekt", volum: "Volum", utholdenhet: "Utholdenhet", annet: "Annet" };
+const BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"];
+const hours = (m) => `${(m / 60).toFixed(1).replace(/\.0$/, "").replace(".", ",")} t`;
+
+function climbingCard(c) {
+  const s = c.summary;
+  if (!s.sessions && !c.hardest.tau.length && !c.hardest.buldring.length) {
+    return `<div class="card"><span class="tag">klatring</span>
+      <p class="hint" style="margin:8px 0 0">Logg en klatreøkt i chatten, f.eks. «buldret 2 t, mest volum, hardeste rød».</p></div>`;
+  }
+  const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
+  const hardest = Object.entries(s.hardest).map(([k, v]) => `${k} ${v}`).join(" · ") || "–";
+  return `<button class="card climb-card" id="climb-card">
+      <div class="session-head"><span class="tag">klatring</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)}</div>
+      <div class="meta">Hardeste: ${esc(hardest)}</div>
+      ${weekBars(c.weeks)}
+      <div class="legend">${["prosjekt", "volum", "utholdenhet", "annet"].map((f) =>
+        `<span><i class="sw f-${f}"></i>${FOCUS_LABELS[f]}</span>`).join("")}</div>
+    </button>`;
+}
+
+// Stablede søyler: klatretid per uke, fordelt på fokus
+function weekBars(weeks) {
+  const W = 320, H = 96, pad = { b: 16, t: 4 };
+  const totals = weeks.map((w) => Object.values(w.minutes).reduce((a, b) => a + b, 0));
+  const max = Math.max(60, ...totals);
+  const slot = W / weeks.length, bw = slot * 0.62;
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Klatretid per uke">
+    ${weeks.map((w, i) => {
+      let y = H - pad.b;
+      const x = i * slot + (slot - bw) / 2;
+      const segs = ["prosjekt", "volum", "utholdenhet", "annet"].map((f) => {
+        const h = (w.minutes[f] / max) * (H - pad.b - pad.t);
+        y -= h;
+        return h > 0 ? `<rect class="f-${f}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2"/>` : "";
+      }).join("");
+      const label = isoWeek(new Date(w.week_start + "T12:00"));
+      return segs + `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${label}</text>`;
+    }).join("")}
+  </svg>`;
+}
+
+function openClimbing() {
+  const c = climbData;
+  if (!c) return;
+  let html = `<div class="card"><div class="meta">Klatretid per uke (uke-nr.)</div>${weekBars(c.weeks)}
+    <div class="legend">${["prosjekt", "volum", "utholdenhet", "annet"].map((f) =>
+      `<span><i class="sw f-${f}"></i>${FOCUS_LABELS[f]}</span>`).join("")}</div>
+    <p class="meta">Økter uten oppgitt tid regnes som 1,5 t.</p></div>`;
+  for (const [disc, label] of [["tau", "Tau – hardeste toppet"], ["buldring", "Buldring – hardeste toppet"]]) {
+    const pts = c.hardest[disc];
+    if (pts.length) html += `<div class="card"><div class="meta">${label}</div>${gradeChart(pts, disc)}</div>`;
+  }
+  openSheet("Klatring", html);
+}
+
+// Hardeste grad per økt over tid. Buldring vises som fargede prikker.
+function gradeChart(points, discipline) {
+  const boulderClass = (p) => discipline === "buldring" ? `boulder-${BOULDER_COLORS[p.value - 1]}` : "";
+  if (points.length < 2) {
+    // For lite data til en graf: vis gradene som tekst
+    return `<div class="grade-list">${points.map((p) => `<span><i class="grade-dot ${boulderClass(p)}"></i>
+      <strong>${esc(p.grade)}</strong> <span class="meta">${esc(formatDate(p.date))}${p.outdoor ? " · ute" : ""}</span></span>`).join("")}
+      </div><p class="meta">Grafen vises når du har flere økter.</p>`;
+  }
+  const W = 320, H = 150, pad = { l: 44, r: 12, t: 12, b: 24 };
+  const vals = points.map((p) => p.value);
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (min === max) { min -= 1; max += 1; }
+  const t = (p) => new Date(p.date + "T12:00").getTime();
+  const t0 = t(points[0]), t1 = t(points.at(-1));
+  const x = (p) => t1 === t0 ? (pad.l + W - pad.r) / 2 : pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
+  const label = (v) => {
+    const p = points.find((q) => q.value === v);
+    return p ? p.grade : "";
+  };
+  const dotClass = (p) => `dot ${boulderClass(p)}`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hardeste grad over tid">
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(Math.max(...vals))}" y2="${y(Math.max(...vals))}"/>
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(Math.min(...vals))}" y2="${y(Math.min(...vals))}"/>
+    <text x="0" y="${y(Math.max(...vals)) + 4}">${esc(label(Math.max(...vals)))}</text>
+    <text x="0" y="${y(Math.min(...vals)) + 4}">${esc(label(Math.min(...vals)))}</text>
+    ${points.map((p) => `<circle class="${dotClass(p)}" cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
+    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
+    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
+  </svg>`;
 }
 
 // ---------- Logg ----------
@@ -537,6 +635,7 @@ function openEditSession(id) {
 // Trykk på et øvelsesnavn hvor som helst (chat, logg, knapperad) åpner progresjonen.
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
+  if (e.target.closest("#climb-card")) return openClimbing();
   const ex = e.target.closest("[data-exercise]");
   if (ex) return openProgress(ex.dataset.exercise);
   const card = e.target.closest("[data-edit-session]");

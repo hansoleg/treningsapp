@@ -38,6 +38,14 @@ class Session(BaseModel):
     duration_min: Optional[int] = None
     rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
     notes: Optional[str] = None
+    # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
+    discipline: Optional[Literal["tau", "buldring"]] = None
+    climb_focus: Optional[Literal["prosjekt", "volum", "utholdenhet"]] = Field(
+        None, description="Hovedfokus i klatreøkta")
+    outdoor: Optional[bool] = Field(None, description="True hvis ute på klippen")
+    max_grade: Optional[str] = Field(
+        None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "
+                          "(hvit, grønn, blå, gul, rød, svart)")
     exercises: list[Exercise]
 
 

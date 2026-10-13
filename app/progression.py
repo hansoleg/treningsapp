@@ -79,6 +79,8 @@ def overview(names: list[str], history_for) -> list[dict]:
         if not history:
             continue
         tops = top_sets_by_day(history)
+        if not tops and all(h.get("type") == "klatring" for h in history):
+            continue  # gamle klatreruter logget som øvelser vises i klatrekortet, ikke her
         row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
                "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
         if tops:

@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, db, progression
+from . import ai, climbing, db, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -48,6 +48,12 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
+- Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline (tau/buldring), \
+climb_focus (prosjekt = maks/prosjektforsøk, volum = mange ruter/teknikk, utholdenhet = 4x4, ARC, lange \
+runder), outdoor, max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
+Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominerte.
+- Brukerens senter: fransk grad på tau (6a … 8a), fargegrader på buldring, fra lett til tungt: \
+hvit, grønn, blå, gul, rød, svart. Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
 Ta hensyn til kommentarer i historikken når du gir råd.
 
@@ -72,6 +78,8 @@ Uten plan_item_id kobles økta automatisk til første åpne punkt av samme type.
 og hvor mange dager som er igjen av uka.
 
 Råd:
+- Klatring: bruk sammendraget av tid per fokus og hardeste grad. For 8a på tau trengs regelmessig \
+prosjektklatring nær maks og utholdenhet (power endurance), ikke bare volum. Si fra hvis fordelingen er skjev.
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
 - Ta hensyn til lagrede skader og nylig belastning. Ved smerte i fingre/ledd: vær konservativ, \
 og anbefal fysioterapeut ved vedvarende plager.
@@ -348,6 +356,10 @@ def fmt_session(s: dict) -> str:
         head += f" {s['duration_min']}min"
     if s.get("rpe"):
         head += f" RPE{s['rpe']}"
+    climb = [s.get("discipline"), s.get("climb_focus"), "ute" if s.get("outdoor") else None,
+             f"hardeste {s['max_grade']}" if s.get("max_grade") else None]
+    if any(climb):
+        head += " [" + ", ".join(c for c in climb if c) + "]"
     body = "; ".join(fmt_exercise(e) for e in s["exercises"])
     line = f"{head} | {body}" if body else head
     if s.get("notes"):
@@ -396,6 +408,7 @@ def context_snapshot(today: date) -> str:
     if next_week:
         parts.append("\nUkelista neste uke:")
         parts += [fmt_plan_item(p) for p in next_week]
+    parts.append("\n" + climbing.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))

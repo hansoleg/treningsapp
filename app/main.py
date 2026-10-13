@@ -27,9 +27,9 @@ from pydantic import BaseModel
 
 load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
 
-from datetime import date, timedelta  # noqa: E402
+from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, chat, db, progression, report  # noqa: E402
+from . import ai, chat, climbing, db, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -203,6 +203,11 @@ def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
     if not db.set_exercise_notes(exercise_id, (req.notes or "").strip()):
         raise HTTPException(404, "Fant ikke øvelsen")
     return {"ok": True}
+
+
+@app.get("/api/climbing")
+def climbing_overview() -> dict:
+    return climbing.overview(datetime.now(chat.TZ).date())
 
 
 @app.get("/api/progress/overview")

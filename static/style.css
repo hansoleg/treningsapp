@@ -14,6 +14,10 @@
   --radius: 16px;
   --nav-h: 56px;
   --kb: 0px;              /* høyden på tastaturet, settes fra app.js */
+  --f-prosjekt: #2e6b57;  /* fokusfarger i klatreoversikten */
+  --f-volum: #9cc5b4;
+  --f-utholdenhet: #d39b4a;
+  --f-annet: #d6d3ca;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -27,6 +31,10 @@
     --accent-text: #0d1a15;
     --danger: #e0715c;
     --shadow: none;
+    --f-prosjekt: #5fb596;
+    --f-volum: #33604f;
+    --f-utholdenhet: #c98d3c;
+    --f-annet: #3a3e3a;
   }
 }
 
@@ -197,6 +205,36 @@ h3.sub { font-size: 0.8rem; color: var(--muted); margin: 18px 0 0; font-weight: 
 .delta.up { color: var(--accent); }
 .delta.down { color: var(--danger); }
 .delta.flat { color: var(--muted); font-weight: 500; }
+
+/* ---------- Klatring ---------- */
+.climb-card { display: block; width: 100%; text-align: left; }
+.climb-total { font-weight: 600; font-size: 1.1rem; margin-top: 8px; }
+.climb-line { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+svg.bars { width: 100%; height: auto; display: block; margin-top: 10px; stroke: none; }
+svg.bars text { fill: var(--muted); font-size: 10px; }
+.f-prosjekt { fill: var(--f-prosjekt); background: var(--f-prosjekt); }
+.f-volum { fill: var(--f-volum); background: var(--f-volum); }
+.f-utholdenhet { fill: var(--f-utholdenhet); background: var(--f-utholdenhet); }
+.f-annet { fill: var(--f-annet); background: var(--f-annet); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
+.legend .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+/* Buldrefarger (prikker i grafen) */
+svg.chart .dot.boulder-hvit, .grade-dot.boulder-hvit { fill: #ffffff; stroke: #9a9d95; }
+svg.chart .dot.boulder-grønn, .grade-dot.boulder-grønn { fill: #3f9b5a; }
+svg.chart .dot.boulder-blå, .grade-dot.boulder-blå { fill: #3a74c4; }
+svg.chart .dot.boulder-gul, .grade-dot.boulder-gul { fill: #e6c229; }
+svg.chart .dot.boulder-rød, .grade-dot.boulder-rød { fill: #d0433a; }
+svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: #9a9d95; }
+
+.grade-list { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; font-size: 0.95rem; }
+.grade-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+  background: var(--accent); vertical-align: 0; }
+.grade-dot.boulder-hvit { background: #ffffff; border: 1px solid #9a9d95; }
+.grade-dot.boulder-grønn { background: #3f9b5a; }
+.grade-dot.boulder-blå { background: #3a74c4; }
+.grade-dot.boulder-gul { background: #e6c229; }
+.grade-dot.boulder-rød { background: #d0433a; }
+.grade-dot.boulder-svart { background: #1d1f1c; }
 
 /* ---------- Logg ---------- */
 #history-list .session { cursor: pointer; transition: transform 0.1s; }
