@@ -1,0 +1,58 @@
+"""Felles AI-oppsett: modellvalg, API-klient og datamodellene for økter.
+
+Pydantic-modellene under beskriver hvordan en økt ser ut. De brukes både
+til å validere data i API-et og til å lage skjemaet AI-en må følge når
+den logger en økt.
+"""
+
+import os
+from typing import Literal, Optional
+
+import anthropic
+from pydantic import BaseModel, Field
+
+MODEL = "claude-sonnet-5-5"
+
+SessionType = Literal[
+    "klatring", "fingerbrett", "styrke", "løping", "fjelltur", "ski", "mobilitet", "annet"
+]
+
+
+class Exercise(BaseModel):
+    name: str = Field(description="Kort, konsistent øvelsesnavn, f.eks. 'Hang 20mm half crimp', 'Markløft', 'Pull-ups'")
+    sets: Optional[int] = None
+    reps: Optional[int] = None
+    weight_kg: Optional[float] = Field(None, description="Ekstravekt i kg. Negativ ved avlastning (trinse).")
+    duration_s: Optional[int] = Field(None, description="Varighet per sett i sekunder, f.eks. hengetid")
+    edge_mm: Optional[int] = None
+    grip: Optional[str] = None
+    distance_km: Optional[float] = None
+    grade: Optional[str] = Field(None, description="Klatregrad, f.eks. '7a' eller '6+'")
+    notes: Optional[str] = None
+
+
+class Session(BaseModel):
+    date: str = Field(description="ISO-dato YYYY-MM-DD")
+    type: SessionType
+    title: str = Field(description="Kort tittel på økten, f.eks. 'Fingerbrett + pull'")
+    duration_min: Optional[int] = None
+    rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
+    notes: Optional[str] = None
+    exercises: list[Exercise]
+
+
+class AIError(Exception):
+    pass
+
+
+_client: anthropic.Anthropic | None = None
+
+
+def client() -> anthropic.Anthropic:
+    # Opprettes først når den trengs, så appen kan starte uten API-nøkkel.
+    global _client
+    if _client is None:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise AIError("Mangler API-nøkkel. Kopier .env.example til .env og legg inn nøkkelen.")
+        _client = anthropic.Anthropic()  # leser ANTHROPIC_API_KEY fra miljøet
+    return _client

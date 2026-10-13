@@ -1,0 +1,158 @@
+"""Web-serveren (FastAPI).
+
+Den gjør to ting:
+1. Tilbyr et JSON-API under /api/... som frontenden snakker med.
+2. Serverer selve nettsiden (HTML/CSS/JS) fra static/-mappen.
+
+Start med:  .venv/bin/uvicorn app.main:app --reload
+"""
+
+import asyncio
+import hashlib
+import hmac
+import os
+from pathlib import Path
+
+import anthropic
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
+
+from . import ai, chat, db, progression  # noqa: E402
+
+app = FastAPI(title="Treningsapp")
+db.init_db()
+
+
+# ---------- Innlogging ----------
+# Ett passord (APP_PASSWORD). Er det ikke satt, er innlogging slått av – praktisk lokalt.
+# Etter innlogging får nettleseren en cookie med en HMAC-signatur: et "fingeravtrykk"
+# av passordet laget med en hemmelig nøkkel. Serveren kan sjekke det, men ingen
+# kan lage det uten å kjenne både passordet og nøkkelen.
+
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
+AUTH_COOKIE = "treningsapp_auth"
+
+# Sikkerhetssperre: på Fly (der FLY_APP_NAME alltid er satt) skal appen aldri kjøre uten passord.
+if os.environ.get("FLY_APP_NAME") and not (APP_PASSWORD and SESSION_SECRET):
+    raise RuntimeError("APP_PASSWORD og SESSION_SECRET må være satt på serveren")
+
+
+def auth_token() -> str:
+    return hmac.new(SESSION_SECRET.encode(), APP_PASSWORD.encode(), hashlib.sha256).hexdigest()
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    """Kjøres før hver forespørsel: alle /api/-kall krever innlogging."""
+    path = request.url.path
+    if APP_PASSWORD and path.startswith("/api/") and path != "/api/login":
+        if not hmac.compare_digest(request.cookies.get(AUTH_COOKIE, ""), auth_token()):
+            return JSONResponse({"detail": "Ikke innlogget"}, status_code=401)
+    return await call_next(request)
+
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+@app.post("/api/login")
+async def login(req: LoginRequest, request: Request, response: Response) -> dict:
+    if APP_PASSWORD and not hmac.compare_digest(req.password.encode(), APP_PASSWORD.encode()):
+        await asyncio.sleep(1)  # bremser forsøk på å gjette passordet
+        raise HTTPException(401, "Feil passord")
+    # Bak Fly sin proxy kommer forespørselen inn som http; originalen står i X-Forwarded-Proto.
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(AUTH_COOKIE, auth_token(), max_age=365 * 24 * 3600,
+                        httponly=True, secure=https, samesite="strict")
+    return {"ok": True}
+
+
+class ChatRequest(BaseModel):
+    text: str
+
+
+class SaveRequest(BaseModel):
+    sessions: list[ai.Session]
+    raw_text: str | None = None
+
+
+@app.get("/api/chat")
+def chat_get() -> dict:
+    """Den pågående samtalen (tom hvis forrige samtale er gammel)."""
+    conv_id = chat.active_conversation_id()
+    return {"conversation_id": conv_id, "items": chat.ui_items(conv_id) if conv_id else []}
+
+
+@app.post("/api/chat")
+def chat_post(req: ChatRequest) -> dict:
+    if not req.text.strip():
+        raise HTTPException(400, "Tom melding")
+    try:
+        return chat.run_turn(req.text.strip())
+    except ai.AIError as e:
+        raise HTTPException(502, str(e))
+    except anthropic.AuthenticationError:
+        raise HTTPException(500, "Ugyldig eller manglende API-nøkkel. Sjekk .env-filen.")
+    except anthropic.RateLimitError:
+        raise HTTPException(429, "For mange forespørsler. Vent litt og prøv igjen.")
+    except anthropic.APIConnectionError:
+        raise HTTPException(503, "Fikk ikke kontakt med AI-tjenesten. Sjekk nettet.")
+    except anthropic.APIStatusError as e:
+        raise HTTPException(502, f"AI-feil: {e.message}")
+
+
+@app.post("/api/chat/new")
+def chat_new() -> dict:
+    return {"conversation_id": db.new_conversation()}
+
+
+@app.get("/api/memories")
+def memories() -> list[dict]:
+    return db.list_memories()
+
+
+@app.delete("/api/memories/{memory_id}")
+def memory_delete(memory_id: int) -> dict:
+    if not db.delete_memory(memory_id):
+        raise HTTPException(404, "Fant ikke minnet")
+    return {"ok": True}
+
+
+@app.post("/api/sessions")
+def save(req: SaveRequest) -> dict:
+    ids = [db.save_session(s.model_dump(), req.raw_text) for s in req.sessions]
+    return {"ids": ids}
+
+
+@app.get("/api/sessions")
+def sessions(limit: int = 50) -> list[dict]:
+    return db.list_sessions(limit)
+
+
+@app.delete("/api/sessions/{session_id}")
+def delete(session_id: int) -> dict:
+    if not db.delete_session(session_id):
+        raise HTTPException(404, "Fant ikke økten")
+    return {"ok": True}
+
+
+@app.get("/api/exercises")
+def exercises() -> list[str]:
+    return db.exercise_names()
+
+
+@app.get("/api/progress")
+def progress(name: str) -> dict:
+    history = db.exercise_history(name)
+    return {"name": name, "history": history, "suggestion": progression.suggest_next(history)}
+
+
+# Til slutt: alt som ikke er /api/... serveres som statiske filer (nettsiden).
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

@@ -1,0 +1,320 @@
+// Frontend-logikk. Ingen rammeverk: bare DOM-funksjoner og fetch() mot API-et.
+
+const $ = (sel) => document.querySelector(sel);
+
+// ---------- Hjelpefunksjoner ----------
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "/api/login") showLogin();
+  if (!res.ok) throw new Error(data.detail || `Feil ${res.status}`);
+  return data;
+}
+
+// Escaper tekst før den settes inn som HTML, så ingenting kan injiseres.
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// Minimal markdown for AI-svar: avsnitt, punktlister og **fet** skrift.
+function markdown(text) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return text.split(/\n{2,}/).map((block) => {
+    const lines = block.split("\n");
+    if (lines.every((l) => /^\s*[-*•] /.test(l))) {
+      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*•] /, ""))}</li>`).join("")}</ul>`;
+    }
+    return `<p>${lines.map(inline).join("<br>")}</p>`;
+  }).join("");
+}
+
+function kg(w) {
+  return w == null ? "" : `${w > 0 ? "+" : ""}${w} kg`;
+}
+
+function formatDate(iso) {
+  return new Date(iso + "T12:00").toLocaleDateString("no-NO", {
+    weekday: "short", day: "numeric", month: "short",
+  });
+}
+
+// Gjør én øvelse om til en lesbar linje: "Hang 20mm — 6×10s · +12 kg"
+function describeExercise(e) {
+  const parts = [];
+  if (e.sets && e.reps) parts.push(`${e.sets}×${e.reps}`);
+  else if (e.sets && e.duration_s) parts.push(`${e.sets}×${e.duration_s}s`);
+  else if (e.sets) parts.push(`${e.sets} sett`);
+  else if (e.reps) parts.push(`${e.reps} reps`);
+  else if (e.duration_s) parts.push(`${e.duration_s}s`);
+  if (e.sets && e.reps && e.duration_s) parts.push(`${e.duration_s}s`);
+  if (e.weight_kg != null) parts.push(kg(e.weight_kg));
+  if (e.edge_mm && !e.name.includes(`${e.edge_mm}`)) parts.push(`${e.edge_mm} mm`);
+  if (e.grip && !e.name.toLowerCase().includes(e.grip.toLowerCase())) parts.push(e.grip);
+  if (e.distance_km != null) parts.push(`${e.distance_km} km`);
+  if (e.grade && !e.name.includes(e.grade)) parts.push(e.grade);
+  let line = `<strong>${esc(e.name)}</strong>`;
+  if (parts.length) line += ` · ${esc(parts.join(" · "))}`;
+  if (e.notes) line += ` <span class="meta">(${esc(e.notes)})</span>`;
+  return line;
+}
+
+function sessionCard(s, extraHtml = "") {
+  const meta = [formatDate(s.date)];
+  if (s.duration_min) meta.push(`${s.duration_min} min`);
+  if (s.rpe) meta.push(`RPE ${s.rpe}`);
+  return `
+    <div class="card">
+      <span class="tag">${esc(s.type)}</span>
+      <h3>${esc(s.title)}</h3>
+      <div class="meta">${esc(meta.join(" · "))}</div>
+      ${s.exercises.length ? `<ul>${s.exercises.map((e) => `<li>${describeExercise(e)}</li>`).join("")}</ul>` : ""}
+      ${s.notes ? `<p class="meta">${esc(s.notes)}</p>` : ""}
+      ${extraHtml}
+    </div>`;
+}
+
+// ---------- Navigasjon mellom faner ----------
+
+const titles = { chat: "Trener", history: "Historikk", progress: "Progresjon", profile: "Profil" };
+
+function showView(name) {
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  document.querySelectorAll("nav button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.view === name));
+  $(`#view-${name}`).classList.add("active");
+  $("#view-title").textContent = titles[name];
+  document.body.classList.toggle("chat-open", name === "chat");
+  $("#new-chat-btn").hidden = name !== "chat";
+  if (name === "chat") scrollToBottom();
+  if (name === "history") loadHistory();
+  if (name === "progress") loadExercises();
+  if (name === "profile") loadMemories();
+}
+
+document.querySelectorAll("nav button").forEach((b) =>
+  b.addEventListener("click", () => showView(b.dataset.view)));
+
+// ---------- Chat ----------
+
+const chatLog = $("#chat-log");
+const input = $("#chat-input");
+
+function scrollToBottom() {
+  window.scrollTo({ top: document.body.scrollHeight });
+}
+
+// Lager HTML for ett element i chatten (melding, lagret økt eller notis).
+function renderItem(item) {
+  switch (item.kind) {
+    case "user":
+      return `<div class="bubble user">${esc(item.text)}</div>`;
+    case "assistant":
+      return `<div class="bubble assistant">${markdown(item.text)}</div>`;
+    case "session_saved":
+      return sessionCard(item.session,
+        `<div class="row"><button class="small" data-undo="${item.session.id}">Angre</button></div>`);
+    case "note":
+      return `<div class="chat-note">${esc(item.text)}</div>`;
+    default:
+      return "";
+  }
+}
+
+function appendItems(items) {
+  const empty = chatLog.querySelector(".empty-chat");
+  if (empty) empty.remove();
+  chatLog.insertAdjacentHTML("beforeend", items.map(renderItem).join(""));
+  scrollToBottom();
+}
+
+async function loadChat() {
+  const { items } = await api("/api/chat");
+  chatLog.innerHTML = items.length ? "" :
+    `<p class="empty-chat">Fortell hva du har trent, eller spør om råd.</p>`;
+  appendItems(items);
+}
+
+// "Angre" på en lagret økt: sletter den. (AI-en får ikke vite det automatisk.)
+chatLog.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-undo]");
+  if (!btn) return;
+  try {
+    await api(`/api/sessions/${btn.dataset.undo}`, { method: "DELETE" });
+    btn.closest(".card").classList.add("undone");
+    btn.replaceWith(Object.assign(document.createElement("span"),
+      { className: "meta", textContent: "Angret – ikke lagret" }));
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+async function sendMessage() {
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  autosize();
+  appendItems([{ kind: "user", text }]);
+  chatLog.insertAdjacentHTML("beforeend", `<div class="bubble assistant thinking" id="thinking">Tenker …</div>`);
+  scrollToBottom();
+  $("#send-btn").disabled = true;
+  try {
+    const { items } = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
+    $("#thinking")?.remove();
+    appendItems(items);
+  } catch (err) {
+    $("#thinking")?.remove();
+    chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);
+    input.value = text; // så du slipper å skrive på nytt
+    autosize();
+  } finally {
+    $("#send-btn").disabled = false;
+  }
+}
+
+$("#chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
+
+// Enter sender på PC; Shift+Enter gir ny linje. På mobil bruker du send-knappen.
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+// Tekstfeltet vokser med innholdet.
+function autosize() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 140) + "px";
+}
+input.addEventListener("input", autosize);
+
+$("#new-chat-btn").addEventListener("click", async () => {
+  await api("/api/chat/new", { method: "POST" });
+  loadChat();
+});
+
+// ---------- Historikk ----------
+
+async function loadHistory() {
+  const list = $("#history-list");
+  try {
+    const sessions = await api("/api/sessions");
+    if (!sessions.length) {
+      list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten!</p>`;
+      return;
+    }
+    list.innerHTML = sessions.map((s) =>
+      sessionCard(s, `<div class="row"><button class="danger small" data-delete="${s.id}">Slett</button></div>`)
+    ).join("");
+    list.querySelectorAll("[data-delete]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!confirm("Slette denne økten?")) return;
+        await api(`/api/sessions/${b.dataset.delete}`, { method: "DELETE" });
+        loadHistory();
+      }));
+  } catch (err) {
+    list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+  }
+}
+
+// ---------- Progresjon ----------
+
+async function loadExercises() {
+  const select = $("#exercise-select");
+  const names = await api("/api/exercises");
+  const current = select.value;
+  select.innerHTML = names.length
+    ? names.map((n) => `<option ${n === current ? "selected" : ""}>${esc(n)}</option>`).join("")
+    : `<option disabled selected>Ingen øvelser ennå</option>`;
+  if (names.length) loadProgress(select.value);
+}
+
+$("#exercise-select").addEventListener("change", (e) => loadProgress(e.target.value));
+
+async function loadProgress(name) {
+  const out = $("#progress-out");
+  const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
+  const h = data.history;
+  let html = "";
+  if (data.suggestion) {
+    html += `<div class="card"><div class="meta">Neste gang</div>
+      <div class="suggestion">${esc(data.suggestion.text)}</div></div>`;
+  }
+  const weighted = h.filter((e) => e.weight_kg != null);
+  if (weighted.length >= 2) html += `<div class="card">${chart(weighted)}</div>`;
+  html += `<div class="card"><table>
+    <tr><th>Dato</th><th>Detaljer</th></tr>
+    ${h.slice().reverse().map((e) =>
+      `<tr><td>${esc(formatDate(e.date))}</td><td>${describeExercise(e)}</td></tr>`).join("")}
+  </table></div>`;
+  out.innerHTML = html;
+}
+
+// En enkel linjegraf i SVG: vekt over tid.
+function chart(points) {
+  const W = 320, H = 160, pad = { l: 36, r: 10, t: 10, b: 24 };
+  const ys = points.map((p) => p.weight_kg);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  if (min === max) { min -= 1; max += 1; }
+  const x = (i) => pad.l + (i / (points.length - 1)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.weight_kg)}`).join(" ");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vekt over tid">
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(max)}" y2="${y(max)}"/>
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(min)}" y2="${y(min)}"/>
+    <text x="2" y="${y(max) + 4}">${max}</text>
+    <text x="2" y="${y(min) + 4}">${min}</text>
+    <path class="line" d="${path}"/>
+    ${points.map((p, i) => `<circle class="dot" cx="${x(i)}" cy="${y(p.weight_kg)}" r="3.5"><title>${esc(p.date)}: ${p.weight_kg} kg</title></circle>`).join("")}
+    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
+    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
+  </svg>`;
+}
+
+// ---------- Profil (langtidsminnet) ----------
+
+async function loadMemories() {
+  const list = $("#memory-list");
+  const memories = await api("/api/memories");
+  list.innerHTML = memories.length
+    ? memories.map((m) => `<div class="card memory"><span>${esc(m.text)}</span>
+        <button class="danger small" data-forget="${m.id}">Slett</button></div>`).join("")
+    : `<p class="hint">Ingenting ennå. Fortell treneren om mål, skader eller utstyr.</p>`;
+  list.querySelectorAll("[data-forget]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await api(`/api/memories/${b.dataset.forget}`, { method: "DELETE" });
+      loadMemories();
+    }));
+}
+
+// ---------- Innlogging ----------
+
+function showLogin() {
+  $("#login").hidden = false;
+  $("#login-password").focus();
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/login", {
+      method: "POST", body: JSON.stringify({ password: $("#login-password").value }),
+    });
+    location.reload();
+  } catch (err) {
+    $("#login-error").textContent = err.message;
+  }
+});
+
+// ---------- Oppstart ----------
+
+showView("chat");
+loadChat().catch(() => {}); // ved 401 vises innloggingen
+
+// PWA: registrer service worker
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");

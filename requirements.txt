@@ -1,0 +1,5 @@
+anthropic==1.13.0
+fastapi==0.143.0
+python-dotenv==1.2.4
+uvicorn[standard]==0.54.0
+tzdata==2026.5
