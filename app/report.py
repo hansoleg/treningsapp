@@ -66,7 +66,8 @@ def generate_and_send(force: bool = False) -> dict:
 
 
 def send_email(subject: str, text: str) -> None:
-    user = os.environ["SMTP_USER"]
+    # .strip(): fjerner mellomrom/linjeskift som lett følger med når man limer inn i terminalen
+    user = os.environ["SMTP_USER"].strip()
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = f"Treningslogg <{user}>"
@@ -76,7 +77,7 @@ def send_email(subject: str, text: str) -> None:
     host = os.environ.get("SMTP_HOST", "smtp.mail.me.com")
     with smtplib.SMTP(host, 587, timeout=30) as smtp:
         smtp.starttls(context=ssl.create_default_context())  # krypter forbindelsen
-        smtp.login(user, os.environ["SMTP_PASSWORD"])
+        smtp.login(user, os.environ["SMTP_PASSWORD"].strip())
         smtp.send_message(msg)
 
 
