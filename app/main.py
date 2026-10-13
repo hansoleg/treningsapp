@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import logging
 import os
+import smtplib
 from pathlib import Path
 
 import anthropic
@@ -196,6 +197,11 @@ def report_send() -> dict:
         return report.generate_and_send(force=True)
     except ai.AIError as e:
         raise HTTPException(502, str(e))
+    except smtplib.SMTPAuthenticationError:
+        raise HTTPException(502, "Ukesbrevet ble laget (se chatten), men e-postserveren avviste "
+                                 "innloggingen. Sjekk SMTP_USER og det app-spesifikke passordet.")
+    except (smtplib.SMTPException, OSError) as e:
+        raise HTTPException(502, f"Ukesbrevet ble laget (se chatten), men e-post feilet: {e}")
 
 
 @app.post("/api/cron/weekly", status_code=202)
