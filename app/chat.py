@@ -308,7 +308,8 @@ def fmt_exercise(e: dict) -> str:
     if e.get("reps") and e.get("duration_s"):
         parts.append(f"{e['duration_s']}s")
     if e.get("weight_kg") is not None:
-        parts.append(fmt_kg(e["weight_kg"]))
+        w = e["weight_kg"]
+        parts.append(fmt_kg(w) if progression.is_added_weight(e["name"], e.get("type")) else f"{w:g}kg")
     for key, suffix in (("distance_km", "km"), ("grade", ""), ("notes", "")):
         if e.get(key) is not None:
             parts.append(f"{e[key]:g}{suffix}" if isinstance(e[key], float) else f"{e[key]}{suffix}")

@@ -1,41 +1,67 @@
 """Progresjon: hva gjorde du sist, og hva bør du prøve neste gang?
 
-Bevisst enkle regler, så du forstår (og kan endre) dem. Senere kan AI-en
-gi rikere forslag, men en forutsigbar baseline er nyttig å ha.
+Bevisst enkle regler, så du forstår (og kan endre) dem. AI-treneren ser
+forslaget som ett av flere innspill og kan overstyre det.
 """
+
+import math
+import re
 
 FINGERBOARD_STEP_KG = 1.0
 STRENGTH_STEP_KG = 2.5
 LIGHT_STEP_KG = 1.0   # for lette øvelser (< 20 kg), der 2.5 kg er et stort hopp
+
+# Øvelser der vekten er *ekstravekt* på kroppsvekt (vises med +), i motsetning
+# til f.eks. benkpress der vekten er totalvekt.
+ADDED_WEIGHT_PATTERN = re.compile(r"hang|heng|pull|chin|dip|muscle|lock|campus|lever", re.IGNORECASE)
+
+
+def is_added_weight(name: str, session_type: str | None = None) -> bool:
+    return session_type == "fingerbrett" or bool(ADDED_WEIGHT_PATTERN.search(name))
+
+
+def fmt_kg(w: float, added: bool = True) -> str:
+    sign = "+" if added and w > 0 else ""
+    return f"{sign}{w:g} kg"
+
+
+def top_sets_by_day(history: list[dict]) -> list[dict]:
+    """Én rad per dag: settet med høyest vekt (ved likt: flest reps). Eldste først."""
+    best: dict[str, dict] = {}
+    for h in history:
+        if h.get("weight_kg") is None:
+            continue
+        cur = best.get(h["date"])
+        key = (h["weight_kg"], h.get("reps") or 0)
+        if cur is None or key > (cur["weight_kg"], cur.get("reps") or 0):
+            best[h["date"]] = h
+    return [best[d] for d in sorted(best)]
 
 
 def suggest_next(history: list[dict]) -> dict | None:
     """Tar historikken for én øvelse (eldste først) og foreslår neste økt."""
     if not history:
         return None
-    last = history[-1]
-    weight = last.get("weight_kg")
-    hard = (last.get("rpe") or 0) >= 9
-
-    if weight is None:
+    tops = top_sets_by_day(history)
+    if not tops:
+        last = history[-1]
         if last.get("reps"):
             return {"text": f"Sist: {last['reps']} reps. Prøv {last['reps'] + 1} reps.", "weight_kg": None}
         return None
 
-    if hard:
-        return {"text": f"Sist var tungt (RPE {last['rpe']}). Bli på {fmt_kg(weight)} til det sitter.",
+    top = tops[-1]
+    weight = top["weight_kg"]
+    added = is_added_weight(top["name"], top.get("type"))
+    if (top.get("rpe") or 0) >= 9:
+        return {"text": f"Sist var tungt (RPE {top['rpe']}). Bli på {fmt_kg(weight, added)} til det sitter.",
                 "weight_kg": weight}
 
-    if last.get("type") == "fingerbrett" or last.get("edge_mm") or last.get("duration_s"):
+    if top.get("type") == "fingerbrett" or top.get("edge_mm") or top.get("duration_s"):
         step = FINGERBOARD_STEP_KG
     elif abs(weight) < 20:
         step = LIGHT_STEP_KG
     else:
         step = STRENGTH_STEP_KG
-    nxt = weight + step
-    return {"text": f"Sist: {fmt_kg(weight)}. Prøv {fmt_kg(nxt)} neste gang.", "weight_kg": nxt}
-
-
-def fmt_kg(w: float) -> str:
-    sign = "+" if w > 0 else ""
-    return f"{sign}{w:g} kg"
+    # Rund opp til nærmeste vekt som går an å laste (62 -> 65, ikke 64.5)
+    nxt = math.ceil((weight + step) / step - 1e-9) * step
+    return {"text": f"Sist: {fmt_kg(weight, added)}. Prøv {fmt_kg(nxt, added)} neste gang.", "weight_kg": nxt}
