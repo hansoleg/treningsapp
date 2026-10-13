@@ -10,15 +10,18 @@ Start med:  .venv/bin/uvicorn app.main:app --reload
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import os
+import queue
 import smtplib
+import threading
 from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -95,22 +98,51 @@ def chat_get() -> dict:
     return {"conversation_id": conv_id, "items": chat.ui_items(conv_id) if conv_id else []}
 
 
-@app.post("/api/chat")
-def chat_post(req: ChatRequest) -> dict:
-    if not req.text.strip():
+def friendly_error(e: Exception) -> str:
+    """Gjør feil om til en melding som gir mening i appen."""
+    if isinstance(e, ai.AIError):
+        return str(e)
+    if isinstance(e, anthropic.AuthenticationError):
+        return "Ugyldig eller manglende API-nøkkel."
+    if isinstance(e, anthropic.RateLimitError):
+        return "For mange forespørsler. Vent litt og prøv igjen."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "Fikk ikke kontakt med AI-tjenesten. Sjekk nettet."
+    if isinstance(e, anthropic.APIStatusError):
+        return f"AI-feil: {e.message}"
+    logging.getLogger("uvicorn.error").exception("Uventet feil i chatten")
+    return "Noe gikk galt. Prøv igjen."
+
+
+@app.post("/api/chat/stream")
+def chat_stream(req: ChatRequest) -> StreamingResponse:
+    """Svarer med Server-Sent Events: én linje "data: {...}" per hendelse fra agent-løkka.
+
+    Selve jobben kjører i en egen tråd og legger hendelser i en kø. Mister telefonen
+    forbindelsen (f.eks. skjermen låses), jobber tråden videre og lagrer samtalen.
+    """
+    text = req.text.strip()
+    if not text:
         raise HTTPException(400, "Tom melding")
-    try:
-        return chat.run_turn(req.text.strip())
-    except ai.AIError as e:
-        raise HTTPException(502, str(e))
-    except anthropic.AuthenticationError:
-        raise HTTPException(500, "Ugyldig eller manglende API-nøkkel. Sjekk .env-filen.")
-    except anthropic.RateLimitError:
-        raise HTTPException(429, "For mange forespørsler. Vent litt og prøv igjen.")
-    except anthropic.APIConnectionError:
-        raise HTTPException(503, "Fikk ikke kontakt med AI-tjenesten. Sjekk nettet.")
-    except anthropic.APIStatusError as e:
-        raise HTTPException(502, f"AI-feil: {e.message}")
+    events: queue.Queue = queue.Queue()
+
+    def worker():
+        try:
+            for ev in chat.run_turn_stream(text):
+                events.put(ev)
+        except Exception as e:
+            events.put({"type": "error", "message": friendly_error(e)})
+        finally:
+            events.put(None)  # signal: ferdig
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def sse():
+        while (ev := events.get()) is not None:
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(sse(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/chat/new")

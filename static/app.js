@@ -54,8 +54,14 @@ function formatDate(iso) {
   });
 }
 
-// Gjør én øvelse om til en lesbar linje: "Hang 20mm — 6×10s · +12 kg"
-function describeExercise(e, type = e.type, showName = true) {
+function monthYear(iso) {
+  return new Date(iso + "T12:00").toLocaleDateString("no-NO", { month: "short", year: "numeric" });
+}
+
+const CHECK_SVG = `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+
+// Settene i én øvelse som tekst: "6×10s · +12 kg"
+function setsText(e, type = e.type) {
   const parts = [];
   if (e.sets && e.reps) parts.push(`${e.sets}×${e.reps}`);
   else if (e.sets && e.duration_s) parts.push(`${e.sets}×${e.duration_s}s`);
@@ -68,30 +74,39 @@ function describeExercise(e, type = e.type, showName = true) {
   if (e.grip && !e.name.toLowerCase().includes(e.grip.toLowerCase())) parts.push(e.grip);
   if (e.distance_km != null) parts.push(`${e.distance_km} km`);
   if (e.grade && !e.name.includes(e.grade)) parts.push(e.grade);
-  let line = showName ? `<strong>${esc(e.name)}</strong>` : "";
-  if (parts.length) line += `${showName ? " · " : ""}${esc(parts.join(" · "))}`;
-  if (e.notes) line += ` <span class="meta">(${esc(e.notes)})</span>`;
-  return line;
+  if (e.notes) parts.push(e.notes);
+  return parts.join(" · ");
 }
 
-function sessionCard(s, extraHtml = "") {
+// Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
+function sessionCard(s, action = "") {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
   if (s.rpe) meta.push(`RPE ${s.rpe}`);
-  return `
-    <div class="card">
-      <span class="tag">${esc(s.type)}</span>
-      <h3>${esc(s.title)}</h3>
-      <div class="meta">${esc(meta.join(" · "))}</div>
-      ${s.exercises.length ? `<ul>${s.exercises.map((e) => `<li>${describeExercise(e, s.type)}</li>`).join("")}</ul>` : ""}
-      ${s.notes ? `<p class="meta">${esc(s.notes)}</p>` : ""}
-      ${extraHtml}
+  // Samme øvelse flere ganger (f.eks. 60 kg og så 62 kg) blir én linje
+  const groups = [];
+  for (const e of s.exercises) {
+    const g = groups.find((x) => x.name === e.name);
+    if (g) g.sets.push(setsText(e, s.type));
+    else groups.push({ name: e.name, sets: [setsText(e, s.type)] });
+  }
+  const exercises = groups.map((g) => `<li>
+      <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>
+      <span class="ex-sets">${esc(g.sets.filter(Boolean).join(", "))}</span></li>`).join("");
+  // Tittelen droppes når den bare gjentar navnet på eneste øvelse ("Benkpress" / "Benkpress")
+  const showTitle = !(groups.length === 1 && groups[0].name.toLowerCase() === s.title.toLowerCase());
+  return `<div class="card session">
+      <div class="session-head"><span class="tag">${esc(s.type)}</span>
+        <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
+      ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
+      ${exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
+      ${s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
     </div>`;
 }
 
 // ---------- Navigasjon mellom faner ----------
 
-const titles = { chat: "Trener", plan: "Plan", history: "Historikk", progress: "Progresjon", profile: "Profil" };
+const titles = { chat: "Trener", plan: "Plan", log: "Logg", profile: "Profil" };
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -100,11 +115,10 @@ function showView(name) {
   $(`#view-${name}`).classList.add("active");
   $("#view-title").textContent = titles[name];
   document.body.classList.toggle("chat-open", name === "chat");
-  $("#new-chat-btn").hidden = name !== "chat";
+  window.scrollTo({ top: 0 });
   if (name === "chat") scrollToBottom();
   if (name === "plan") loadPlan();
-  if (name === "history") loadHistory();
-  if (name === "progress") loadExercises();
+  if (name === "log") loadLog();
   if (name === "profile") loadMemories();
 }
 
@@ -115,12 +129,14 @@ document.querySelectorAll("nav button").forEach((b) =>
 
 const chatLog = $("#chat-log");
 const input = $("#chat-input");
+let currentConvId = null; // samtalen som vises nå
+let sending = false;
 
 function scrollToBottom() {
-  window.scrollTo({ top: document.body.scrollHeight });
+  if ($("#view-chat").classList.contains("active")) window.scrollTo({ top: document.body.scrollHeight });
 }
 
-// Lager HTML for ett element i chatten (melding, lagret økt eller notis).
+// Lager HTML for ett element i chatten (melding, lagret økt, notis, ukeliste).
 function renderItem(item) {
   switch (item.kind) {
     case "user":
@@ -129,37 +145,44 @@ function renderItem(item) {
       return `<div class="bubble assistant">${markdown(item.text)}</div>`;
     case "session_saved":
       return sessionCard(item.session,
-        `<div class="row"><button class="small" data-undo="${item.session.id}">Angre</button></div>`);
+        `<button class="link-btn" data-undo="${item.session.id}">Angre</button>`);
     case "note":
       return `<div class="chat-note">${esc(item.text)}</div>`;
     case "plan":
-      return `<div class="card plan-card"><span class="tag">ukeliste</span>
-        <h3>Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</h3>
-        <ul>${item.items.map((i) => `<li>${i.done ? "✓ " : ""}${esc(i.title)}</li>`).join("")}</ul>
-        <div class="row"><button class="small" data-goto-plan="${esc(item.week_start)}">Se i Plan</button></div></div>`;
+      return `<div class="card">
+        <div class="session-head"><span class="tag">ukeliste</span>
+          <span class="meta">Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</span>
+          <button class="link-btn" data-goto-plan="${esc(item.week_start)}">Se plan</button></div>
+        <ul class="ex-list">${item.items.map((i) =>
+          `<li>${i.done ? "✓ " : "○ "}${esc(i.title)}</li>`).join("")}</ul></div>`;
     default:
       return "";
   }
 }
 
 function appendItems(items) {
-  const empty = chatLog.querySelector(".empty-chat");
-  if (empty) empty.remove();
+  chatLog.querySelector(".empty-chat")?.remove();
   chatLog.insertAdjacentHTML("beforeend", items.map(renderItem).join(""));
   scrollToBottom();
 }
 
-let currentConvId = null; // samtalen som vises nå
+// "Skriver …"-prikkene ligger alltid nederst mens treneren jobber.
+function showDots() {
+  hideDots();
+  chatLog.insertAdjacentHTML("beforeend",
+    `<div class="typing-dots" id="dots"><span></span><span></span><span></span></div>`);
+  scrollToBottom();
+}
+function hideDots() { $("#dots")?.remove(); }
 
 async function loadChat() {
   const { conversation_id, items } = await api("/api/chat");
   currentConvId = conversation_id;
   chatLog.innerHTML = items.length ? "" :
-    `<p class="empty-chat">Fortell hva du har trent, eller spør om råd.</p>`;
+    `<p class="empty-chat">Fortell hva du har trent,<br>eller spør om råd.</p>`;
   appendItems(items);
 }
 
-// "Angre" på en lagret økt: sletter den. (AI-en får ikke vite det automatisk.)
 chatLog.addEventListener("click", async (e) => {
   const planBtn = e.target.closest("[data-goto-plan]");
   if (planBtn) {
@@ -167,45 +190,91 @@ chatLog.addEventListener("click", async (e) => {
     showView("plan");
     return;
   }
+  // "Angre" på en lagret økt: sletter den. (AI-en får ikke vite det automatisk.)
   const btn = e.target.closest("[data-undo]");
   if (!btn) return;
   try {
     await api(`/api/sessions/${btn.dataset.undo}`, { method: "DELETE" });
-    btn.closest(".card").classList.add("undone");
-    btn.replaceWith(Object.assign(document.createElement("span"),
-      { className: "meta", textContent: "Angret – ikke lagret" }));
+    btn.closest(".session").classList.add("undone");
+    btn.replaceWith(Object.assign(document.createElement("span"), { className: "meta", textContent: "Angret" }));
   } catch (err) {
     alert(err.message);
   }
 });
 
+// Sender meldingen og leser svaret som en strøm (Server-Sent Events):
+// serveren sender "data: {...}"-linjer etter hvert som Claude skriver.
 async function sendMessage() {
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || sending) return;
+  sending = true;
   input.value = "";
   autosize();
   appendItems([{ kind: "user", text }]);
-  chatLog.insertAdjacentHTML("beforeend", `<div class="bubble assistant thinking" id="thinking">Tenker …</div>`);
-  scrollToBottom();
-  $("#send-btn").disabled = true;
+  showDots();
+
+  let bubble = null; // boblen som fylles med tekst akkurat nå
+  let streamed = "";
+  const handle = (ev) => {
+    if (ev.type === "start") {
+      if (currentConvId !== null && ev.conversation_id !== currentConvId) {
+        // Serveren startet en ny samtale (f.eks. etter en oppdatering av appen).
+        chatLog.innerHTML = `<div class="chat-note">Ny samtale startet</div>`;
+        appendItems([{ kind: "user", text }]);
+        showDots();
+      }
+      currentConvId = ev.conversation_id;
+    } else if (ev.type === "delta") {
+      if (!bubble) {
+        hideDots();
+        chatLog.insertAdjacentHTML("beforeend", `<div class="bubble assistant"></div>`);
+        bubble = chatLog.lastElementChild;
+      }
+      streamed += ev.text;
+      bubble.innerHTML = markdown(streamed);
+      scrollToBottom();
+    } else if (ev.type === "assistant_done") {
+      // Endelig tekst for dette svaret (kan avvike litt fra det som ble strømmet)
+      if (bubble && ev.text) bubble.innerHTML = markdown(ev.text);
+      else if (!bubble && ev.text) { hideDots(); appendItems([{ kind: "assistant", text: ev.text }]); }
+      bubble = null;
+      streamed = "";
+      showDots(); // det kan komme mer (verktøy, nytt svar)
+    } else if (ev.type === "item") {
+      hideDots();
+      appendItems([ev.item]);
+      showDots();
+    } else if (ev.type === "error") {
+      throw new Error(ev.message);
+    }
+  };
+
   try {
-    const { conversation_id, items } = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
-    $("#thinking")?.remove();
-    if (currentConvId !== null && conversation_id !== currentConvId) {
-      // Serveren startet en ny samtale (f.eks. etter en oppdatering av appen): vis den i stedet.
-      await loadChat();
-      chatLog.insertAdjacentHTML("afterbegin", `<div class="chat-note">Ny samtale startet</div>`);
-    } else {
-      currentConvId = conversation_id;
-      appendItems(items);
+    const res = await fetch("/api/chat/stream", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+    });
+    if (res.status === 401) { showLogin(); throw new Error("Ikke innlogget"); }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Feil ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buffer.indexOf("\n\n")) >= 0) {
+        const line = buffer.slice(0, i);
+        buffer = buffer.slice(i + 2);
+        if (line.startsWith("data: ")) handle(JSON.parse(line.slice(6)));
+      }
     }
   } catch (err) {
-    $("#thinking")?.remove();
     chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);
-    input.value = text; // så du slipper å skrive på nytt
-    autosize();
+    if (!input.value) { input.value = text; autosize(); } // så du slipper å skrive på nytt
   } finally {
-    $("#send-btn").disabled = false;
+    hideDots();
+    sending = false;
   }
 }
 
@@ -226,9 +295,25 @@ function autosize() {
 }
 input.addEventListener("input", autosize);
 
-$("#new-chat-btn").addEventListener("click", async () => {
-  await api("/api/chat/new", { method: "POST" });
-  loadChat();
+// Tastaturet på iPhone: skjul menyen mens du skriver, og legg skrivefeltet rett over
+// tastaturet. visualViewport er den synlige delen av skjermen (uten tastaturet).
+input.addEventListener("focus", () => { document.body.classList.add("typing"); setTimeout(scrollToBottom, 300); });
+input.addEventListener("blur", () => document.body.classList.remove("typing"));
+if (window.visualViewport) {
+  const updateKeyboard = () => {
+    const kb = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop);
+    document.documentElement.style.setProperty("--kb", `${kb}px`);
+  };
+  visualViewport.addEventListener("resize", updateKeyboard);
+  visualViewport.addEventListener("scroll", updateKeyboard);
+}
+
+// Kommer du tilbake til appen (f.eks. etter å ha låst skjermen mens treneren svarte),
+// hentes samtalen på nytt så du ser det som ble ferdig i mellomtiden.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !sending && $("#view-chat").classList.contains("active")) {
+    loadChat().catch(() => {});
+  }
 });
 
 // ---------- Plan ----------
@@ -251,6 +336,13 @@ function addDays(d, n) {
   return r;
 }
 
+// ISO-ukenummer (uke 1 er uka med årets første torsdag).
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
+
 let currentMonday = mondayOf(new Date());
 
 $("#prev-week").addEventListener("click", () => { currentMonday = addDays(currentMonday, -7); loadWeek(); });
@@ -259,98 +351,97 @@ $("#next-week").addEventListener("click", () => { currentMonday = addDays(curren
 async function loadPlan() {
   const goals = (await api("/api/goals")).filter((g) => g.status === "aktiv");
   $("#goal-list").innerHTML = goals.length
-    ? `<div class="card"><div class="meta">Mål</div>${goals.map((g) => `
-        <div class="goal"><span>🎯 ${esc(g.title)}</span>
-        <span class="meta">${g.target_date ? esc(formatDate(g.target_date)) : ""}</span></div>`).join("")}</div>`
+    ? `<div class="card">${goals.map((g) => `
+        <div class="goal"><span>${esc(g.title)}</span>
+        <span class="meta">${g.target_date ? esc(monthYear(g.target_date)) : ""}</span></div>`).join("")}</div>`
     : `<p class="hint">Ingen mål ennå. Fortell treneren hva du trener mot.</p>`;
   loadWeek();
 }
 
-async function loadWeek() {
-  const start = isoDate(currentMonday);
-  const week = await api(`/api/week?start=${start}`);
-  $("#week-label").textContent = `Uke ${isoWeek(currentMonday)}`;
+// Fremdriftsring: en sirkel der streken fylles opp (stroke-dashoffset styrer hvor mye).
+function ring(done, total) {
+  const r = 27, c = 2 * Math.PI * r;
+  const offset = total ? c * (1 - done / total) : c;
+  return `<div class="ring-wrap"><svg class="ring" viewBox="0 0 64 64">
+      <circle class="ring-bg" cx="32" cy="32" r="${r}"/>
+      <circle class="ring-fg" cx="32" cy="32" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${offset}"/>
+    </svg><div class="ring-label">${done}/${total}</div></div>`;
+}
+
+async function loadWeek(justToggled = null) {
+  const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
+  const isThisWeek = isoDate(currentMonday) === isoDate(mondayOf(new Date()));
+  $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
 
   const done = week.plan.filter((p) => p.done).length;
   const total = week.plan.length;
   let html = "";
   if (total) {
-    html += `<div class="progress"><div class="progress-bar" style="width:${(100 * done) / total}%"></div></div>
-      <p class="meta">${done} av ${total} gjort</p>`;
+    const left = total - done;
+    html += `<div class="card week-summary">${ring(done, total)}<div>
+      <strong>${left ? `${left} økt${left > 1 ? "er" : ""} igjen` : "Alt gjort! 🎉"}</strong>
+      <div class="meta">Velg selv rekkefølgen. Øktene krysses av når du logger dem.</div></div></div>`;
+    html += `<div class="card">${week.plan.map((p) => {
+      const when = p.session_date ? formatDate(p.session_date) : "krysset av";
+      const sub = p.done ? when : p.details || "";
+      return `<div class="plan-item ${p.done ? "done" : ""} ${p.id === justToggled ? "just-done" : ""}">
+        <button class="check" data-toggle="${p.id}" data-done="${p.done ? 1 : 0}"
+          aria-label="${p.done ? "Fjern avkrysning" : "Kryss av"}">${CHECK_SVG}</button>
+        <div><div class="title">${esc(p.title)}</div>
+          ${sub ? `<div class="details">${esc(sub)}</div>` : ""}</div></div>`;
+    }).join("")}</div>`;
   } else {
-    html += `<p class="hint">Ingen ukeliste for denne uka.</p>`;
-  }
-  for (const p of week.plan) {
-    const when = p.session_date ? ` · ${formatDate(p.session_date)}` : p.done ? " · krysset av" : "";
-    html += `<div class="plan-item ${p.done ? "done" : ""}">
-      <button class="check" data-toggle="${p.id}" data-done="${p.done ? 1 : 0}"
-        aria-label="${p.done ? "Fjern avkrysning" : "Kryss av"}">${p.done ? "✓" : ""}</button>
-      <div>
-        <div class="title">${esc(p.title)} <span class="tag">${esc(p.type)}</span></div>
-        ${p.done ? `<div class="details">${esc((p.session_title || "") + when)}</div>`
-                 : p.details ? `<div class="details">${esc(p.details)}</div>` : ""}
-      </div></div>`;
+    html += `<p class="hint">Ingen ukeliste. Be treneren om en, f.eks. «lag ukeliste for denne uka».</p>`;
   }
   if (week.unplanned.length) {
-    html += `<h3 class="sub">Utenom lista</h3>`;
-    html += week.unplanned.map((s) => `<div class="plan-item done-extra"><span class="check">＋</span>
-      <div><div class="title">${esc(s.title)} <span class="tag">${esc(s.type)}</span></div>
-      <div class="details">${esc(formatDate(s.date))}</div></div></div>`).join("");
+    html += `<h3 class="sub">Utenom lista</h3><div class="card">${week.unplanned.map((s) => `
+      <div class="plan-item extra"><span class="check">+</span>
+      <div><div class="title">${esc(s.title)}</div><div class="details">${esc(formatDate(s.date))}</div></div></div>`).join("")}</div>`;
   }
-  $("#week-days").innerHTML = html;
-  $("#week-days").querySelectorAll("[data-toggle]").forEach((b) =>
+  $("#week-list").innerHTML = html;
+  $("#week-list").querySelectorAll("[data-toggle]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await api(`/api/plan/${b.dataset.toggle}`, {
-        method: "PATCH", body: JSON.stringify({ done: b.dataset.done !== "1" }),
-      });
-      loadWeek();
+      const id = Number(b.dataset.toggle);
+      const nowDone = b.dataset.done !== "1";
+      await api(`/api/plan/${id}`, { method: "PATCH", body: JSON.stringify({ done: nowDone }) });
+      loadWeek(nowDone ? id : null);
     }));
 }
 
-// ISO-ukenummer (uke 1 er uken med årets første torsdag).
-function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
-  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
-}
+// ---------- Logg (historikk + progresjon) ----------
 
-// ---------- Historikk ----------
-
-async function loadHistory() {
-  const list = $("#history-list");
+async function loadLog() {
   try {
-    const sessions = await api("/api/sessions");
+    const [names, sessions] = await Promise.all([api("/api/exercises"), api("/api/sessions")]);
+    $("#exercise-chips").innerHTML = names.map((n) =>
+      `<button class="chip" data-exercise="${esc(n)}">${esc(n)}</button>`).join("");
+    const list = $("#history-list");
     if (!sessions.length) {
-      list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten!</p>`;
+      list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
       return;
     }
     list.innerHTML = sessions.map((s) =>
-      sessionCard(s, `<div class="row"><button class="danger small" data-delete="${s.id}">Slett</button></div>`)
-    ).join("");
+      sessionCard(s, `<button class="link-btn danger" data-delete="${s.id}">Slett</button>`)).join("");
     list.querySelectorAll("[data-delete]").forEach((b) =>
       b.addEventListener("click", async () => {
         if (!confirm("Slette denne økten?")) return;
         await api(`/api/sessions/${b.dataset.delete}`, { method: "DELETE" });
-        loadHistory();
+        loadLog();
       }));
   } catch (err) {
-    list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    $("#history-list").innerHTML = `<p class="error">${esc(err.message)}</p>`;
   }
 }
 
-// ---------- Progresjon ----------
+// Trykk på et øvelsesnavn hvor som helst (chat, logg, knapperad) åpner progresjonen.
+document.addEventListener("click", (e) => {
+  const ex = e.target.closest("[data-exercise]");
+  if (ex) openProgress(ex.dataset.exercise);
+  if (e.target.closest("[data-close-sheet]")) closeSheet();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
-async function loadExercises() {
-  const select = $("#exercise-select");
-  const names = await api("/api/exercises");
-  const current = select.value;
-  select.innerHTML = names.length
-    ? names.map((n) => `<option ${n === current ? "selected" : ""}>${esc(n)}</option>`).join("")
-    : `<option disabled selected>Ingen øvelser ennå</option>`;
-  if (names.length) loadProgress(select.value);
-}
-
-$("#exercise-select").addEventListener("change", (e) => loadProgress(e.target.value));
+function closeSheet() { $("#sheet").hidden = true; }
 
 // Én rad per dag: settet med høyest vekt (ved likt: flest reps). Samme som top_sets_by_day() i Python.
 function topSetsByDay(history) {
@@ -365,8 +456,10 @@ function topSetsByDay(history) {
   return Object.keys(best).sort().map((d) => best[d]);
 }
 
-async function loadProgress(name) {
-  const out = $("#progress-out");
+async function openProgress(name) {
+  $("#sheet-title").textContent = name;
+  $("#sheet-body").innerHTML = `<p class="hint">Laster …</p>`;
+  $("#sheet").hidden = false;
   const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
   const h = data.history;
   let html = "";
@@ -374,28 +467,25 @@ async function loadProgress(name) {
     html += `<div class="card"><div class="meta">Neste gang</div>
       <div class="suggestion">${esc(data.suggestion.text)}</div></div>`;
   }
-
   const tops = topSetsByDay(h);
   if (tops.length >= 2) {
     html += `<div class="card"><div class="meta">Tyngste sett per økt</div>${chart(tops)}</div>`;
   } else if (tops.length === 1) {
     html += `<p class="hint">Grafen vises når du har logget øvelsen på minst to dager.</p>`;
   }
-
   // Tabell: én rad per dag, nyeste først, med alle settene den dagen
   const days = [...new Set(h.map((e) => e.date))].sort().reverse();
   html += `<div class="card"><table>
-    <tr><th>Dato</th><th>Sett</th></tr>
     ${days.map((d) => `<tr><td>${esc(formatDate(d))}</td><td>${
-      h.filter((e) => e.date === d).map((e) => describeExercise(e, e.type, false)).join("<br>")
+      h.filter((e) => e.date === d).map((e) => esc(setsText(e))).join("<br>")
     }</td></tr>`).join("")}
   </table></div>`;
-  out.innerHTML = html;
+  $("#sheet-body").innerHTML = html;
 }
 
 // Linjegraf i SVG: tyngste sett per økt, med ekte tidsakse (avstand = tid mellom øktene).
 function chart(points) {
-  const W = 320, H = 170, pad = { l: 40, r: 12, t: 12, b: 26 };
+  const W = 320, H = 170, pad = { l: 44, r: 12, t: 12, b: 26 };
   const added = isAddedWeight(points[0].name, points[0].type);
   const ys = points.map((p) => p.weight_kg);
   let min = Math.min(...ys), max = Math.max(...ys);
@@ -408,24 +498,24 @@ function chart(points) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tyngste sett per økt over tid">
     <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(max)}" y2="${y(max)}"/>
     <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(min)}" y2="${y(min)}"/>
-    <text x="2" y="${y(max) + 4}">${esc(kg(max, added))}</text>
-    <text x="2" y="${y(min) + 4}">${esc(kg(min, added))}</text>
+    <text x="0" y="${y(max) + 4}">${esc(kg(max, added))}</text>
+    <text x="0" y="${y(min) + 4}">${esc(kg(min, added))}</text>
     <path class="line" d="${path}"/>
-    ${points.map((p) => `<circle class="dot" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4"><title>${esc(formatDate(p.date))}: ${esc(kg(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}
+    ${points.map((p) => `<circle class="dot" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4.5"><title>${esc(formatDate(p.date))}: ${esc(kg(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}
     <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
     <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
   </svg>`;
 }
 
-// ---------- Profil (langtidsminnet) ----------
+// ---------- Profil ----------
 
 async function loadMemories() {
   const list = $("#memory-list");
   const memories = await api("/api/memories");
   list.innerHTML = memories.length
-    ? memories.map((m) => `<div class="card memory"><span>${esc(m.text)}</span>
-        <button class="danger small" data-forget="${m.id}">Slett</button></div>`).join("")
-    : `<p class="hint">Ingenting ennå. Fortell treneren om mål, skader eller utstyr.</p>`;
+    ? `<div class="card">${memories.map((m) => `<div class="memory plan-item"><span>${esc(m.text)}</span>
+        <button class="link-btn danger" data-forget="${m.id}">Slett</button></div>`).join("")}</div>`
+    : `<p class="hint">Ingenting ennå. Fortell treneren om skader, utstyr eller faste avtaler.</p>`;
   list.querySelectorAll("[data-forget]").forEach((b) =>
     b.addEventListener("click", async () => {
       await api(`/api/memories/${b.dataset.forget}`, { method: "DELETE" });
@@ -436,10 +526,10 @@ async function loadMemories() {
 $("#send-report-btn").addEventListener("click", async () => {
   const btn = $("#send-report-btn");
   btn.disabled = true;
-  $("#report-status").textContent = "Lager ukesbrev …";
+  $("#report-status").textContent = "Lager ukesbrev … (ca. et halvt minutt)";
   try {
     const r = await api("/api/report/send", { method: "POST" });
-    $("#report-status").textContent = `Status: ${r.status}. Se også chatten.`;
+    $("#report-status").textContent = r.status === "sendt" ? "Sendt! Sjekk e-posten." : `Status: ${r.status}`;
   } catch (err) {
     $("#report-status").textContent = err.message;
   } finally {
@@ -468,7 +558,8 @@ $("#login-form").addEventListener("submit", async (e) => {
 
 // ---------- Oppstart ----------
 
-showView("chat");
+// Fane fra adressen (#plan, #log …) eller chatten som standard
+showView(titles[location.hash.slice(1)] ? location.hash.slice(1) : "chat");
 loadChat().catch(() => {}); // ved 401 vises innloggingen
 
 // PWA: registrer service worker

@@ -257,7 +257,10 @@ TOOLS: dict[str, Tool] = {
 }
 
 TOOL_DEFS = [
-    {"name": name, "description": t.description, "input_schema": t.input_model.model_json_schema()}
+    {"name": name, "description": t.description, "input_schema": t.input_model.model_json_schema(),
+     # Verktøy-input strømmes med en gang den genereres. Da validerer ikke API-et den,
+     # men det gjør vi selv med Pydantic i execute_tool().
+     "eager_input_streaming": True}
     for name, t in TOOLS.items()
 ]
 
@@ -398,18 +401,37 @@ def ui_items(conversation_id: int) -> list[dict]:
     return items
 
 
-def run_turn(text: str) -> dict:
-    """Én melding fra brukeren i den pågående samtalen."""
+def run_turn_stream(text: str):
+    """Én melding fra brukeren i den pågående samtalen, som en strøm av hendelser."""
     conv_id = active_conversation_id() or start_conversation()
-    return run_agent(conv_id, text)
+    yield from run_agent_stream(conv_id, text)
 
 
 def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
-    """Kjører agent-løkka for én brukermelding: (eventuelt flere) API-kall -> svar og kort.
+    """Som run_agent_stream, men venter til alt er ferdig (brukes av ukesbrevet)."""
+    items = []
+    for ev in run_agent_stream(conv_id, text, show_user):
+        if ev["type"] == "assistant_done" and ev["text"]:
+            items.append({"kind": "assistant", "text": ev["text"]})
+        elif ev["type"] == "item":
+            items.append(ev["item"])
+    return {"conversation_id": conv_id, "items": items}
 
-    show_user=False brukes når appen selv "skriver" meldingen (f.eks. ukesrapporten),
+
+def run_agent_stream(conv_id: int, text: str, show_user: bool = True):
+    """Agent-løkka som en *generator*: den gir fra seg hendelser underveis, så appen
+    kan vise teksten mens Claude skriver. Hendelsene er dicts med "type":
+
+      start           samtalen er klar (conversation_id)
+      delta           en bit tekst fra Claude
+      assistant_done  ett svar er ferdig (endelig tekst; tom hvis bare verktøykall)
+      item            et kort til appen (lagret økt, notis, ukeliste)
+      done            hele turen er ferdig og lagret
+
+    show_user=False brukes når appen selv "skriver" meldingen (f.eks. ukesbrevet),
     så den ikke vises som om du hadde skrevet den.
     """
+    yield {"type": "start", "conversation_id": conv_id}
     rows = db.chat_messages(conv_id)
     messages = [{"role": r["role"], "content": json.loads(r["content_json"])} for r in rows]
 
@@ -424,27 +446,40 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
     # ikke etterlater en halv samtale i databasen.
     user_ui = json.dumps([{"kind": "user", "text": text}]) if show_user else None
     new_rows = [("user", json.dumps(user_content), user_ui)]
-    items: list[dict] = []
     usage = {"in": 0, "cache_write": 0, "cache_read": 0, "out": 0}
 
     for _ in range(MAX_STEPS):
-        response = ai.client().beta.messages.create(
-            model=ai.MODEL,
-            max_tokens=16000,
-            system=SYSTEM_PROMPT,
-            tools=TOOL_DEFS,
-            messages=messages,
-            output_config={"effort": "medium"},
-            # Sikkerhetsnett: hvis en gammel tankeblokk ikke passer med samtalen lenger,
-            # dropper API-et den i stedet for å avvise hele forespørselen.
-            thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
-            # Prompt caching: gjentatte deler (system, verktøy, tidligere meldinger)
-            # blir mye billigere fra andre kall og utover.
-            cache_control={"type": "ephemeral"},
-            # Hvis modellen skulle avslå, prøver API-et automatisk en annen modell.
-            betas=["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
-            fallbacks="default",
-        )
+        try:
+            with ai.client().beta.messages.stream(
+                model=ai.MODEL,
+                max_tokens=16000,
+                system=SYSTEM_PROMPT,
+                tools=TOOL_DEFS,
+                messages=messages,
+                output_config={"effort": "medium"},
+                # Sikkerhetsnett: hvis en gammel tankeblokk ikke passer med samtalen lenger,
+                # dropper API-et den i stedet for å avvise hele forespørselen.
+                thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+                # Prompt caching: gjentatte deler (system, verktøy, tidligere meldinger)
+                # blir mye billigere fra andre kall og utover.
+                cache_control={"type": "ephemeral"},
+                # Hvis modellen skulle avslå, prøver API-et automatisk en annen modell.
+                betas=["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
+                fallbacks="default",
+            ) as stream:
+                text_blocks = 0
+                for event in stream:
+                    if event.type == "content_block_start" and event.content_block.type == "text":
+                        if text_blocks:  # avsnittsskille mellom flere tekstblokker
+                            yield {"type": "delta", "text": "\n\n"}
+                        text_blocks += 1
+                    elif event.type == "content_block_delta" and event.delta.type == "text_delta":
+                        yield {"type": "delta", "text": event.delta.text}
+                response = stream.get_final_message()
+        except ValueError:
+            # Verktøy-input som ikke engang er gyldig JSON (sjeldent med strømmet input)
+            raise ai.AIError("Fikk et ufullstendig svar fra AI-en. Prøv igjen.")
+
         dropped = getattr(response, "input_transformations", None)
         if dropped:
             log.warning("API droppet tankeblokker: %s", dropped)
@@ -458,10 +493,11 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
         content = [block.to_dict() for block in response.content]
         messages.append({"role": "assistant", "content": content})
         reply = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
+        yield {"type": "assistant_done", "text": reply}
         ui = [{"kind": "assistant", "text": reply}] if reply else []
-        items += ui
         new_rows.append(("assistant", json.dumps(content), json.dumps(ui) if ui else None))
 
+        # Kjør bare verktøy hvis svaret ble fullført (ikke kuttet av max_tokens)
         if response.stop_reason != "tool_use":
             break
 
@@ -473,19 +509,21 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
                 results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": result, "is_error": is_error})
                 events += ev
-        items += events
+        for ev in events:
+            yield {"type": "item", "item": ev}
         messages.append({"role": "user", "content": results})
         new_rows.append(("user", json.dumps(results), json.dumps(events) if events else None))
     else:
         # Løkka gikk tom for steg. Avslutt med en assistent-melding så samtalen
         # fortsatt veksler bruker/assistent riktig neste gang.
-        stop = [{"kind": "assistant", "text": "(Stoppet etter for mange steg. Prøv å dele opp forespørselen.)"}]
-        new_rows.append(("assistant", json.dumps([{"type": "text", "text": stop[0]["text"]}]), json.dumps(stop)))
-        items += stop
+        stop_text = "(Stoppet etter for mange steg. Prøv å dele opp forespørselen.)"
+        new_rows.append(("assistant", json.dumps([{"type": "text", "text": stop_text}]),
+                         json.dumps([{"kind": "assistant", "text": stop_text}])))
+        yield {"type": "assistant_done", "text": stop_text}
 
     db.add_chat_messages(conv_id, new_rows)
     # Sonnet 5.5: $2/M inn, $2.5/M cache-skriving, $0.2/M cache-lesing, $10/M ut
     cost = (usage["in"] * 2 + usage["cache_write"] * 2.5 + usage["cache_read"] * 0.2 + usage["out"] * 10) / 1e6
     log.info("chat: inn %d, cache skrevet %d, cache lest %d, ut %d tokens ≈ $%.4f",
              usage["in"], usage["cache_write"], usage["cache_read"], usage["out"], cost)
-    return {"conversation_id": conv_id, "items": items}
+    yield {"type": "done", "conversation_id": conv_id}

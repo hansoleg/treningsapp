@@ -2,20 +2,24 @@
 <html lang="no">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Treningslogg</title>
   <!-- PWA: gjør at siden kan "installeres" på hjemskjermen -->
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1f6f5c">
+  <meta name="theme-color" content="#f3f2ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121413" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="icon" href="icon.svg">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Trening">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!-- Innlogging: vises bare når serveren svarer 401 -->
   <div id="login" hidden>
     <form id="login-form">
+      <img src="icon-192.png" alt="" class="login-icon">
       <h1>Treningslogg</h1>
       <input id="login-password" type="password" placeholder="Passord" autocomplete="current-password" required>
       <button class="primary" type="submit">Logg inn</button>
@@ -23,13 +27,10 @@
     </form>
   </div>
 
-  <header>
-    <h1 id="view-title">Trener</h1>
-    <button id="new-chat-btn" class="small">Ny samtale</button>
-  </header>
+  <header><h1 id="view-title">Trener</h1></header>
 
   <main>
-    <!-- CHAT -->
+    <!-- TRENER (chat) -->
     <section id="view-chat" class="view active">
       <div id="chat-log"></div>
     </section>
@@ -38,47 +39,66 @@
     <section id="view-plan" class="view">
       <div id="goal-list"></div>
       <div class="week-nav">
-        <button id="prev-week" class="small" aria-label="Forrige uke">‹</button>
+        <button id="prev-week" class="icon-btn" aria-label="Forrige uke">
+          <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
         <strong id="week-label"></strong>
-        <button id="next-week" class="small" aria-label="Neste uke">›</button>
+        <button id="next-week" class="icon-btn" aria-label="Neste uke">
+          <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-      <div id="week-days"></div>
-      <p class="hint">Gjør øktene i den rekkefølgen du vil – de krysses av når du logger dem. Spør treneren «hva bør jeg gjøre i dag?» eller «bytt løping med sykling denne uka».</p>
+      <div id="week-list"></div>
     </section>
 
-    <!-- HISTORIKK -->
-    <section id="view-history" class="view">
+    <!-- LOGG (historikk + progresjon) -->
+    <section id="view-log" class="view">
+      <div id="exercise-chips" class="chips"></div>
       <div id="history-list"></div>
-    </section>
-
-    <!-- PROGRESJON -->
-    <section id="view-progress" class="view">
-      <select id="exercise-select"></select>
-      <div id="progress-out"></div>
     </section>
 
     <!-- PROFIL -->
     <section id="view-profile" class="view">
-      <p class="hint">Dette husker treneren om deg. Si fra i chatten for å legge til noe, eller slett her.</p>
+      <h2 class="section-title">Dette husker treneren</h2>
       <div id="memory-list"></div>
-      <h3>Ukesbrev</h3>
-      <p class="hint">Sendes automatisk mandag morgen. Du kan også lage og sende det nå (tar ca. et halvt minutt).</p>
-      <button id="send-report-btn">Send ukesbrev nå</button>
-      <p id="report-status" class="hint"></p>
+      <h2 class="section-title">Ukesbrev</h2>
+      <div class="card">
+        <p class="meta">Kommer på e-post mandag morgen.</p>
+        <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
+        <p id="report-status" class="meta"></p>
+      </div>
     </section>
   </main>
 
+  <!-- Ark som glir opp med progresjonen for én øvelse -->
+  <div id="sheet" hidden>
+    <div class="sheet-backdrop" data-close-sheet></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <h2 id="sheet-title"></h2>
+        <button class="icon-btn" data-close-sheet aria-label="Lukk">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
   <form id="chat-form" autocomplete="off">
-    <textarea id="chat-input" rows="1" placeholder="Hva har du trent, eller hva lurer du på?"></textarea>
-    <button id="send-btn" type="submit" aria-label="Send">↑</button>
+    <textarea id="chat-input" rows="1" placeholder="Hva har du trent?"></textarea>
+    <button id="send-btn" type="submit" aria-label="Send">
+      <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
 
   <nav>
-    <button data-view="chat" class="active">💬<span>Trener</span></button>
-    <button data-view="plan">🗓️<span>Plan</span></button>
-    <button data-view="history">📋<span>Historikk</span></button>
-    <button data-view="progress">📈<span>Progresjon</span></button>
-    <button data-view="profile">👤<span>Profil</span></button>
+    <button data-view="chat" class="active">
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4A8 8 0 1 1 20 12z"/></svg>
+      <span>Trener</span></button>
+    <button data-view="plan">
+      <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M4 18h3"/></svg>
+      <span>Plan</span></button>
+    <button data-view="log">
+      <svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-4 3 3 7-7"/><path d="M15 7h4v4"/></svg>
+      <span>Logg</span></button>
+    <button data-view="profile">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+      <span>Profil</span></button>
   </nav>
 
   <script src="app.js"></script>
