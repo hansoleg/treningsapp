@@ -24,12 +24,15 @@ function esc(s) {
 // Minimal markdown for AI-svar: avsnitt, punktlister og **fet** skrift.
 function markdown(text) {
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const isBullet = (l) => /^\s*[-*•] /.test(l);
+  const li = (l) => `<li>${inline(l.replace(/^\s*[-*•] /, ""))}</li>`;
   return text.split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
-    if (lines.every((l) => /^\s*[-*•] /.test(l))) {
-      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*•] /, ""))}</li>`).join("")}</ul>`;
-    }
-    return `<p>${lines.map(inline).join("<br>")}</p>`;
+    const head = lines.filter((l) => !isBullet(l));
+    const bullets = lines.filter(isBullet);
+    let out = head.length ? `<p>${head.map(inline).join("<br>")}</p>` : "";
+    if (bullets.length) out += `<ul>${bullets.map(li).join("")}</ul>`;
+    return out;
   }).join("");
 }
 
@@ -80,7 +83,7 @@ function sessionCard(s, extraHtml = "") {
 
 // ---------- Navigasjon mellom faner ----------
 
-const titles = { chat: "Trener", history: "Historikk", progress: "Progresjon", profile: "Profil" };
+const titles = { chat: "Trener", plan: "Plan", history: "Historikk", progress: "Progresjon", profile: "Profil" };
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -91,6 +94,7 @@ function showView(name) {
   document.body.classList.toggle("chat-open", name === "chat");
   $("#new-chat-btn").hidden = name !== "chat";
   if (name === "chat") scrollToBottom();
+  if (name === "plan") loadPlan();
   if (name === "history") loadHistory();
   if (name === "progress") loadExercises();
   if (name === "profile") loadMemories();
@@ -120,6 +124,11 @@ function renderItem(item) {
         `<div class="row"><button class="small" data-undo="${item.session.id}">Angre</button></div>`);
     case "note":
       return `<div class="chat-note">${esc(item.text)}</div>`;
+    case "plan":
+      return `<div class="card plan-card"><span class="tag">plan</span>
+        <h3>${esc(formatDate(item.from_date))} – ${esc(formatDate(item.to_date))}</h3>
+        <ul>${item.items.map((i) => `<li><strong>${esc(formatDate(i.date))}:</strong> ${esc(i.title)}</li>`).join("")}</ul>
+        <div class="row"><button class="small" data-goto-plan="${esc(item.from_date)}">Se i Plan</button></div></div>`;
     default:
       return "";
   }
@@ -141,6 +150,12 @@ async function loadChat() {
 
 // "Angre" på en lagret økt: sletter den. (AI-en får ikke vite det automatisk.)
 chatLog.addEventListener("click", async (e) => {
+  const planBtn = e.target.closest("[data-goto-plan]");
+  if (planBtn) {
+    currentMonday = mondayOf(new Date(planBtn.dataset.gotoPlan + "T12:00"));
+    showView("plan");
+    return;
+  }
   const btn = e.target.closest("[data-undo]");
   if (!btn) return;
   try {
@@ -197,6 +212,81 @@ $("#new-chat-btn").addEventListener("click", async () => {
   await api("/api/chat/new", { method: "POST" });
   loadChat();
 });
+
+// ---------- Plan ----------
+
+// Datoer i lokal tid som "YYYY-MM-DD" (toISOString() ville gitt UTC og kunnet bomme på dagen).
+function isoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function mondayOf(d) {
+  const m = new Date(d);
+  m.setHours(12, 0, 0, 0);
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); // getDay(): søndag = 0
+  return m;
+}
+
+function addDays(d, n) {
+  const r = new Date(d);
+  r.setDate(r.getDate() + n);
+  return r;
+}
+
+let currentMonday = mondayOf(new Date());
+
+$("#prev-week").addEventListener("click", () => { currentMonday = addDays(currentMonday, -7); loadWeek(); });
+$("#next-week").addEventListener("click", () => { currentMonday = addDays(currentMonday, 7); loadWeek(); });
+
+async function loadPlan() {
+  const goals = (await api("/api/goals")).filter((g) => g.status === "aktiv");
+  $("#goal-list").innerHTML = goals.length
+    ? `<div class="card"><div class="meta">Mål</div>${goals.map((g) => `
+        <div class="goal"><span>🎯 ${esc(g.title)}</span>
+        <span class="meta">${g.target_date ? esc(formatDate(g.target_date)) : ""}</span></div>`).join("")}</div>`
+    : `<p class="hint">Ingen mål ennå. Fortell treneren hva du trener mot.</p>`;
+  loadWeek();
+}
+
+async function loadWeek() {
+  const start = isoDate(currentMonday);
+  const week = await api(`/api/week?start=${start}`);
+  const today = isoDate(new Date());
+  const weekNo = isoWeek(currentMonday);
+  $("#week-label").textContent = `Uke ${weekNo}`;
+
+  let html = "";
+  for (let i = 0; i < 7; i++) {
+    const day = isoDate(addDays(currentMonday, i));
+    const planned = week.plan.filter((p) => p.date === day);
+    const logged = week.sessions.filter((s) => s.date === day);
+    // Loggede økter som ikke matcher noe i planen, vises som ekstra.
+    const extra = logged.filter((s) => !planned.some((p) => p.type === s.type));
+    const dayName = new Date(day + "T12:00").toLocaleDateString("no-NO", { weekday: "long", day: "numeric", month: "short" });
+
+    html += `<div class="day ${day === today ? "today" : ""}"><div class="day-name">${esc(dayName)}</div>`;
+    for (const p of planned) {
+      const state = p.done ? "done" : day < today ? "missed" : "";
+      const mark = p.done ? "✓" : day < today ? "✗" : "○";
+      html += `<div class="plan-item ${state}"><span class="check">${mark}</span><div>
+        <div class="title">${esc(p.title)} <span class="tag">${esc(p.type)}</span></div>
+        ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
+    }
+    for (const s of extra) {
+      html += `<div class="done-item"><span class="check">＋</span><div>${esc(s.title)} <span class="tag">${esc(s.type)}</span></div></div>`;
+    }
+    if (!planned.length && !extra.length) html += `<div class="meta">Hvile</div>`;
+    html += `</div>`;
+  }
+  $("#week-days").innerHTML = html;
+}
+
+// ISO-ukenummer (uke 1 er uken med årets første torsdag).
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
 
 // ---------- Historikk ----------
 
@@ -291,6 +381,20 @@ async function loadMemories() {
       loadMemories();
     }));
 }
+
+$("#send-report-btn").addEventListener("click", async () => {
+  const btn = $("#send-report-btn");
+  btn.disabled = true;
+  $("#report-status").textContent = "Lager ukesbrev …";
+  try {
+    const r = await api("/api/report/send", { method: "POST" });
+    $("#report-status").textContent = `Status: ${r.status}. Se også chatten.`;
+  } catch (err) {
+    $("#report-status").textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ---------- Innlogging ----------
 

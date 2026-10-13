@@ -10,19 +10,22 @@ Start med:  .venv/bin/uvicorn app.main:app --reload
 import asyncio
 import hashlib
 import hmac
+import logging
 import os
 from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
 
-from . import ai, chat, db, progression  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
+
+from . import ai, chat, db, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -36,6 +39,7 @@ db.init_db()
 
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
+CRON_SECRET = os.environ.get("CRON_SECRET", "")  # nøkkelen vekketjenesten bruker
 AUTH_COOKIE = "treningsapp_auth"
 
 # Sikkerhetssperre: på Fly (der FLY_APP_NAME alltid er satt) skal appen aldri kjøre uten passord.
@@ -51,7 +55,8 @@ def auth_token() -> str:
 async def require_login(request: Request, call_next):
     """Kjøres før hver forespørsel: alle /api/-kall krever innlogging."""
     path = request.url.path
-    if APP_PASSWORD and path.startswith("/api/") and path != "/api/login":
+    # /api/cron/ har sin egen nøkkel (se under), siden vekketjenesten ikke kan logge inn.
+    if APP_PASSWORD and path.startswith("/api/") and path != "/api/login" and not path.startswith("/api/cron/"):
         if not hmac.compare_digest(request.cookies.get(AUTH_COOKIE, ""), auth_token()):
             return JSONResponse({"detail": "Ikke innlogget"}, status_code=401)
     return await call_next(request)
@@ -151,6 +156,64 @@ def exercises() -> list[str]:
 def progress(name: str) -> dict:
     history = db.exercise_history(name)
     return {"name": name, "history": history, "suggestion": progression.suggest_next(history)}
+
+
+# ---------- Mål og plan ----------
+
+@app.get("/api/goals")
+def goals() -> list[dict]:
+    return db.list_goals()
+
+
+@app.delete("/api/goals/{goal_id}")
+def goal_delete(goal_id: int) -> dict:
+    if not db.delete_goal(goal_id):
+        raise HTTPException(404, "Fant ikke målet")
+    return {"ok": True}
+
+
+@app.get("/api/week")
+def week(start: str) -> dict:
+    """Plan og faktiske økter for uken som starter på `start` (en mandag)."""
+    end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
+    return {"start": start, "end": end,
+            "plan": db.plan_between(start, end), "sessions": db.sessions_between(start, end)}
+
+
+@app.delete("/api/plan/{planned_id}")
+def planned_delete(planned_id: int) -> dict:
+    if not db.delete_planned(planned_id):
+        raise HTTPException(404, "Fant ikke planlagt økt")
+    return {"ok": True}
+
+
+# ---------- Ukesrapport ----------
+
+@app.post("/api/report/send")
+def report_send() -> dict:
+    """Lag og send ukesrapporten nå (for testing fra appen). Overskriver ukens rapport."""
+    try:
+        return report.generate_and_send(force=True)
+    except ai.AIError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/cron/weekly", status_code=202)
+def cron_weekly(background: BackgroundTasks, authorization: str = Header("")) -> dict:
+    """Kalles av cron-job.org mandag morgen. Svarer med en gang og jobber i bakgrunnen,
+    siden rapporten tar lengre tid enn vekketjenesten venter på svar."""
+    if not CRON_SECRET or not hmac.compare_digest(authorization, f"Bearer {CRON_SECRET}"):
+        raise HTTPException(401, "Ugyldig nøkkel")
+    background.add_task(run_weekly_report)
+    return {"status": "startet"}
+
+
+def run_weekly_report() -> None:
+    try:
+        result = report.generate_and_send()
+        logging.getLogger("uvicorn.error").info("Ukesrapport: %s", result["status"])
+    except Exception:
+        logging.getLogger("uvicorn.error").exception("Ukesrapporten feilet")
 
 
 # Til slutt: alt som ikke er /api/... serveres som statiske filer (nettsiden).

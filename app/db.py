@@ -53,6 +53,36 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Mål: det treningen sikter mot
+CREATE TABLE IF NOT EXISTS goals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,             -- f.eks. "Klatre 8a på tau"
+    category    TEXT NOT NULL,             -- klatregrad, fjell, fingerstyrke, form, annet
+    target_date TEXT,                      -- ISO-dato, eller NULL hvis åpent
+    status      TEXT NOT NULL DEFAULT 'aktiv',  -- aktiv, nådd, droppet
+    notes       TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Planlagte økter (ukeplanen). Sammenlignes med faktiske økter på dato + type.
+CREATE TABLE IF NOT EXISTS planned_sessions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    date        TEXT NOT NULL,
+    type        TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    details     TEXT,                      -- konkret innhold: øvelser, sett, vekt, hvile
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_planned_date ON planned_sessions(date);
+
+-- Ukesrapporter (e-postene), så vi ikke sender samme uke to ganger
+CREATE TABLE IF NOT EXISTS weekly_reports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    week_start  TEXT NOT NULL UNIQUE,      -- mandagen i uken rapporten planlegger
+    body        TEXT NOT NULL,
+    sent_at     TEXT
+);
+
 -- Chat: én samtale har mange meldinger
 CREATE TABLE IF NOT EXISTS conversations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -206,3 +236,79 @@ def get_session(session_id: int) -> dict | None:
     with connect() as conn:
         row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
         return dict(row) if row else None
+
+
+# ---------- Mål ----------
+
+def add_goal(goal: dict) -> int:
+    with connect() as conn:
+        return conn.execute(
+            "INSERT INTO goals (title, category, target_date, notes) VALUES (?, ?, ?, ?)",
+            (goal["title"], goal["category"], goal.get("target_date"), goal.get("notes"))).lastrowid
+
+
+def update_goal(goal_id: int, fields: dict) -> bool:
+    fields = {k: v for k, v in fields.items() if k in ("title", "target_date", "status", "notes")}
+    if not fields:
+        return False
+    with connect() as conn:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        return conn.execute(f"UPDATE goals SET {sets} WHERE id = ?",
+                            (*fields.values(), goal_id)).rowcount > 0
+
+
+def list_goals(active_only: bool = False) -> list[dict]:
+    with connect() as conn:
+        sql = "SELECT * FROM goals" + (" WHERE status = 'aktiv'" if active_only else "")
+        return [dict(r) for r in conn.execute(sql + " ORDER BY target_date IS NULL, target_date, id")]
+
+
+def delete_goal(goal_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,)).rowcount > 0
+
+
+# ---------- Plan ----------
+
+def replace_plan(from_date: str, to_date: str, items: list[dict]) -> list[int]:
+    """Erstatter alle planlagte økter i perioden med nye (i én transaksjon)."""
+    with connect() as conn:
+        conn.execute("DELETE FROM planned_sessions WHERE date BETWEEN ? AND ?", (from_date, to_date))
+        return [conn.execute(
+            "INSERT INTO planned_sessions (date, type, title, details) VALUES (?, ?, ?, ?)",
+            (i["date"], i["type"], i["title"], i.get("details"))).lastrowid for i in items]
+
+
+def plan_between(from_date: str, to_date: str) -> list[dict]:
+    """Planlagte økter, merket done=True hvis en logget økt har samme dato og type."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            """SELECT p.*, EXISTS(SELECT 1 FROM sessions s
+                                  WHERE s.date = p.date AND s.type = p.type) AS done
+               FROM planned_sessions p WHERE p.date BETWEEN ? AND ?
+               ORDER BY p.date, p.id""", (from_date, to_date))]
+
+
+def delete_planned(planned_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM planned_sessions WHERE id = ?", (planned_id,)).rowcount > 0
+
+
+# ---------- Ukesrapporter ----------
+
+def get_report(week_start: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM weekly_reports WHERE week_start = ?", (week_start,)).fetchone()
+        return dict(row) if row else None
+
+
+def save_report(week_start: str, body: str) -> None:
+    with connect() as conn:
+        conn.execute("""INSERT INTO weekly_reports (week_start, body) VALUES (?, ?)
+                        ON CONFLICT(week_start) DO UPDATE SET body = excluded.body, sent_at = NULL""",
+                     (week_start, body))
+
+
+def mark_report_sent(week_start: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE weekly_reports SET sent_at = datetime('now') WHERE week_start = ?", (week_start,))

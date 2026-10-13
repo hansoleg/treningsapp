@@ -48,9 +48,21 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
 
-Minne:
-- Bruk remember for varige fakta som ikke er økter: mål, skader, preferanser, utstyr, kroppsvekt, faste ukerutiner.
+Minne og mål:
+- Mål (grad, tur, styrke, form) lagres med set_goal og endres med update_goal. Spør etter måldato hvis den mangler.
+- Bruk remember for andre varige fakta: skader, preferanser, utstyr, kroppsvekt, faste dager/rutiner, nåværende nivå.
 - Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
+
+Planlegging:
+- Når brukeren ber om en plan, lag den med set_plan for hele perioden (erstatter det som lå der). \
+Brukeren justerer etterpå i chatten; da kaller du set_plan på nytt for perioden.
+- Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
+- Tunge fingerøkter (fingerbrett, hard buldring/crimpy klatring) trenger ~48 t mellom seg. \
+Ikke legg hard fingertrening dagen før en viktig klatredag.
+- Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
+- Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
+- Respekter skader og faste dager fra minnet. Skriv konkret innhold i details (øvelser, sett, vekt, hvile), \
+og bruk faktiske tall fra historikken for vekter.
 
 Råd:
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
@@ -144,6 +156,69 @@ def tool_forget(args: ForgetInput):
     return "Glemt.", [{"kind": "note", "text": "🧠 Glemte et minne"}]
 
 
+class SetGoalInput(BaseModel):
+    title: str = Field(description="Kort og målbart, f.eks. 'Klatre 8a på tau'")
+    category: str = Field(description="klatregrad, fjell, fingerstyrke, form eller annet")
+    target_date: Optional[str] = Field(None, description="YYYY-MM-DD, eller null hvis åpent")
+    notes: Optional[str] = None
+
+
+class UpdateGoalInput(BaseModel):
+    goal_id: int
+    title: Optional[str] = None
+    target_date: Optional[str] = None
+    status: Optional[str] = Field(None, description="aktiv, nådd eller droppet")
+    notes: Optional[str] = None
+
+
+class PlannedItem(BaseModel):
+    date: str = Field(description="YYYY-MM-DD")
+    type: ai.SessionType
+    title: str = Field(description="Kort, f.eks. 'Max hangs + pull'")
+    details: Optional[str] = Field(None, description="Konkret innhold: øvelser, sett, vekt, hvile, varighet")
+
+
+class SetPlanInput(BaseModel):
+    from_date: str = Field(description="Første dag i perioden som erstattes, YYYY-MM-DD")
+    to_date: str = Field(description="Siste dag i perioden, YYYY-MM-DD")
+    items: list[PlannedItem]
+
+
+class GetPlanInput(BaseModel):
+    from_date: str = Field(description="YYYY-MM-DD")
+    to_date: str = Field(description="YYYY-MM-DD")
+
+
+def tool_set_goal(args: SetGoalInput):
+    goal_id = db.add_goal(args.model_dump())
+    when = f" (innen {args.target_date})" if args.target_date else ""
+    return f"Lagret som mål {goal_id}", [{"kind": "note", "text": f"🎯 Nytt mål: {args.title}{when}"}]
+
+
+def tool_update_goal(args: UpdateGoalInput):
+    fields = args.model_dump(exclude={"goal_id"}, exclude_none=True)
+    if not db.update_goal(args.goal_id, fields):
+        raise ToolError(f"Fant ikke mål {args.goal_id}, eller ingenting å endre")
+    return "Oppdatert.", [{"kind": "note", "text": "🎯 Mål oppdatert"}]
+
+
+def tool_set_plan(args: SetPlanInput):
+    outside = [i.date for i in args.items if not args.from_date <= i.date <= args.to_date]
+    if outside:
+        raise ToolError(f"Datoer utenfor perioden: {', '.join(outside)}")
+    db.replace_plan(args.from_date, args.to_date, [i.model_dump() for i in args.items])
+    return f"Plan lagret: {len(args.items)} økter.", [
+        {"kind": "plan", "from_date": args.from_date, "to_date": args.to_date,
+         "items": [i.model_dump() for i in sorted(args.items, key=lambda i: i.date)]}]
+
+
+def tool_get_plan(args: GetPlanInput):
+    plan = db.plan_between(args.from_date, args.to_date)
+    if not plan:
+        return "Ingen planlagte økter i perioden.", []
+    return "\n".join(fmt_planned(p) for p in plan), []
+
+
 @dataclass
 class Tool:
     description: str
@@ -159,6 +234,12 @@ TOOLS: dict[str, Tool] = {
                                  ExerciseHistoryInput, tool_exercise_history),
     "remember": Tool("Lagre et varig faktum om brukeren i langtidsminnet.", RememberInput, tool_remember),
     "forget": Tool("Slette et faktum fra langtidsminnet.", ForgetInput, tool_forget),
+    "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
+    "update_goal": Tool("Endre et mål (dato, status, tittel, notater).", UpdateGoalInput, tool_update_goal),
+    "set_plan": Tool("Lagre treningsplanen for en periode. Erstatter alle planlagte økter i perioden.",
+                     SetPlanInput, tool_set_plan),
+    "get_plan": Tool("Hente planlagte økter i en periode, merket med om de er gjennomført.",
+                     GetPlanInput, tool_get_plan),
 }
 
 TOOL_DEFS = [
@@ -222,6 +303,16 @@ def fmt_session(s: dict) -> str:
     return line
 
 
+def fmt_planned(p: dict) -> str:
+    status = "✓ gjort" if p.get("done") else "planlagt"
+    line = f"{p['date']} {p['type']} «{p['title']}» [{status}]"
+    return line + (f" | {p['details']}" if p.get("details") else "")
+
+
+def week_start(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 
 
@@ -232,10 +323,19 @@ def timestamp(now: datetime) -> str:
 def context_snapshot(today: date) -> str:
     """Sammendraget AI-en får i starten av hver samtale."""
     memories = db.list_memories()
+    goals = db.list_goals(active_only=True)
+    monday = week_start(today)
+    plan = db.plan_between(monday.isoformat(), (monday + timedelta(days=13)).isoformat())
     recent = db.sessions_between((today - timedelta(days=CONTEXT_DAYS)).isoformat(), today.isoformat())
     names = db.exercise_names()
-    parts = ["<kontekst>", "Lagrede fakta om brukeren (id: tekst):"]
+    parts = ["<kontekst>", "Aktive mål (id: mål):"]
+    parts += [f"- [{g['id']}] {g['title']} ({g['category']}"
+              + (f", innen {g['target_date']}" if g["target_date"] else "") + ")"
+              + (f" – {g['notes']}" if g["notes"] else "") for g in goals] or ["(ingen ennå)"]
+    parts.append("\nLagrede fakta om brukeren (id: tekst):")
     parts += [f"- [{m['id']}] {m['text']}" for m in memories] or ["(ingen ennå)"]
+    parts.append("\nPlan denne og neste uke:")
+    parts += [fmt_planned(p) for p in plan] or ["(ingen plan)"]
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))
@@ -265,8 +365,17 @@ def ui_items(conversation_id: int) -> list[dict]:
 
 
 def run_turn(text: str) -> dict:
-    """Én melding fra brukeren -> (eventuelt flere) API-kall -> svar og kort til appen."""
+    """Én melding fra brukeren i den pågående samtalen."""
     conv_id = active_conversation_id() or db.new_conversation()
+    return run_agent(conv_id, text)
+
+
+def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
+    """Kjører agent-løkka for én brukermelding: (eventuelt flere) API-kall -> svar og kort.
+
+    show_user=False brukes når appen selv "skriver" meldingen (f.eks. ukesrapporten),
+    så den ikke vises som om du hadde skrevet den.
+    """
     rows = db.chat_messages(conv_id)
     messages = [{"role": r["role"], "content": json.loads(r["content_json"])} for r in rows]
 
@@ -279,7 +388,8 @@ def run_turn(text: str) -> dict:
 
     # Nye rader lagres først når hele turen er ferdig, så en feil midt i
     # ikke etterlater en halv samtale i databasen.
-    new_rows = [("user", json.dumps(user_content), json.dumps([{"kind": "user", "text": text}]))]
+    user_ui = json.dumps([{"kind": "user", "text": text}]) if show_user else None
+    new_rows = [("user", json.dumps(user_content), user_ui)]
     items: list[dict] = []
     usage = {"in": 0, "cache_write": 0, "cache_read": 0, "out": 0}
 

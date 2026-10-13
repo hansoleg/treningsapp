@@ -34,6 +34,18 @@
       <div id="chat-log"></div>
     </section>
 
+    <!-- PLAN -->
+    <section id="view-plan" class="view">
+      <div id="goal-list"></div>
+      <div class="week-nav">
+        <button id="prev-week" class="small" aria-label="Forrige uke">‹</button>
+        <strong id="week-label"></strong>
+        <button id="next-week" class="small" aria-label="Neste uke">›</button>
+      </div>
+      <div id="week-days"></div>
+      <p class="hint">Be treneren om en plan, eller om å justere den: «lag plan for neste uke», «flytt fingerbrett til torsdag».</p>
+    </section>
+
     <!-- HISTORIKK -->
     <section id="view-history" class="view">
       <div id="history-list"></div>
@@ -49,6 +61,10 @@
     <section id="view-profile" class="view">
       <p class="hint">Dette husker treneren om deg. Si fra i chatten for å legge til noe, eller slett her.</p>
       <div id="memory-list"></div>
+      <h3>Ukesbrev</h3>
+      <p class="hint">Sendes automatisk mandag morgen. Du kan også lage og sende det nå (tar ca. et halvt minutt).</p>
+      <button id="send-report-btn">Send ukesbrev nå</button>
+      <p id="report-status" class="hint"></p>
     </section>
   </main>
 
@@ -59,7 +75,8 @@
 
   <nav>
     <button data-view="chat" class="active">💬<span>Trener</span></button>
-    <button data-view="history">📅<span>Historikk</span></button>
+    <button data-view="plan">🗓️<span>Plan</span></button>
+    <button data-view="history">📋<span>Historikk</span></button>
     <button data-view="progress">📈<span>Progresjon</span></button>
     <button data-view="profile">👤<span>Profil</span></button>
   </nav>
