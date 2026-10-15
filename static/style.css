@@ -18,6 +18,9 @@
   --f-volum: #9cc5b4;
   --f-utholdenhet: #d39b4a;
   --f-annet: #d6d3ca;
+  --c-rolig: #9cc5b4;
+  --c-hard: #2e6b57;
+  --c-mob: #8fa6c9;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -35,6 +38,9 @@
     --f-volum: #33604f;
     --f-utholdenhet: #c98d3c;
     --f-annet: #3a3e3a;
+    --c-rolig: #33604f;
+    --c-hard: #5fb596;
+    --c-mob: #6a84ad;
   }
 }
 
@@ -236,7 +242,29 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .grade-dot.boulder-rød { background: #d0433a; }
 .grade-dot.boulder-svart { background: #1d1f1c; }
 
+.c-rolig { fill: var(--c-rolig); background: var(--c-rolig); }
+.c-hard { fill: var(--c-hard); background: var(--c-hard); }
+.c-annet { fill: var(--f-annet); background: var(--f-annet); }
+.c-mob { fill: var(--c-mob); background: var(--c-mob); }
+.c-hm { fill: var(--f-utholdenhet); background: var(--f-utholdenhet); }
+
+/* Mine øvelser */
+.fav { align-items: center; }
+.fav-main { flex: 1; }
+.fav-form { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); margin-top: 4px; }
+.fav-form input { flex: 1; font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); outline: none; }
+.fav-form input:focus { border-color: var(--accent); }
+
 /* ---------- Logg ---------- */
+.log-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 11px 0; border-top: 1px solid var(--border); }
+.log-row:first-child { border-top: none; }
+.log-row:active { opacity: 0.6; }
+.log-row .tag { flex-shrink: 0; width: 84px; text-align: center; padding-left: 0; padding-right: 0; }
+.log-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.log-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
 #history-list .session { cursor: pointer; transition: transform 0.1s; }
 #history-list .session:active { transform: scale(0.99); }
 .comment-hint { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }

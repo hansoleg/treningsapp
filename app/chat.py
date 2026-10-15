@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, climbing, db, progression
+from . import ai, climbing, db, endurance, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -43,6 +43,9 @@ Spør bare først hvis noe vesentlig mangler (f.eks. vekt på en løftøvelse).
 gjerne med en nyttig kommentar (f.eks. ny rekord eller progresjon siden sist).
 - "6x10s" på fingerbrett = sets=6, duration_s=10. "+12" = weight_kg=12. "-10" eller "trinse 10" = weight_kg=-10. \
 "3x5 100kg" = sets=3, reps=5, weight_kg=100.
+- Sett weight_mode: ekstra (ekstravekt på kroppsvekt: hang, pull-ups, dips), total (stang/manualer), \
+trukket (kg målt på Lattice/Tindeq e.l.).
+- Mangler varighet, anslå duration_min grovt ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 - Gjenbruk eksisterende øvelsesnavn når det er samme øvelse, så progresjon kan spores. \
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
@@ -52,6 +55,10 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 climb_focus (prosjekt = maks/prosjektforsøk, volum = mange ruter/teknikk, utholdenhet = 4x4, ARC, lange \
 runder), outdoor, max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
 Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominerte.
+- Løping, fjelltur og ski registreres grovt: intensity (rolig = prat-tempo, hard = intervaller/terskel/hard \
+motbakke), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
+tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene.
+- Mobilitet/tøying/yoga: egen økt med type "mobilitet" og duration_min, også når den kom etter en annen økt.
 - Brukerens senter: fransk grad på tau (6a … 8a), fargegrader på buldring, fra lett til tungt: \
 hvit, grønn, blå, gul, rød, svart. Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
@@ -67,6 +74,9 @@ Planlegging (ukeliste, ikke dagplan):
 Ikke legg økter på bestemte dager, med mindre det er en fast avtale fra minnet (f.eks. klubbtrening tirsdag).
 - Lag/endre lista med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
+- "Mine øvelser" er brukerens favoritter. Bygg ukelista primært av dem, men ta ikke med alle hver uke. \
+Foreslår du noe som ikke står der, si kort fra. Endre lista med add_favorite/update_favorite/remove_favorite \
+når brukeren ber om det.
 - Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
 - Skriv konkret innhold i details (øvelser, sett, vekt, hvile) med faktiske tall fra historikken, \
@@ -78,6 +88,8 @@ Uten plan_item_id kobles økta automatisk til første åpne punkt av samme type.
 og hvor mange dager som er igjen av uka.
 
 Råd:
+- Kondisjon: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
+Mobilitet jevnlig er bra for klatring.
 - Klatring: bruk sammendraget av tid per fokus og hardeste grad. For 8a på tau trengs regelmessig \
 prosjektklatring nær maks og utholdenhet (power endurance), ikke bare volum. Si fra hvis fordelingen er skjev.
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
@@ -263,6 +275,40 @@ def tool_get_plan(args: GetPlanInput):
     return "\n".join(fmt_plan_item(i) for i in items), []
 
 
+class AddFavoriteInput(BaseModel):
+    title: str = Field(description="Kort navn, f.eks. 'Max hangs 20mm'")
+    type: Optional[ai.SessionType] = None
+    details: Optional[str] = Field(None, description="Standardoppsett, f.eks. '6×10s, 3 min pause'")
+
+
+class UpdateFavoriteInput(BaseModel):
+    favorite_id: int
+    title: Optional[str] = None
+    type: Optional[ai.SessionType] = None
+    details: Optional[str] = None
+
+
+class RemoveFavoriteInput(BaseModel):
+    favorite_id: int
+
+
+def tool_add_favorite(args: AddFavoriteInput):
+    fav_id = db.add_favorite(args.title, args.type, args.details)
+    return f"Lagt til i Mine øvelser (id {fav_id})", [{"kind": "note", "text": f"⭐ Lagt til i Mine øvelser: {args.title}"}]
+
+
+def tool_update_favorite(args: UpdateFavoriteInput):
+    if not db.update_favorite(args.favorite_id, args.model_dump(exclude={"favorite_id"}, exclude_none=True)):
+        raise ToolError(f"Fant ikke favoritt {args.favorite_id}, eller ingenting å endre")
+    return "Oppdatert.", [{"kind": "note", "text": "⭐ Mine øvelser oppdatert"}]
+
+
+def tool_remove_favorite(args: RemoveFavoriteInput):
+    if not db.delete_favorite(args.favorite_id):
+        raise ToolError(f"Fant ikke favoritt {args.favorite_id}")
+    return "Fjernet.", [{"kind": "note", "text": "⭐ Fjernet fra Mine øvelser"}]
+
+
 @dataclass
 class Tool:
     description: str
@@ -279,6 +325,10 @@ TOOLS: dict[str, Tool] = {
                                  ExerciseHistoryInput, tool_exercise_history),
     "remember": Tool("Lagre et varig faktum om brukeren i langtidsminnet.", RememberInput, tool_remember),
     "forget": Tool("Slette et faktum fra langtidsminnet.", ForgetInput, tool_forget),
+    "add_favorite": Tool("Legg til en øvelse/økt i brukerens favorittliste (Mine øvelser).",
+                         AddFavoriteInput, tool_add_favorite),
+    "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
+    "remove_favorite": Tool("Fjern en favoritt fra Mine øvelser.", RemoveFavoriteInput, tool_remove_favorite),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
     "update_goal": Tool("Endre et mål (dato, status, tittel, notater).", UpdateGoalInput, tool_update_goal),
     "set_plan": Tool("Lagre ukelista (økter som skal gjøres i løpet av uka, uten dager). "
@@ -342,8 +392,7 @@ def fmt_exercise(e: dict) -> str:
     if e.get("reps") and e.get("duration_s"):
         parts.append(f"{e['duration_s']}s")
     if e.get("weight_kg") is not None:
-        w = e["weight_kg"]
-        parts.append(fmt_kg(w) if progression.is_added_weight(e["name"], e.get("type")) else f"{w:g}kg")
+        parts.append(progression.weight_text(e["weight_kg"], e["name"], e.get("type"), e.get("weight_mode")))
     for key, suffix in (("distance_km", "km"), ("grade", ""), ("notes", "")):
         if e.get(key) is not None:
             parts.append(f"{e[key]:g}{suffix}" if isinstance(e[key], float) else f"{e[key]}{suffix}")
@@ -408,7 +457,12 @@ def context_snapshot(today: date) -> str:
     if next_week:
         parts.append("\nUkelista neste uke:")
         parts += [fmt_plan_item(p) for p in next_week]
+    favorites = db.list_favorites()
+    parts.append("\nMine øvelser (favoritter, id: tittel – detaljer):")
+    parts += [f"- [{f['id']}] {f['title']}" + (f" ({f['type']})" if f["type"] else "")
+              + (f" – {f['details']}" if f["details"] else "") for f in favorites] or ["(tom)"]
     parts.append("\n" + climbing.summary_text(today))
+    parts.append(endurance.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))

@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     climb_focus  TEXT,                     -- klatring: prosjekt, volum eller utholdenhet
     outdoor      INTEGER,                  -- klatring: 1 = ute
     max_grade    TEXT,                     -- klatring: hardeste toppet (fransk grad / farge)
+    intensity    TEXT,                     -- kondisjon: rolig eller hard
+    distance_km  REAL,                     -- kondisjon: hele øktas distanse
+    elevation_m  INTEGER,                  -- kondisjon: høydemeter
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -39,7 +42,8 @@ CREATE TABLE IF NOT EXISTS exercises (
     name         TEXT NOT NULL,
     sets         INTEGER,
     reps         INTEGER,
-    weight_kg    REAL,                     -- ekstravekt; negativ = avlastning
+    weight_kg    REAL,                     -- vekt; negativ = avlastning
+    weight_mode  TEXT,                     -- ekstra, total eller trukket (se ai.Exercise)
     duration_s   INTEGER,                  -- f.eks. hengetid
     edge_mm      INTEGER,                  -- kantstørrelse på fingerbrett
     grip         TEXT,                     -- half crimp, open hand, ...
@@ -50,6 +54,15 @@ CREATE TABLE IF NOT EXISTS exercises (
 
 CREATE INDEX IF NOT EXISTS idx_exercises_name ON exercises(name);
 CREATE INDEX IF NOT EXISTS idx_sessions_date ON sessions(date);
+
+-- Mine øvelser: favoritter treneren plukker fra når den lager ukelister
+CREATE TABLE IF NOT EXISTS favorites (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,             -- f.eks. "Max hangs 20mm"
+    type        TEXT,                      -- klatring, fingerbrett, styrke, løping, mobilitet …
+    details     TEXT,                      -- f.eks. "6×10s, 3 min pause"
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 -- Langtidsminne: ting AI-en skal huske som ikke er økter (mål, skader, preferanser)
 CREATE TABLE IF NOT EXISTS memories (
@@ -110,7 +123,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 """
 
 EXERCISE_FIELDS = [
-    "name", "sets", "reps", "weight_kg", "duration_s",
+    "name", "sets", "reps", "weight_kg", "weight_mode", "duration_s",
     "edge_mm", "grip", "distance_km", "grade", "notes",
 ]
 
@@ -130,7 +143,10 @@ def init_db() -> None:
         # Migreringer: legg til kolonner som eldre databaser mangler
         add_missing_columns(conn, "conversations", {"prompt_version": "TEXT"})
         add_missing_columns(conn, "sessions", {"discipline": "TEXT", "climb_focus": "TEXT",
-                                               "outdoor": "INTEGER", "max_grade": "TEXT"})
+                                               "outdoor": "INTEGER", "max_grade": "TEXT",
+                                               "intensity": "TEXT", "distance_km": "REAL",
+                                               "elevation_m": "INTEGER"})
+        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT"})
 
 
 def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
@@ -167,14 +183,16 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
             """INSERT INTO sessions (date, type, title, duration_min, rpe, notes, raw_text,
-                                     discipline, climb_focus, outdoor, max_grade)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     discipline, climb_focus, outdoor, max_grade,
+                                     intensity, distance_km, elevation_m)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
              session.get("discipline"), session.get("climb_focus"),
              None if session.get("outdoor") is None else int(session["outdoor"]),
-             session.get("max_grade")),
+             session.get("max_grade"),
+             session.get("intensity"), session.get("distance_km"), session.get("elevation_m")),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):
@@ -425,3 +443,30 @@ def first_exercise_id(session_id: int, name: str) -> int | None:
         row = conn.execute("""SELECT id FROM exercises WHERE session_id = ? AND lower(name) = lower(?)
                               ORDER BY id LIMIT 1""", (session_id, name)).fetchone()
         return row["id"] if row else None
+
+
+# ---------- Mine øvelser (favoritter) ----------
+
+def list_favorites() -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM favorites ORDER BY type IS NULL, type, title")]
+
+
+def add_favorite(title: str, type_: str | None = None, details: str | None = None) -> int:
+    with connect() as conn:
+        return conn.execute("INSERT INTO favorites (title, type, details) VALUES (?, ?, ?)",
+                            (title, type_, details)).lastrowid
+
+
+def update_favorite(fav_id: int, fields: dict) -> bool:
+    fields = {k: v for k, v in fields.items() if k in ("title", "type", "details")}
+    if not fields:
+        return False
+    with connect() as conn:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        return conn.execute(f"UPDATE favorites SET {sets} WHERE id = ?", (*fields.values(), fav_id)).rowcount > 0
+
+
+def delete_favorite(fav_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM favorites WHERE id = ?", (fav_id,)).rowcount > 0

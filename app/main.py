@@ -29,7 +29,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, chat, climbing, db, progression, report  # noqa: E402
+from . import ai, chat, climbing, db, endurance, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -208,6 +208,36 @@ def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
 @app.get("/api/climbing")
 def climbing_overview() -> dict:
     return climbing.overview(datetime.now(chat.TZ).date())
+
+
+@app.get("/api/endurance")
+def endurance_overview() -> dict:
+    return endurance.overview(datetime.now(chat.TZ).date())
+
+
+class FavoriteCreate(BaseModel):
+    title: str
+    type: str | None = None
+    details: str | None = None
+
+
+@app.get("/api/favorites")
+def favorites() -> list[dict]:
+    return db.list_favorites()
+
+
+@app.post("/api/favorites")
+def favorite_add(req: FavoriteCreate) -> dict:
+    if not req.title.strip():
+        raise HTTPException(400, "Tom tittel")
+    return {"id": db.add_favorite(req.title.strip(), req.type, req.details)}
+
+
+@app.delete("/api/favorites/{fav_id}")
+def favorite_delete(fav_id: int) -> dict:
+    if not db.delete_favorite(fav_id):
+        raise HTTPException(404, "Fant ikke favoritten")
+    return {"ok": True}
 
 
 @app.get("/api/progress/overview")

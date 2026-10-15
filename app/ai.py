@@ -22,7 +22,10 @@ class Exercise(BaseModel):
     name: str = Field(description="Kort, konsistent øvelsesnavn, f.eks. 'Hang 20mm half crimp', 'Markløft', 'Pull-ups'")
     sets: Optional[int] = None
     reps: Optional[int] = None
-    weight_kg: Optional[float] = Field(None, description="Ekstravekt i kg. Negativ ved avlastning (trinse).")
+    weight_kg: Optional[float] = Field(None, description="Vekt i kg. Negativ ved avlastning (trinse).")
+    weight_mode: Optional[Literal["ekstra", "total", "trukket"]] = Field(
+        None, description="ekstra = ekstravekt på kroppsvekt (hang, pull-ups), total = vekt på stang/manual "
+                          "(benkpress), trukket = kg trukket på måleverktøy (Lattice, Tindeq)")
     duration_s: Optional[int] = Field(None, description="Varighet per sett i sekunder, f.eks. hengetid")
     edge_mm: Optional[int] = None
     grip: Optional[str] = None
@@ -46,6 +49,11 @@ class Session(BaseModel):
     max_grade: Optional[str] = Field(
         None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "
                           "(hvit, grønn, blå, gul, rød, svart)")
+    # For løping, fjelltur og ski: grovt
+    intensity: Optional[Literal["rolig", "hard"]] = Field(
+        None, description="rolig = sone 1–2/prat-tempo, hard = intervaller, terskel, hard motbakke")
+    distance_km: Optional[float] = Field(None, description="Hele øktas distanse, hvis kjent")
+    elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")
     exercises: list[Exercise]
 
 

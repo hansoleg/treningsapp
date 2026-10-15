@@ -26,6 +26,15 @@ def fmt_kg(w: float, added: bool = True) -> str:
     return f"{sign}{w:g} kg"
 
 
+def weight_text(w: float, name: str, session_type: str | None = None, mode: str | None = None) -> str:
+    """Vekt som tekst: "+15 kg" (ekstravekt), "62 kg" (totalvekt) eller "30 kg trukket" (Lattice o.l.).
+    Bruker weight_mode når den er satt, ellers en gjetning ut fra navnet."""
+    if mode == "trukket":
+        return f"{w:g} kg trukket"
+    added = mode == "ekstra" if mode else is_added_weight(name, session_type)
+    return fmt_kg(w, added)
+
+
 def top_sets_by_day(history: list[dict]) -> list[dict]:
     """Én rad per dag: settet med høyest vekt (ved likt: flest reps). Eldste først."""
     best: dict[str, dict] = {}
@@ -52,12 +61,14 @@ def suggest_next(history: list[dict]) -> dict | None:
 
     top = tops[-1]
     weight = top["weight_kg"]
-    added = is_added_weight(top["name"], top.get("type"))
+    wt = lambda w: weight_text(w, top["name"], top.get("type"), top.get("weight_mode"))
     if (top.get("rpe") or 0) >= 9:
-        return {"text": f"Sist var tungt (RPE {top['rpe']}). Bli på {fmt_kg(weight, added)} til det sitter.",
+        return {"text": f"Sist var tungt (RPE {top['rpe']}). Bli på {wt(weight)} til det sitter.",
                 "weight_kg": weight}
 
-    if top.get("type") == "fingerbrett" or top.get("edge_mm") or top.get("duration_s"):
+    if top.get("weight_mode") == "trukket":
+        step = STRENGTH_STEP_KG  # måleverktøy: 2,5 kg-steg gir mening
+    elif top.get("type") == "fingerbrett" or top.get("edge_mm") or top.get("duration_s"):
         step = FINGERBOARD_STEP_KG
     elif abs(weight) < 20:
         step = LIGHT_STEP_KG
@@ -65,7 +76,7 @@ def suggest_next(history: list[dict]) -> dict | None:
         step = STRENGTH_STEP_KG
     # Rund opp til nærmeste vekt som går an å laste (62 -> 65, ikke 64.5)
     nxt = math.ceil((weight + step) / step - 1e-9) * step
-    return {"text": f"Sist: {fmt_kg(weight, added)}. Prøv {fmt_kg(nxt, added)} neste gang.", "weight_kg": nxt}
+    return {"text": f"Sist: {wt(weight)}. Prøv {wt(nxt)} neste gang.", "weight_kg": nxt}
 
 
 def overview(names: list[str], history_for) -> list[dict]:
@@ -88,6 +99,7 @@ def overview(names: list[str], history_for) -> list[dict]:
             row["last"] = {"weight_kg": top["weight_kg"], "reps": top.get("reps"),
                            "sets": top.get("sets"), "duration_s": top.get("duration_s")}
             row["added"] = is_added_weight(name, top.get("type"))
+            row["weight_mode"] = top.get("weight_mode") or ("ekstra" if row["added"] else "total")
             row["points"] = [{"date": t["date"], "weight_kg": t["weight_kg"]} for t in tops[-12:]]
             # Endring siste 4 uker: mot siste toppsett som er minst 28 dager eldre enn det nyeste
             cutoff = (date.fromisoformat(top["date"]) - timedelta(days=28)).isoformat()

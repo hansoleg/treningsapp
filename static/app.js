@@ -48,6 +48,12 @@ function kg(w, added = true) {
   return w == null ? "" : `${added && w > 0 ? "+" : ""}${w} kg`;
 }
 
+// Vekt som tekst: "+15 kg" (ekstravekt), "62 kg" (totalvekt), "30 kg trukket" (Lattice o.l.)
+function weightText(w, name, type, mode) {
+  if (mode === "trukket") return `${w} kg trukket`;
+  return kg(w, mode ? mode === "ekstra" : isAddedWeight(name, type));
+}
+
 function formatDate(iso) {
   return new Date(iso + "T12:00").toLocaleDateString("no-NO", {
     weekday: "short", day: "numeric", month: "short",
@@ -69,7 +75,7 @@ function setsText(e, type = e.type, withNotes = true) {
   else if (e.reps) parts.push(`${e.reps} reps`);
   else if (e.duration_s) parts.push(`${e.duration_s}s`);
   if (e.sets && e.reps && e.duration_s) parts.push(`${e.duration_s}s`);
-  if (e.weight_kg != null) parts.push(kg(e.weight_kg, isAddedWeight(e.name, type)));
+  if (e.weight_kg != null) parts.push(weightText(e.weight_kg, e.name, type, e.weight_mode));
   if (e.edge_mm && !e.name.includes(`${e.edge_mm}`)) parts.push(`${e.edge_mm} mm`);
   if (e.grip && !e.name.toLowerCase().includes(e.grip.toLowerCase())) parts.push(e.grip);
   if (e.distance_km != null) parts.push(`${e.distance_km} km`);
@@ -78,13 +84,19 @@ function setsText(e, type = e.type, withNotes = true) {
   return parts.join(" · ");
 }
 
+// Grove fakta om økta: klatring (tau · prosjekt · hardeste 7b) eller kondisjon (rolig · 8 km · 300 hm)
+function sessionFacts(s) {
+  return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
+    s.distance_km ? `${s.distance_km} km` : null, s.elevation_m ? `${s.elevation_m} hm` : null,
+    s.max_grade ? `hardeste ${s.max_grade}` : null].filter(Boolean);
+}
+
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
 function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
   if (s.rpe) meta.push(`RPE ${s.rpe}`);
-  const climb = [s.discipline, s.climb_focus, s.outdoor ? "ute" : null,
-    s.max_grade ? `hardeste ${s.max_grade}` : null].filter(Boolean);
+  const climb = sessionFacts(s);
   // Samme øvelse flere ganger (f.eks. 60 kg og så 62 kg) blir én linje
   const groups = [];
   for (const e of s.exercises) {
@@ -361,6 +373,7 @@ async function loadPlan() {
         <span class="meta">${g.target_date ? esc(monthYear(g.target_date)) : ""}</span></div>`).join("")}</div>`
     : `<p class="hint">Ingen mål ennå. Fortell treneren hva du trener mot.</p>`;
   loadWeek();
+  loadFavorites();
 }
 
 // Fremdriftsring: en sirkel der streken fylles opp (stroke-dashoffset styrer hvor mye).
@@ -440,9 +453,11 @@ function sparkline(points) {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb] = await Promise.all([api("/api/progress/overview"), api("/api/climbing")]);
+  const [rows, climb, endu] = await Promise.all(
+    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance")]);
   climbData = climb;
-  const climbHtml = climbingCard(climb);
+  enduranceData = endu;
+  const climbHtml = climbingCard(climb) + enduranceCards(endu);
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
@@ -452,7 +467,7 @@ async function loadProgressList() {
     if (r.last) {
       const l = r.last;
       const reps = l.duration_s ? `${l.sets ? `${l.sets}×` : ""}${l.duration_s}s` : l.reps ? `× ${l.reps}` : "";
-      latest = `${kg(l.weight_kg, r.added)} ${reps} · ${formatDate(r.last_date)}`;
+      latest = `${weightText(l.weight_kg, r.name, r.type, r.weight_mode)} ${reps} · ${formatDate(r.last_date)}`;
       if (r.change_4w != null) {
         const c = r.change_4w;
         delta = c > 0 ? `<span class="delta up">▲ ${c} kg</span>`
@@ -564,6 +579,99 @@ function gradeChart(points, discipline) {
   </svg>`;
 }
 
+// ---------- Kondisjon og mobilitet ----------
+
+let enduranceData = null;
+const INTENSITY_LABELS = { rolig: "Rolig", hard: "Hard", annet: "Ikke angitt" };
+
+// Generelle stablede søyler: weeks[i][key] er et objekt {kategori: minutter}
+function stackedBars(weeks, valueOf, cats, unit = "", H = 96) {
+  const W = 320, pad = { b: 16, t: 4 };
+  const totals = weeks.map((w) => cats.reduce((a, c) => a + (valueOf(w)[c] || 0), 0));
+  const max = Math.max(1, ...totals);
+  const slot = W / weeks.length, bw = slot * 0.62;
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img">
+    ${weeks.map((w, i) => {
+      let y = H - pad.b;
+      const x = i * slot + (slot - bw) / 2;
+      const segs = cats.map((c) => {
+        const h = ((valueOf(w)[c] || 0) / max) * (H - pad.b - pad.t);
+        y -= h;
+        return h > 0 ? `<rect class="c-${c}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2"><title>${valueOf(w)[c]}${unit}</title></rect>` : "";
+      }).join("");
+      return segs + `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
+    }).join("")}
+  </svg>`;
+}
+
+function legend(cats, labels) {
+  return `<div class="legend">${cats.map((c) => `<span><i class="sw c-${c}"></i>${labels[c]}</span>`).join("")}</div>`;
+}
+
+function enduranceCards(e) {
+  const s = e.summary;
+  const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
+  let html = "";
+  if (s.sessions || e.weeks.some((w) => Object.values(w.minutes).some(Boolean))) {
+    html += `<button class="card climb-card" id="endurance-card">
+      <div class="session-head"><span class="tag">kondisjon</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)} · ${s.elevation_m} hm</div>
+      <div class="meta">${[s.minutes.rolig ? `Rolig ${hours(s.minutes.rolig)}` : null,
+        s.minutes.hard ? `hard ${hours(s.minutes.hard)}` : null, s.km ? `${s.km} km` : null].filter(Boolean).join(" · ")}</div>
+      ${stackedBars(e.weeks, (w) => w.minutes, ["hard", "rolig", "annet"], " min")}
+      ${legend(["rolig", "hard", "annet"], INTENSITY_LABELS)}
+    </button>`;
+  }
+  if (s.mobility_sessions || e.weeks.some((w) => w.mobility_min)) {
+    html += `<div class="card">
+      <div class="session-head"><span class="tag">mobilitet</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${s.mobility_min} min</div>
+      ${stackedBars(e.weeks, (w) => ({ mob: w.mobility_min }), ["mob"], " min", 56)}
+    </div>`;
+  }
+  return html;
+}
+
+function openEndurance() {
+  const e = enduranceData;
+  if (!e) return;
+  openSheet("Kondisjon", `
+    <div class="card"><div class="meta">Tid per uke (uke-nr.)</div>
+      ${stackedBars(e.weeks, (w) => w.minutes, ["hard", "rolig", "annet"], " min")}
+      ${legend(["rolig", "hard", "annet"], INTENSITY_LABELS)}</div>
+    <div class="card"><div class="meta">Høydemeter per uke</div>
+      ${stackedBars(e.weeks, (w) => ({ hm: w.elevation_m }), ["hm"], " hm")}
+      <p class="meta">Møllemotbakker regnes om til høydemeter: fart × tid × stigning.</p></div>
+    <p class="hint">Løping, fjellturer og ski. Økter uten oppgitt tid er anslått.</p>`);
+}
+
+// ---------- Mine øvelser ----------
+
+async function loadFavorites() {
+  const favs = await api("/api/favorites");
+  $("#favorites").innerHTML = `<div class="card">
+      ${favs.map((f) => `<div class="plan-item fav">
+        <div class="fav-main"><div class="title">${esc(f.title)}${f.type ? ` <span class="tag">${esc(f.type)}</span>` : ""}</div>
+          ${f.details ? `<div class="details">${esc(f.details)}</div>` : ""}</div>
+        <button class="link-btn danger" data-unfav="${f.id}">Fjern</button></div>`).join("")}
+      <form id="fav-form" class="fav-form">
+        <input id="fav-input" placeholder="Legg til øvelse …" autocomplete="off">
+        <button class="icon-btn" type="submit" aria-label="Legg til"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </form></div>
+    <p class="hint">Treneren plukker fra denne lista når den lager ukelister. Du kan også si «legg til ARC-trening i mine øvelser».</p>`;
+  $("#favorites").querySelectorAll("[data-unfav]").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/api/favorites/${b.dataset.unfav}`, { method: "DELETE" });
+    loadFavorites();
+  }));
+  $("#fav-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("#fav-input").value.trim();
+    if (!title) return;
+    await api("/api/favorites", { method: "POST", body: JSON.stringify({ title }) });
+    loadFavorites();
+  });
+}
+
 // ---------- Logg ----------
 
 let loggedSessions = {}; // id -> økt, så redigeringsarket har dataene
@@ -571,15 +679,37 @@ let loggedSessions = {}; // id -> økt, så redigeringsarket har dataene
 async function loadLog() {
   const list = $("#history-list");
   try {
-    const sessions = await api("/api/sessions");
+    const sessions = await api("/api/sessions?limit=200");
     loggedSessions = Object.fromEntries(sessions.map((s) => [s.id, s]));
-    list.innerHTML = sessions.length
-      ? sessions.map((s) => sessionCard(s, "", true)).join("") +
-        `<p class="hint">Trykk på en økt for å legge til kommentarer.</p>`
-      : `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
+    if (!sessions.length) {
+      list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
+      return;
+    }
+    // Grupper per uke (nyeste først)
+    const thisMonday = isoDate(mondayOf(new Date()));
+    const weeks = {};
+    for (const s of sessions) (weeks[isoDate(mondayOf(new Date(s.date + "T12:00")))] ??= []).push(s);
+    list.innerHTML = Object.entries(weeks).map(([monday, items]) => {
+      const label = monday === thisMonday ? "Denne uka" : `Uke ${isoWeek(new Date(monday + "T12:00"))}`;
+      return `<h2 class="section-title">${label}</h2><div class="card">${items.map(logRow).join("")}</div>`;
+    }).join("");
   } catch (err) {
     list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
   }
+}
+
+// Én linje per økt: tittel + dato og en kort oppsummering. Trykk for detaljer.
+function logRow(s) {
+  const facts = sessionFacts(s);
+  const summary = [formatDate(s.date), s.duration_min ? `${s.duration_min} min` : null, ...facts.slice(0, 2)]
+    .filter(Boolean);
+  const hasNotes = s.notes || s.exercises.some((e) => e.notes);
+  return `<button class="log-row" data-edit-session="${s.id}">
+      <span class="tag">${esc(s.type)}</span>
+      <span class="log-main"><span class="log-title">${esc(s.title)}</span>
+        <span class="meta">${esc(summary.join(" · "))}${hasNotes ? " 💬" : ""}</span></span>
+      <svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>
+    </button>`;
 }
 
 // Redigeringsark: kommentar på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
@@ -593,7 +723,8 @@ function openEditSession(id) {
   }
   const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
   const html = `<form id="edit-form">
-      <p class="meta">${esc(s.type)} · ${esc(formatDate(s.date))}</p>
+      <p class="meta">${esc([s.type, formatDate(s.date), s.duration_min ? `${s.duration_min} min` : null,
+        s.rpe ? `RPE ${s.rpe}` : null, ...sessionFacts(s)].filter(Boolean).join(" · "))}</p>
       <label class="field"><span class="field-label"><strong>Kommentar til økta</strong></span>
         <textarea id="edit-session-notes" rows="2" placeholder="Hvordan føltes økta?">${esc(s.notes || "")}</textarea></label>
       ${groups.map((g, i) => `<label class="field"><span class="field-label"><strong>${esc(g.name)}</strong>
@@ -636,6 +767,7 @@ function openEditSession(id) {
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
   if (e.target.closest("#climb-card")) return openClimbing();
+  if (e.target.closest("#endurance-card")) return openEndurance();
   const ex = e.target.closest("[data-exercise]");
   if (ex) return openProgress(ex.dataset.exercise);
   const card = e.target.closest("[data-edit-session]");
