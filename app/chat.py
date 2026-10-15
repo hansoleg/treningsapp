@@ -439,7 +439,58 @@ def timestamp(now: datetime) -> str:
     return f"[{WEEKDAYS[now.weekday()]} {now:%d.%m.%Y kl. %H:%M}]"
 
 
-def context_snapshot(today: date) -> str:
+SUMMARY_DAYS = 7  # hvor langt tilbake treneren får sammendrag av tidligere samtaler
+
+SUMMARY_PROMPT = """Du lager korte notater fra samtaler mellom en treningsassistent og brukeren, \
+så assistenten husker sammenhengen i neste samtale. Skriv på norsk, maks 5 korte punkter, kun det som \
+er nyttig senere: hvordan brukeren har det (søvn, slitenhet, smerter, motivasjon), avtaler og beslutninger, \
+råd som ble gitt, planer eller ting brukeren vurderer. Ikke gjenta loggførte økter eller tall som står i \
+treningsloggen. Er det ingenting nyttig, svar bare: (ingenting å merke seg)"""
+
+
+def summarize_conversation(conversation_id: int) -> str:
+    """Lager et kort sammendrag av en ferdig samtale (én billig forespørsel)."""
+    lines = []
+    for item in ui_items(conversation_id):
+        if item["kind"] == "user":
+            lines.append(f"Bruker: {item['text']}")
+        elif item["kind"] == "assistant":
+            lines.append(f"Assistent: {item['text']}")
+        elif item["kind"] == "note":
+            lines.append(f"(App: {item['text']})")
+    if not lines:
+        return "(ingenting å merke seg)"
+    response = ai.client().beta.messages.create(
+        model=ai.MODEL,
+        max_tokens=2000,
+        system=SUMMARY_PROMPT,
+        messages=[{"role": "user", "content": "\n".join(lines)}],
+        output_config={"effort": "low"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+    )
+    return "".join(b.text for b in response.content if b.type == "text").strip() or "(ingenting å merke seg)"
+
+
+def previous_summaries(current_id: int) -> list[dict]:
+    """Sammendrag av samtalene siste uke. Mangler et, lages det nå (og lagres)."""
+    since = (datetime.now(timezone.utc) - timedelta(days=SUMMARY_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    result = []
+    for conv in db.recent_conversations(since, current_id):
+        if not conv["summary"]:
+            try:
+                conv["summary"] = summarize_conversation(conv["id"])
+                db.set_conversation_summary(conv["id"], conv["summary"])
+            except Exception:
+                log.exception("Klarte ikke å lage sammendrag av samtale %s", conv["id"])
+                continue
+        if "ingenting å merke seg" not in conv["summary"]:
+            started = datetime.fromisoformat(conv["started"]).replace(tzinfo=timezone.utc).astimezone(TZ)
+            result.append({"when": started, "summary": conv["summary"]})
+    return result
+
+
+def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     """Sammendraget AI-en får i starten av hver samtale."""
     memories = db.list_memories()
     goals = db.list_goals(active_only=True)
@@ -469,6 +520,10 @@ def context_snapshot(today: date) -> str:
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))
+    if summaries:
+        parts.append(f"\nNotater fra tidligere samtaler siste {SUMMARY_DAYS} dager (eldste først):")
+        for sm in summaries:
+            parts.append(f"{WEEKDAYS[sm['when'].weekday()]} {sm['when']:%d.%m}:\n{sm['summary']}")
     parts.append("</kontekst>")
     return "\n".join(parts)
 
@@ -530,8 +585,8 @@ def run_agent_stream(conv_id: int, text: str, show_user: bool = True):
 
     now = datetime.now(TZ)
     user_content = []
-    if not rows:  # første melding i samtalen: legg ved sammendraget
-        user_content.append({"type": "text", "text": context_snapshot(now.date())})
+    if not rows:  # første melding i samtalen: legg ved sammendraget (+ notater fra tidligere samtaler)
+        user_content.append({"type": "text", "text": context_snapshot(now.date(), previous_summaries(conv_id))})
     user_content.append({"type": "text", "text": f"{timestamp(now)} {text}"})
     messages.append({"role": "user", "content": user_content})
 

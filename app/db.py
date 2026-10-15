@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
 CREATE TABLE IF NOT EXISTS conversations (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_version TEXT,                  -- fingeravtrykk av instruksjoner + verktøy (se chat.py)
+    summary        TEXT,                  -- kort sammendrag, lages når samtalen er ferdig
     created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -141,7 +142,7 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         migrate_day_plan(conn)
         # Migreringer: legg til kolonner som eldre databaser mangler
-        add_missing_columns(conn, "conversations", {"prompt_version": "TEXT"})
+        add_missing_columns(conn, "conversations", {"prompt_version": "TEXT", "summary": "TEXT"})
         add_missing_columns(conn, "sessions", {"discipline": "TEXT", "climb_focus": "TEXT",
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
@@ -473,3 +474,19 @@ def update_favorite(fav_id: int, fields: dict) -> bool:
 def delete_favorite(fav_id: int) -> bool:
     with connect() as conn:
         return conn.execute("DELETE FROM favorites WHERE id = ?", (fav_id,)).rowcount > 0
+
+
+
+def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
+    """Ferdige samtaler (eldre enn before_id) med meldinger siden et tidspunkt (UTC)."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            """SELECT c.id, c.summary, MIN(m.created_at) AS started, MAX(m.created_at) AS last_activity
+               FROM conversations c JOIN chat_messages m ON m.conversation_id = c.id
+               WHERE c.id < ? GROUP BY c.id HAVING MAX(m.created_at) >= ?
+               ORDER BY c.id""", (before_id, since_utc))]
+
+
+def set_conversation_summary(conversation_id: int, summary: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE conversations SET summary = ? WHERE id = ?", (summary, conversation_id))
