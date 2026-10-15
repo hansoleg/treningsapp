@@ -51,12 +51,14 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
-- Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline (tau/buldring), \
-climb_focus (prosjekt = maks/prosjektforsøk, volum = mange ruter/teknikk, utholdenhet = 4x4, ARC, lange \
-runder), outdoor, max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
-Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominerte.
-- Løping, fjelltur og ski registreres grovt: intensity (rolig = prat-tempo, hard = intervaller/terskel/hard \
-motbakke), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
+- Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline, climb_focus, outdoor, \
+max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
+Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominerte, eller logg to økter.
+- Brukerens seks klatretyper: Tau – prosjekt (prosjektering nær maks), utholdenhet (pump: 2–3 ruter på rad, \
+4x4), volum (lav intensitet, mange ruter uten mye pump). Buldring – hard (hard buldring på kommersielle \
+bulder), brett (Moon, Kilter, Tension; max_grade i brettets gradering), volum (teknikk, ikke styrke).
+- Løping, fjelltur og ski registreres grovt: intensity (rolig = prat-tempo, moderat = jevnt anstrengende, \
+hard = harde intervaller/terskel+/hard motbakke; sett alltid en av dem), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
 tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene.
 - Mobilitet/tøying/yoga: egen økt med type "mobilitet" og duration_min, også når den kom etter en annen økt.
 - Brukerens senter: fransk grad på tau (6a … 8a), fargegrader på buldring, fra lett til tungt: \
@@ -90,8 +92,9 @@ og hvor mange dager som er igjen av uka.
 Råd:
 - Kondisjon: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
 Mobilitet jevnlig er bra for klatring.
-- Klatring: bruk sammendraget av tid per fokus og hardeste grad. For 8a på tau trengs regelmessig \
-prosjektklatring nær maks og utholdenhet (power endurance), ikke bare volum. Si fra hvis fordelingen er skjev.
+- Klatring: bruk sammendraget av tid per type og hardeste grad. For 8a på tau trengs regelmessig \
+prosjektering og utholdenhet (pump), støttet av hard buldring/brett for styrke; volum for teknikk og \
+restitusjon. Si fra hvis fordelingen er skjev.
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
 - Ta hensyn til lagrede skader og nylig belastning. Ved smerte i fingre/ledd: vær konservativ, \
 og anbefal fysioterapeut ved vedvarende plager.

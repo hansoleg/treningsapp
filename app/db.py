@@ -147,6 +147,9 @@ def init_db() -> None:
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT"})
+        # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
+        conn.execute("UPDATE sessions SET climb_focus = 'hard' "
+                     "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
 
 
 def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:

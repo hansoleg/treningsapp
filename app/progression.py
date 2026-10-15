@@ -79,6 +79,9 @@ def suggest_next(history: list[dict]) -> dict | None:
     return {"text": f"Sist: {wt(weight)}. Prøv {wt(nxt)} neste gang.", "weight_kg": nxt}
 
 
+CARD_TYPES = ("klatring", "løping", "fjelltur", "ski", "mobilitet")
+
+
 def overview(names: list[str], history_for) -> list[dict]:
     """Én rad per øvelse til Progresjon-fanen, sist trente øverst.
 
@@ -90,8 +93,8 @@ def overview(names: list[str], history_for) -> list[dict]:
         if not history:
             continue
         tops = top_sets_by_day(history)
-        if not tops and all(h.get("type") == "klatring" for h in history):
-            continue  # gamle klatreruter logget som øvelser vises i klatrekortet, ikke her
+        if not tops and all(h.get("type") in CARD_TYPES for h in history):
+            continue  # klatring/kondisjon/mobilitet uten vekt vises i egne kort, ikke her
         row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
                "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
         if tops:

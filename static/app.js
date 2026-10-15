@@ -457,7 +457,7 @@ async function loadProgressList() {
     [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance")]);
   climbData = climb;
   enduranceData = endu;
-  const climbHtml = climbingCard(climb) + enduranceCards(endu);
+  const climbHtml = climbingCards(climb) + enduranceCards(endu);
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
@@ -486,64 +486,81 @@ async function loadProgressList() {
   <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
 }
 
-// ---------- Klatring ----------
+// ---------- Klatring, kondisjon og mobilitet ----------
+// Hvert kort har tre kategorier fra hard til lett, vist i tre nyanser av kortets farge.
 
 let climbData = null;
-const FOCUS_LABELS = { prosjekt: "Prosjekt", volum: "Volum", utholdenhet: "Utholdenhet", annet: "Annet" };
+let enduranceData = null;
 const BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"];
 const hours = (m) => `${(m / 60).toFixed(1).replace(/\.0$/, "").replace(".", ",")} t`;
 
-function climbingCard(c) {
-  const s = c.summary;
-  if (!s.sessions && !c.hardest.tau.length && !c.hardest.buldring.length) {
-    return `<div class="card"><span class="tag">klatring</span>
-      <p class="hint" style="margin:8px 0 0">Logg en klatreøkt i chatten, f.eks. «buldret 2 t, mest volum, hardeste rød».</p></div>`;
-  }
-  const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
-  const hardest = Object.entries(s.hardest).map(([k, v]) => `${k} ${v}`).join(" · ") || "–";
-  return `<button class="card climb-card" id="climb-card">
-      <div class="session-head"><span class="tag">klatring</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)}</div>
-      <div class="meta">Hardeste: ${esc(hardest)}</div>
-      ${weekBars(c.weeks)}
-      <div class="legend">${["prosjekt", "volum", "utholdenhet", "annet"].map((f) =>
-        `<span><i class="sw f-${f}"></i>${FOCUS_LABELS[f]}</span>`).join("")}</div>
-    </button>`;
-}
+const CATEGORIES = {
+  tau: { family: "tau", cats: ["prosjekt", "utholdenhet", "volum"],
+         labels: { prosjekt: "Prosjekt", utholdenhet: "Utholdenhet", volum: "Volum" } },
+  buldring: { family: "buld", cats: ["hard", "brett", "volum"],
+              labels: { hard: "Hard", brett: "Brett", volum: "Volum/teknikk" } },
+  kondisjon: { family: "kond", cats: ["hard", "moderat", "rolig"],
+               labels: { hard: "Hard", moderat: "Moderat", rolig: "Rolig" } },
+};
 
-// Stablede søyler: klatretid per uke, fordelt på fokus
-function weekBars(weeks) {
-  const W = 320, H = 96, pad = { b: 16, t: 4 };
-  const totals = weeks.map((w) => Object.values(w.minutes).reduce((a, b) => a + b, 0));
-  const max = Math.max(60, ...totals);
+// Stablede søyler per uke. cats er sortert fra hard (mørk, nederst) til lett (lys, øverst).
+function stackedBars(weeks, valueOf, cats, classOf, unit = " min", H = 96) {
+  const W = 320, pad = { b: 16, t: 4 };
+  const totals = weeks.map((w) => cats.reduce((a, c) => a + (valueOf(w)[c] || 0), 0));
+  const max = Math.max(1, ...totals);
   const slot = W / weeks.length, bw = slot * 0.62;
-  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Klatretid per uke">
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img">
     ${weeks.map((w, i) => {
       let y = H - pad.b;
       const x = i * slot + (slot - bw) / 2;
-      const segs = ["prosjekt", "volum", "utholdenhet", "annet"].map((f) => {
-        const h = (w.minutes[f] / max) * (H - pad.b - pad.t);
+      const segs = cats.map((c) => {
+        const h = ((valueOf(w)[c] || 0) / max) * (H - pad.b - pad.t);
         y -= h;
-        return h > 0 ? `<rect class="f-${f}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2"/>` : "";
+        return h > 0 ? `<rect class="${classOf(c)}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2"><title>${valueOf(w)[c]}${unit}</title></rect>` : "";
       }).join("");
-      const label = isoWeek(new Date(w.week_start + "T12:00"));
-      return segs + `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${label}</text>`;
+      return segs + `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
     }).join("")}
   </svg>`;
 }
 
-function openClimbing() {
-  const c = climbData;
-  if (!c) return;
-  let html = `<div class="card"><div class="meta">Klatretid per uke (uke-nr.)</div>${weekBars(c.weeks)}
-    <div class="legend">${["prosjekt", "volum", "utholdenhet", "annet"].map((f) =>
-      `<span><i class="sw f-${f}"></i>${FOCUS_LABELS[f]}</span>`).join("")}</div>
+// Søyler + forklaring for én av kategorigruppene over
+function categoryBars(kind, weeks, valueOf, H) {
+  const { family, cats, labels } = CATEGORIES[kind];
+  const cls = (c) => `sh-${family}-${cats.indexOf(c) + 1}`;
+  return stackedBars(weeks, valueOf, cats, cls, " min", H) +
+    `<div class="legend">${[...cats].reverse().map((c) => `<span><i class="sw ${cls(c)}"></i>${labels[c]}</span>`).join("")}</div>`;
+}
+
+function minutesText(minutes, labels) {
+  return Object.entries(minutes).filter(([, m]) => m).map(([c, m]) => `${labels[c].toLowerCase()} ${hours(m)}`).join(" · ");
+}
+
+function climbingCards(c) {
+  return ["tau", "buldring"].map((disc) => {
+    const d = c[disc], s = d.summary;
+    const title = disc === "tau" ? "tau" : "buldring";
+    if (!s.sessions && !d.hardest.length) {
+      return `<div class="card"><span class="tag">${title}</span>
+        <p class="hint" style="margin:8px 0 0">Ingen ${title}økter ennå. Skriv f.eks. «${disc === "tau"
+          ? "tau 2 t, prosjekterte 7c, toppet 7b" : "buldret 1,5 t på Moon board, hardeste 6B+"}».</p></div>`;
+    }
+    const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
+    return `<button class="card climb-card" data-climb="${disc}">
+      <div class="session-head"><span class="tag">${title}</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)}${s.hardest ? ` · ${esc(s.hardest)}` : ""}</div>
+      <div class="meta">${esc(minutesText(s.minutes, CATEGORIES[disc].labels))}</div>
+      ${categoryBars(disc, d.weeks, (w) => w.minutes)}
+    </button>`;
+  }).join("");
+}
+
+function openClimbing(disc) {
+  const d = climbData?.[disc];
+  if (!d) return;
+  let html = `<div class="card"><div class="meta">Tid per uke (uke-nr.)</div>${categoryBars(disc, d.weeks, (w) => w.minutes)}
     <p class="meta">Økter uten oppgitt tid regnes som 1,5 t.</p></div>`;
-  for (const [disc, label] of [["tau", "Tau – hardeste toppet"], ["buldring", "Buldring – hardeste toppet"]]) {
-    const pts = c.hardest[disc];
-    if (pts.length) html += `<div class="card"><div class="meta">${label}</div>${gradeChart(pts, disc)}</div>`;
-  }
-  openSheet("Klatring", html);
+  if (d.hardest.length) html += `<div class="card"><div class="meta">Hardeste toppet</div>${gradeChart(d.hardest, disc)}</div>`;
+  openSheet(disc === "tau" ? "Tauklatring" : "Buldring", html);
 }
 
 // Hardeste grad per økt over tid. Buldring vises som fargede prikker.
@@ -557,55 +574,22 @@ function gradeChart(points, discipline) {
   }
   const W = 320, H = 150, pad = { l: 44, r: 12, t: 12, b: 24 };
   const vals = points.map((p) => p.value);
-  let min = Math.min(...vals), max = Math.max(...vals);
-  if (min === max) { min -= 1; max += 1; }
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const min = lo === hi ? lo - 1 : lo, max = lo === hi ? hi + 1 : hi;
   const t = (p) => new Date(p.date + "T12:00").getTime();
   const t0 = t(points[0]), t1 = t(points.at(-1));
   const x = (p) => t1 === t0 ? (pad.l + W - pad.r) / 2 : pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
-  const label = (v) => {
-    const p = points.find((q) => q.value === v);
-    return p ? p.grade : "";
-  };
-  const dotClass = (p) => `dot ${boulderClass(p)}`;
+  const label = (v) => points.find((q) => q.value === v)?.grade || "";
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hardeste grad over tid">
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(Math.max(...vals))}" y2="${y(Math.max(...vals))}"/>
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(Math.min(...vals))}" y2="${y(Math.min(...vals))}"/>
-    <text x="0" y="${y(Math.max(...vals)) + 4}">${esc(label(Math.max(...vals)))}</text>
-    <text x="0" y="${y(Math.min(...vals)) + 4}">${esc(label(Math.min(...vals)))}</text>
-    ${points.map((p) => `<circle class="${dotClass(p)}" cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(hi)}" y2="${y(hi)}"/>
+    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(lo)}" y2="${y(lo)}"/>
+    <text x="0" y="${y(hi) + 4}">${esc(label(hi))}</text>
+    ${lo !== hi ? `<text x="0" y="${y(lo) + 4}">${esc(label(lo))}</text>` : ""}
+    ${points.map((p) => `<circle class="dot ${boulderClass(p)}" cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
     <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
     <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
   </svg>`;
-}
-
-// ---------- Kondisjon og mobilitet ----------
-
-let enduranceData = null;
-const INTENSITY_LABELS = { rolig: "Rolig", hard: "Hard", annet: "Ikke angitt" };
-
-// Generelle stablede søyler: weeks[i][key] er et objekt {kategori: minutter}
-function stackedBars(weeks, valueOf, cats, unit = "", H = 96) {
-  const W = 320, pad = { b: 16, t: 4 };
-  const totals = weeks.map((w) => cats.reduce((a, c) => a + (valueOf(w)[c] || 0), 0));
-  const max = Math.max(1, ...totals);
-  const slot = W / weeks.length, bw = slot * 0.62;
-  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img">
-    ${weeks.map((w, i) => {
-      let y = H - pad.b;
-      const x = i * slot + (slot - bw) / 2;
-      const segs = cats.map((c) => {
-        const h = ((valueOf(w)[c] || 0) / max) * (H - pad.b - pad.t);
-        y -= h;
-        return h > 0 ? `<rect class="c-${c}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="2"><title>${valueOf(w)[c]}${unit}</title></rect>` : "";
-      }).join("");
-      return segs + `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
-    }).join("")}
-  </svg>`;
-}
-
-function legend(cats, labels) {
-  return `<div class="legend">${cats.map((c) => `<span><i class="sw c-${c}"></i>${labels[c]}</span>`).join("")}</div>`;
 }
 
 function enduranceCards(e) {
@@ -616,17 +600,15 @@ function enduranceCards(e) {
     html += `<button class="card climb-card" id="endurance-card">
       <div class="session-head"><span class="tag">kondisjon</span><span class="meta">siste 4 uker</span></div>
       <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)} · ${s.elevation_m} hm</div>
-      <div class="meta">${[s.minutes.rolig ? `Rolig ${hours(s.minutes.rolig)}` : null,
-        s.minutes.hard ? `hard ${hours(s.minutes.hard)}` : null, s.km ? `${s.km} km` : null].filter(Boolean).join(" · ")}</div>
-      ${stackedBars(e.weeks, (w) => w.minutes, ["hard", "rolig", "annet"], " min")}
-      ${legend(["rolig", "hard", "annet"], INTENSITY_LABELS)}
+      <div class="meta">${esc([minutesText(s.minutes, CATEGORIES.kondisjon.labels), s.km ? `${s.km} km` : ""].filter(Boolean).join(" · "))}</div>
+      ${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}
     </button>`;
   }
   if (s.mobility_sessions || e.weeks.some((w) => w.mobility_min)) {
     html += `<div class="card">
       <div class="session-head"><span class="tag">mobilitet</span><span class="meta">siste 4 uker</span></div>
       <div class="climb-total">${s.mobility_min} min</div>
-      ${stackedBars(e.weeks, (w) => ({ mob: w.mobility_min }), ["mob"], " min", 56)}
+      ${stackedBars(e.weeks, (w) => ({ mob: w.mobility_min }), ["mob"], () => "c-mob", " min", 56)}
     </div>`;
   }
   return html;
@@ -636,11 +618,9 @@ function openEndurance() {
   const e = enduranceData;
   if (!e) return;
   openSheet("Kondisjon", `
-    <div class="card"><div class="meta">Tid per uke (uke-nr.)</div>
-      ${stackedBars(e.weeks, (w) => w.minutes, ["hard", "rolig", "annet"], " min")}
-      ${legend(["rolig", "hard", "annet"], INTENSITY_LABELS)}</div>
+    <div class="card"><div class="meta">Tid per uke (uke-nr.)</div>${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}</div>
     <div class="card"><div class="meta">Høydemeter per uke</div>
-      ${stackedBars(e.weeks, (w) => ({ hm: w.elevation_m }), ["hm"], " hm")}
+      ${stackedBars(e.weeks, (w) => ({ hm: w.elevation_m }), ["hm"], () => "sh-kond-2", " hm")}
       <p class="meta">Møllemotbakker regnes om til høydemeter: fart × tid × stigning.</p></div>
     <p class="hint">Løping, fjellturer og ski. Økter uten oppgitt tid er anslått.</p>`);
 }
@@ -766,7 +746,8 @@ function openEditSession(id) {
 // Trykk på et øvelsesnavn hvor som helst (chat, logg, knapperad) åpner progresjonen.
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
-  if (e.target.closest("#climb-card")) return openClimbing();
+  const climbCard = e.target.closest("[data-climb]");
+  if (climbCard) return openClimbing(climbCard.dataset.climb);
   if (e.target.closest("#endurance-card")) return openEndurance();
   const ex = e.target.closest("[data-exercise]");
   if (ex) return openProgress(ex.dataset.exercise);

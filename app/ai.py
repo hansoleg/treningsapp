@@ -43,15 +43,17 @@ class Session(BaseModel):
     notes: Optional[str] = None
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
     discipline: Optional[Literal["tau", "buldring"]] = None
-    climb_focus: Optional[Literal["prosjekt", "volum", "utholdenhet"]] = Field(
-        None, description="Hovedfokus i klatreøkta")
+    climb_focus: Optional[Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"]] = Field(
+        None, description="Tau: prosjekt | utholdenhet (pump, 2–3 ruter på rad) | volum (lav intensitet). "
+                          "Buldring: hard (hard buldring) | brett (Moon/Kilter/Tension) | volum (teknikk)")
     outdoor: Optional[bool] = Field(None, description="True hvis ute på klippen")
     max_grade: Optional[str] = Field(
         None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "
                           "(hvit, grønn, blå, gul, rød, svart)")
     # For løping, fjelltur og ski: grovt
-    intensity: Optional[Literal["rolig", "hard"]] = Field(
-        None, description="rolig = sone 1–2/prat-tempo, hard = intervaller, terskel, hard motbakke")
+    intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
+        None, description="rolig = prat-tempo, moderat = jevnt anstrengende/sone 3, "
+                          "hard = harde intervaller, terskel+, hard motbakke")
     distance_km: Optional[float] = Field(None, description="Hele øktas distanse, hvis kjent")
     elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")
     exercises: list[Exercise]

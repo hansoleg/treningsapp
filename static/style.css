@@ -242,11 +242,17 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .grade-dot.boulder-rød { background: #d0433a; }
 .grade-dot.boulder-svart { background: #1d1f1c; }
 
-.c-rolig { fill: var(--c-rolig); background: var(--c-rolig); }
-.c-hard { fill: var(--c-hard); background: var(--c-hard); }
-.c-annet { fill: var(--f-annet); background: var(--f-annet); }
-.c-mob { fill: var(--c-mob); background: var(--c-mob); }
-.c-hm { fill: var(--f-utholdenhet); background: var(--f-utholdenhet); }
+/* Tre nyanser per kort: 1 = hardest (mørkest), 3 = lettest (lysest) */
+.sh-tau-1 { fill: #2e6b57; background: #2e6b57; }
+.sh-tau-2 { fill: #6fa68f; background: #6fa68f; }
+.sh-tau-3 { fill: #b9d8cb; background: #b9d8cb; }
+.sh-buld-1 { fill: #34598f; background: #34598f; }
+.sh-buld-2 { fill: #7798c8; background: #7798c8; }
+.sh-buld-3 { fill: #bccfe9; background: #bccfe9; }
+.sh-kond-1 { fill: #a3681c; background: #a3681c; }
+.sh-kond-2 { fill: #d39b4a; background: #d39b4a; }
+.sh-kond-3 { fill: #ecd2a4; background: #ecd2a4; }
+.c-mob { fill: #9b8cc4; background: #9b8cc4; }
 
 /* Mine øvelser */
 .fav { align-items: center; }

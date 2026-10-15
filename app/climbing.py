@@ -1,4 +1,4 @@
-"""Klatring, registrert grovt per økt: tid, fokus og hardeste toppet.
+"""Klatring, registrert grovt per økt: tid, type og hardeste toppet – tau og buldring hver for seg.
 
 Graderinger:
 - Tau: fransk skala (6a, 6a+, 6b … 8a)
@@ -11,8 +11,12 @@ from datetime import date, timedelta
 from . import db
 
 BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"]
-FOCUSES = ["prosjekt", "volum", "utholdenhet"]
-DEFAULT_MINUTES = 90  # økter uten oppgitt tid regnes som 1,5 t i tidsoversikten
+# Klatretyper per disiplin, fra mest til minst intens
+FOCUSES = {
+    "tau": ["prosjekt", "utholdenhet", "volum"],
+    "buldring": ["hard", "brett", "volum"],
+}
+DEFAULT_MINUTES = 90  # økter uten oppgitt tid regnes som 1,5 t
 
 
 def grade_value(grade: str | None, discipline: str | None) -> float | None:
@@ -29,61 +33,63 @@ def grade_value(grade: str | None, discipline: str | None) -> float | None:
     return (int(m.group(1)) - 4) * 6 + "abc".index(m.group(2)) * 2 + (1 if m.group(3) else 0)
 
 
-def climbing_sessions(from_date: str, to_date: str) -> list[dict]:
-    return db.sessions_between(from_date, to_date, "klatring")
+def _focus(s: dict) -> str:
+    """Typen økta telles som. Ukjent type havner i den letteste kategorien."""
+    options = FOCUSES[s["discipline"]]
+    return s["climb_focus"] if s["climb_focus"] in options else options[-1]
+
+
+def _sessions(start: date, end: date, discipline: str) -> list[dict]:
+    rows = db.sessions_between(start.isoformat(), end.isoformat(), "klatring")
+    return [s for s in rows if s["discipline"] == discipline]
+
+
+def summary(today: date, discipline: str, days: int = 28) -> dict:
+    sessions = _sessions(today - timedelta(days=days - 1), today, discipline)
+    minutes = {f: 0 for f in FOCUSES[discipline]}
+    best = None
+    for s in sessions:
+        minutes[_focus(s)] += s["duration_min"] or DEFAULT_MINUTES
+        v = grade_value(s["max_grade"], discipline)
+        if v is not None and (best is None or v > best[0]):
+            best = (v, s["max_grade"])
+    return {"days": days, "sessions": len(sessions), "minutes": minutes, "hardest": best[1] if best else None}
 
 
 def overview(today: date, weeks: int = 8) -> dict:
-    """Tid per uke fordelt på fokus, og hardeste toppet per økt (tau og buldring hver for seg)."""
+    """Per disiplin: tid per uke fordelt på type, hardeste toppet over tid, og sammendrag."""
     monday = today - timedelta(days=today.weekday())
     first = monday - timedelta(weeks=weeks - 1)
-    sessions = climbing_sessions(first.isoformat(), today.isoformat())
-
-    week_rows = []
-    for i in range(weeks):
-        start = first + timedelta(weeks=i)
-        end = start + timedelta(days=6)
-        in_week = [s for s in sessions if start.isoformat() <= s["date"] <= end.isoformat()]
-        minutes = {f: 0 for f in FOCUSES + ["annet"]}
-        for s in in_week:
-            minutes[s["climb_focus"] if s["climb_focus"] in FOCUSES else "annet"] += s["duration_min"] or DEFAULT_MINUTES
-        week_rows.append({"week_start": start.isoformat(), "sessions": len(in_week), "minutes": minutes})
-
-    # Hardeste over tid henter hele historikken, ikke bare 8 uker
-    all_sessions = climbing_sessions("0000-01-01", today.isoformat())
-    hardest = {"tau": [], "buldring": []}
-    for s in all_sessions:
-        value = grade_value(s["max_grade"], s["discipline"])
-        if value is not None and s["discipline"] in hardest:
-            hardest[s["discipline"]].append({"date": s["date"], "grade": s["max_grade"],
-                                             "value": value, "outdoor": bool(s["outdoor"])})
-    return {"weeks": week_rows, "hardest": hardest, "summary": summary(today)}
-
-
-def summary(today: date, days: int = 28) -> dict:
-    """Kort sammendrag av siste fire uker – til oversikten og til treneren."""
-    sessions = climbing_sessions((today - timedelta(days=days - 1)).isoformat(), today.isoformat())
-    minutes = {f: 0 for f in FOCUSES + ["annet"]}
-    best: dict[str, dict] = {}
-    for s in sessions:
-        minutes[s["climb_focus"] if s["climb_focus"] in FOCUSES else "annet"] += s["duration_min"] or DEFAULT_MINUTES
-        value = grade_value(s["max_grade"], s["discipline"])
-        if value is not None and s["discipline"] and (
-                s["discipline"] not in best or value > best[s["discipline"]]["value"]):
-            best[s["discipline"]] = {"grade": s["max_grade"], "value": value}
-    return {"days": days, "sessions": len(sessions), "minutes": minutes,
-            "hardest": {k: v["grade"] for k, v in best.items()}}
+    result = {}
+    for disc, focuses in FOCUSES.items():
+        sessions = _sessions(first, today, disc)
+        week_rows = []
+        for i in range(weeks):
+            start = first + timedelta(weeks=i)
+            end = (start + timedelta(days=6)).isoformat()
+            minutes = {f: 0 for f in focuses}
+            for s in sessions:
+                if start.isoformat() <= s["date"] <= end:
+                    minutes[_focus(s)] += s["duration_min"] or DEFAULT_MINUTES
+            week_rows.append({"week_start": start.isoformat(), "minutes": minutes})
+        hardest = [{"date": s["date"], "grade": s["max_grade"], "value": v, "outdoor": bool(s["outdoor"])}
+                   for s in _sessions(date(1, 1, 1), today, disc)
+                   if (v := grade_value(s["max_grade"], disc)) is not None]
+        result[disc] = {"weeks": week_rows, "hardest": hardest, "summary": summary(today, disc)}
+    return result
 
 
 def summary_text(today: date) -> str:
-    """Sammendraget som én linje til treneren."""
-    s = summary(today)
-    if not s["sessions"]:
-        return f"Ingen klatreøkter siste {s['days']} dager."
+    """Sammendraget som tekst til treneren."""
     hours = lambda m: f"{m / 60:.1f}".rstrip("0").rstrip(".") + " t"
-    total = sum(s["minutes"].values())
-    parts = [f"{f} {hours(m)}" for f, m in s["minutes"].items() if m]
-    hardest = ", ".join(f"{k}: {v}" for k, v in s["hardest"].items()) or "ikke oppgitt"
-    return (f"Klatring siste {s['days']} dager: {s['sessions']} økter, ca. {hours(total)} "
-            f"({', '.join(parts)}). Hardeste toppet – {hardest}. "
-            f"(Økter uten tid regnes som {DEFAULT_MINUTES} min.)")
+    lines = []
+    for disc in FOCUSES:
+        s = summary(today, disc)
+        if not s["sessions"]:
+            lines.append(f"{disc.capitalize()}: ingen økter siste {s['days']} dager.")
+            continue
+        parts = ", ".join(f"{f} {hours(m)}" for f, m in s["minutes"].items() if m)
+        lines.append(f"{disc.capitalize()} siste {s['days']} dager: {s['sessions']} økter, "
+                     f"ca. {hours(sum(s['minutes'].values()))} ({parts}). "
+                     f"Hardeste toppet: {s['hardest'] or 'ikke oppgitt'}.")
+    return "Klatring – " + " ".join(lines)
