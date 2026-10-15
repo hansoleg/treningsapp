@@ -267,13 +267,26 @@ def goal_delete(goal_id: int) -> dict:
 
 @app.get("/api/week")
 def week(start: str) -> dict:
-    """Ukelista og loggede økter for uka som starter på `start` (en mandag)."""
+    """Gjøremålslista for uka: det som gjenstår, og alt som er gjort (alle loggede økter)."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
     plan = db.plan_for_week(start)
-    linked = {p["session_id"] for p in plan if p["session_id"]}
+    by_session = {p["session_id"]: p for p in plan if p["session_id"]}
     sessions = db.sessions_between(start, end)
-    return {"start": start, "end": end, "plan": plan,
-            "unplanned": [s for s in sessions if s["id"] not in linked]}
+    done = [{"session": s, "planned_title": by_session[s["id"]]["title"] if s["id"] in by_session else None}
+            for s in reversed(sessions)]
+    # Eldre avkrysninger uten økt (fra før avkrysning logget økta)
+    done += [{"item": p} for p in plan if p["done_manual"] and not p["session_id"]]
+    open_items = [p for p in plan if not p["session_id"] and not p["done_manual"]]
+    return {"start": start, "end": end, "open": open_items, "done": done}
+
+
+@app.post("/api/plan/{item_id}/complete")
+def plan_item_complete(item_id: int) -> dict:
+    """Kryss av = gjort som beskrevet: treneren logger økta og kobler den til punktet."""
+    try:
+        return chat.complete_plan_item(item_id)
+    except Exception as e:
+        raise HTTPException(502, friendly_error(e))
 
 
 class PlanItemUpdate(BaseModel):
@@ -282,7 +295,7 @@ class PlanItemUpdate(BaseModel):
 
 @app.patch("/api/plan/{item_id}")
 def plan_item_update(item_id: int, req: PlanItemUpdate) -> dict:
-    """Kryss av / fjern avkrysning for hånd."""
+    """Fjern en gammel avkrysning (uten økt)."""
     if not db.set_plan_item_done(item_id, req.done):
         raise HTTPException(404, "Fant ikke punktet")
     return {"ok": True}

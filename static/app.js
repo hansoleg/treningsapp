@@ -123,7 +123,7 @@ function sessionCard(s, action = "", editable = false) {
 
 // ---------- Navigasjon mellom faner ----------
 
-const titles = { chat: "Trener", plan: "Plan", progress: "Progresjon", log: "Logg" };
+const titles = { chat: "Trener", plan: "Gjøremål", progress: "Progresjon", log: "Logg" };
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -167,9 +167,9 @@ function renderItem(item) {
       return `<div class="chat-note">${esc(item.text)}</div>`;
     case "plan":
       return `<div class="card">
-        <div class="session-head"><span class="tag">ukeliste</span>
+        <div class="session-head"><span class="tag">gjøremål</span>
           <span class="meta">Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</span>
-          <button class="link-btn" data-goto-plan="${esc(item.week_start)}">Se plan</button></div>
+          <button class="link-btn" data-goto-plan="${esc(item.week_start)}">Se lista</button></div>
         <ul class="ex-list">${item.items.map((i) =>
           `<li>${i.done ? "✓ " : "○ "}${esc(i.title)}</li>`).join("")}</ul></div>`;
     default:
@@ -386,44 +386,85 @@ function ring(done, total) {
     </svg><div class="ring-label">${done}/${total}</div></div>`;
 }
 
-async function loadWeek(justToggled = null) {
+// Kort beskrivelse av en gjort økt: øvelser med sett, eller grove fakta (klatring/kondisjon)
+function sessionSummary(s) {
+  const groups = [];
+  for (const e of s.exercises) {
+    let g = groups.find((x) => x.name === e.name);
+    if (!g) groups.push(g = { name: e.name, sets: [] });
+    const t = setsText(e, s.type, false);
+    if (t) g.sets.push(t);
+  }
+  const ex = groups.map((g) => g.sets.length ? `${g.name} ${g.sets.join(", ")}` : g.name).join("; ");
+  return [s.duration_min ? `${s.duration_min} min` : null, ...sessionFacts(s), ex || null, s.notes || null]
+    .filter(Boolean).join(" · ");
+}
+
+async function loadWeek(justDone = null) {
   const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
   const isThisWeek = isoDate(currentMonday) === isoDate(mondayOf(new Date()));
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
+  // Gjorte økter trenger å finnes i loggedSessions så detaljarket kan åpnes ved trykk
+  for (const d of week.done) if (d.session) loggedSessions[d.session.id] = d.session;
 
-  const done = week.plan.filter((p) => p.done).length;
-  const total = week.plan.length;
+  const done = week.done.length, total = done + week.open.length;
   let html = "";
-  if (total) {
-    const left = total - done;
-    html += `<div class="card week-summary">${ring(done, total)}<div>
-      <strong>${left ? `${left} økt${left > 1 ? "er" : ""} igjen` : "Alt gjort! 🎉"}</strong>
-      <div class="meta">Velg selv rekkefølgen. Øktene krysses av når du logger dem.</div></div></div>`;
-    html += `<div class="card">${week.plan.map((p) => {
-      const when = p.session_date ? formatDate(p.session_date) : "krysset av";
-      const sub = p.done ? when : p.details || "";
-      return `<div class="plan-item ${p.done ? "done" : ""} ${p.id === justToggled ? "just-done" : ""}">
-        <button class="check" data-toggle="${p.id}" data-done="${p.done ? 1 : 0}"
-          aria-label="${p.done ? "Fjern avkrysning" : "Kryss av"}">${CHECK_SVG}</button>
-        <div><div class="title">${esc(p.title)}</div>
-          ${sub ? `<div class="details">${esc(sub)}</div>` : ""}</div></div>`;
-    }).join("")}</div>`;
+  if (!total) {
+    html = `<p class="hint">Ingen gjøremål denne uka. Be treneren om en liste, f.eks. «lag gjøremål for uka».</p>`;
   } else {
-    html += `<p class="hint">Ingen ukeliste. Be treneren om en, f.eks. «lag ukeliste for denne uka».</p>`;
+    const left = week.open.length;
+    html += `<div class="card week-summary">${ring(done, total)}<div>
+      <strong>${left ? `${left} igjen` : "Alt gjort! 🎉"}</strong>
+      <div class="meta">Kryss av når du har gjort noe som beskrevet, eller fortell treneren hva du gjorde.</div></div></div>`;
+    if (left) {
+      html += `<h3 class="sub">Igjen</h3><div class="card">${week.open.map((p) => `
+        <div class="plan-item">
+          <button class="check" data-complete="${p.id}" aria-label="Kryss av og logg">${CHECK_SVG}</button>
+          <div><div class="title">${esc(p.title)}</div>
+            ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`).join("")}</div>`;
+    }
+    if (done) {
+      html += `<h3 class="sub">Gjort</h3><div class="card">${week.done.map((d) => {
+        if (d.item) {  // gammel avkrysning uten loggført økt
+          return `<div class="plan-item done"><button class="check" data-unmark="${d.item.id}" aria-label="Fjern avkrysning">${CHECK_SVG}</button>
+            <div><div class="title">${esc(d.item.title)}</div>
+            <div class="details">${esc(d.item.details || "krysset av")}</div></div></div>`;
+        }
+        const s = d.session;
+        const planned = d.planned_title && d.planned_title.toLowerCase() !== s.title.toLowerCase()
+          ? `<div class="details planned">planlagt: ${esc(d.planned_title)}</div>` : "";
+        return `<div class="plan-item done ${s.id === justDone ? "just-done" : ""}">
+          <button class="check" data-undo-session="${s.id}" aria-label="Angre">${CHECK_SVG}</button>
+          <div class="done-main" data-edit-session="${s.id}">
+            <div class="title">${esc(s.title)} <span class="meta">${esc(formatDate(s.date))}</span></div>
+            <div class="details">${esc(sessionSummary(s))}</div>${planned}</div></div>`;
+      }).join("")}</div>`;
+    }
   }
-  if (week.unplanned.length) {
-    html += `<h3 class="sub">Utenom lista</h3><div class="card">${week.unplanned.map((s) => `
-      <div class="plan-item extra"><span class="check">+</span>
-      <div><div class="title">${esc(s.title)}</div><div class="details">${esc(formatDate(s.date))}</div></div></div>`).join("")}</div>`;
-  }
-  $("#week-list").innerHTML = html;
-  $("#week-list").querySelectorAll("[data-toggle]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const id = Number(b.dataset.toggle);
-      const nowDone = b.dataset.done !== "1";
-      await api(`/api/plan/${id}`, { method: "PATCH", body: JSON.stringify({ done: nowDone }) });
-      loadWeek(nowDone ? id : null);
-    }));
+  const list = $("#week-list");
+  list.innerHTML = html;
+
+  list.querySelectorAll("[data-complete]").forEach((b) => b.addEventListener("click", async () => {
+    b.classList.add("busy");
+    b.disabled = true;
+    try {
+      const session = await api(`/api/plan/${b.dataset.complete}/complete`, { method: "POST" });
+      loadWeek(session.id);
+    } catch (err) {
+      b.classList.remove("busy");
+      b.disabled = false;
+      alert(err.message);
+    }
+  }));
+  list.querySelectorAll("[data-undo-session]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Angre? Økta slettes fra loggen, og punktet blir åpent igjen.")) return;
+    await api(`/api/sessions/${b.dataset.undoSession}`, { method: "DELETE" });
+    loadWeek();
+  }));
+  list.querySelectorAll("[data-unmark]").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/api/plan/${b.dataset.unmark}`, { method: "PATCH", body: JSON.stringify({ done: false }) });
+    loadWeek();
+  }));
 }
 
 // ---------- Ark (glir opp fra bunnen) ----------

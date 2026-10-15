@@ -490,3 +490,10 @@ def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
 def set_conversation_summary(conversation_id: int, summary: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE conversations SET summary = ? WHERE id = ?", (summary, conversation_id))
+
+
+
+def get_plan_item(item_id: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM plan_items WHERE id = ?", (item_id,)).fetchone()
+        return dict(row) if row else None

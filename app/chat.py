@@ -71,7 +71,7 @@ Minne og mål:
 - Bruk remember for andre varige fakta: skader, preferanser, utstyr, kroppsvekt, faste dager/rutiner, nåværende nivå.
 - Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
 
-Planlegging (ukeliste, ikke dagplan):
+Planlegging (gjøremålsliste for uka, ikke dagplan):
 - Brukeren vil ha en liste med økter som skal gjøres i løpet av uka, og velger selv hvilken dag. \
 Ikke legg økter på bestemte dager, med mindre det er en fast avtale fra minnet (f.eks. klubbtrening tirsdag).
 - Lag/endre lista med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
@@ -83,8 +83,11 @@ når brukeren ber om det.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
 - Skriv konkret innhold i details (øvelser, sett, vekt, hvile) med faktiske tall fra historikken, \
 og rekkefølge-hensyn der det trengs (f.eks. "minst 48 t etter max hangs").
-- Når du logger en økt som hører til et punkt i ukelista, sett plan_item_id. \
-Uten plan_item_id kobles økta automatisk til første åpne punkt av samme type.
+- Lista er adaptiv: når du logger, vurder om økta fullfører et åpent punkt, også om den ble gjort litt \
+annerledes (f.eks. moderat i stedet for rolig løpetur). Da sett plan_item_id. Er økta noe annet eller ekstra, \
+la plan_item_id være tom; punktet står da fortsatt åpent, og økta vises som gjort i lista uansett. \
+Vurder kort om resten av lista bør justeres (f.eks. etter en ekstra hard økt), og gjør det med set_plan \
+hvis det er naturlig. Si fra med én setning hva du koblet/endret.
 - "Hva skal jeg gjøre i dag?": velg blant de åpne punktene ut fra hva brukeren har gjort de siste dagene \
 (tunge fingerøkter trenger ~48 t mellom seg; ikke hard fingertrening rett før prosjektklatring), \
 og hvor mange dager som er igjen av uka.
@@ -153,14 +156,11 @@ def tool_log_sessions(args: LogSessionsInput):
         data = s.model_dump(exclude={"plan_item_id"})
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})
-        # Koble til ukelista: eksplisitt punkt, ellers første åpne punkt av samme type
-        if s.plan_item_id and db.link_plan_item(s.plan_item_id, data["id"]):
-            item_id = s.plan_item_id
-        else:
-            item_id = db.autolink_session(data["id"], data["date"], data["type"])
+        # Koble til gjøremålslista bare når treneren har valgt et punkt
+        item_id = s.plan_item_id if s.plan_item_id and db.link_plan_item(s.plan_item_id, data["id"]) else None
         lines.append(f"økt {data['id']}" + (f" -> fullførte punkt {item_id} i ukelista" if item_id else ""))
         if item_id:
-            events.append({"kind": "note", "text": "✓ Huket av i ukelista"})
+            events.append({"kind": "note", "text": "✓ Huket av i gjøremålslista"})
     return "Lagret: " + "; ".join(lines), events
 
 
@@ -526,6 +526,53 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
             parts.append(f"{WEEKDAYS[sm['when'].weekday()]} {sm['when']:%d.%m}:\n{sm['summary']}")
     parts.append("</kontekst>")
     return "\n".join(parts)
+
+
+# ---------- Avkrysning i gjøremålslista ----------
+
+def complete_plan_item(item_id: int) -> dict:
+    """Brukeren krysset av et punkt = gjorde det akkurat som beskrevet. Treneren gjør beskrivelsen om
+    til en strukturert økt (øvelser, vekter, tid), som lagres og kobles til punktet."""
+    item = db.get_plan_item(item_id)
+    if not item:
+        raise ai.AIError("Fant ikke punktet")
+    today = datetime.now(TZ).date()
+    week_end = date.fromisoformat(item["week_start"]) + timedelta(days=6)
+    session_date = min(today, week_end).isoformat()
+    names = ", ".join(db.exercise_names()[:150]) or "(ingen)"
+    # Vi ber treneren kalle log_sessions-verktøyet, men utfører det selv: leser og validerer
+    # input, og lagrer. (Structured outputs avviser økt-skjemaet som for komplekst.)
+    log_tool = {"name": "log_sessions", "description": TOOLS["log_sessions"].description,
+                "input_schema": LogSessionsInput.model_json_schema()}
+    response = ai.client().beta.messages.create(
+        model=ai.MODEL,
+        max_tokens=4000,
+        system=SYSTEM_PROMPT,
+        tools=[log_tool],
+        messages=[{"role": "user", "content":
+                   f"Brukeren krysset av dette punktet i gjøremålslista og gjorde det akkurat som beskrevet. "
+                   f"Logg økta med log_sessions (dato {session_date}, én økt, uten plan_item_id). Ikke svar med tekst.\n\n"
+                   f"Type: {item['type']}\nTittel: {item['title']}\nBeskrivelse: {item['details'] or '(ingen)'}\n\n"
+                   f"Eksisterende øvelsesnavn (gjenbruk ved samme øvelse): {names}"}],
+        output_config={"effort": "low"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+    )
+    data = None
+    for block in response.content:
+        if block.type == "tool_use" and block.name == "log_sessions":
+            try:
+                sessions = LogSessionsInput.model_validate(block.input).sessions
+                if sessions:
+                    data = sessions[0].model_dump(exclude={"plan_item_id"})
+            except ValidationError:
+                log.warning("Ugyldig økt fra avkrysning: %s", block.input)
+    if data is None:  # reserve: lagre punktet som det står
+        data = {"type": item["type"], "title": item["title"], "notes": item["details"], "exercises": []}
+    data["date"] = session_date
+    data["id"] = db.save_session(data, raw_text=f"Krysset av: {item['title']}")
+    db.link_plan_item(item_id, data["id"])
+    return data
 
 
 # ---------- Samtaler ----------
