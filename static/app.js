@@ -403,12 +403,6 @@ $("#prev-week").addEventListener("click", () => { currentMonday = addDays(curren
 $("#next-week").addEventListener("click", () => { currentMonday = addDays(currentMonday, 7); loadWeek(); });
 
 async function loadPlan() {
-  const goals = (await api("/api/goals")).filter((g) => g.status === "aktiv");
-  $("#goal-list").innerHTML = goals.length
-    ? `<div class="card">${goals.map((g) => `
-        <div class="goal"><span>${esc(g.title)}</span>
-        <span class="meta">${g.target_date ? esc(monthYear(g.target_date)) : ""}</span></div>`).join("")}</div>`
-    : `<p class="hint">Ingen mål ennå. Fortell treneren hva du trener mot.</p>`;
   loadWeek();
   loadFavorites();
 }
@@ -625,7 +619,7 @@ function climbingCards(c) {
     const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
     return `<button class="card climb-card" data-climb="${disc}">
       <div class="session-head"><span class="tag">${title}</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)}${s.hardest ? ` · ${esc(s.hardest)}` : ""}</div>
+      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ${hours(total)}${s.hardest ? ` · ${esc(s.hardest)}` : ""}</div>
       <div class="meta">${esc(minutesText(s.minutes, CATEGORIES[disc].labels))}</div>
       ${categoryBars(disc, d.weeks, (w) => w.minutes)}
     </button>`;
@@ -677,7 +671,7 @@ function enduranceCards(e) {
   if (s.sessions || e.weeks.some((w) => Object.values(w.minutes).some(Boolean))) {
     html += `<button class="card climb-card" id="endurance-card">
       <div class="session-head"><span class="tag">kondisjon</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ca. ${hours(total)} · ${s.elevation_m} hm</div>
+      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ${hours(total)} · ${s.elevation_m} hm</div>
       <div class="meta">${esc([minutesText(s.minutes, CATEGORIES.kondisjon.labels), s.km ? `${s.km} km` : ""].filter(Boolean).join(" · "))}</div>
       ${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}
     </button>`;
@@ -960,8 +954,15 @@ $("#profile-btn").addEventListener("click", openProfile);
 
 async function openProfile() {
   openSheet("Profil", `<p class="hint">Laster …</p>`);
-  const memories = await api("/api/memories");
+  const [memories, allGoals] = await Promise.all([api("/api/memories"), api("/api/goals")]);
+  const goals = allGoals.filter((g) => g.status === "aktiv");
   $("#sheet-body").innerHTML = `
+    <h2 class="section-title">Mål</h2>
+    ${goals.length
+      ? `<div class="card">${goals.map((g) => `<div class="memory plan-item">
+          <span>${esc(g.title)}${g.target_date ? ` <span class="meta">· ${esc(monthYear(g.target_date))}</span>` : ""}</span>
+          <button class="link-btn danger" data-ungoal="${g.id}">Fjern</button></div>`).join("")}</div>`
+      : `<p class="hint">Ingen mål ennå. Fortell treneren hva du trener mot.</p>`}
     <h2 class="section-title">Dette husker treneren</h2>
     ${memories.length
       ? `<div class="card">${memories.map((m) => `<div class="memory plan-item"><span>${esc(m.text)}</span>
@@ -971,6 +972,12 @@ async function openProfile() {
     <div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
       <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
       <p id="report-status" class="meta"></p></div>`;
+  $("#sheet-body").querySelectorAll("[data-ungoal]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm("Fjerne dette målet?")) return;
+      await api(`/api/goals/${b.dataset.ungoal}`, { method: "DELETE" });
+      openProfile();
+    }));
   $("#sheet-body").querySelectorAll("[data-forget]").forEach((b) =>
     b.addEventListener("click", async () => {
       await api(`/api/memories/${b.dataset.forget}`, { method: "DELETE" });

@@ -37,7 +37,8 @@ class Exercise(BaseModel):
 class Session(BaseModel):
     date: str = Field(description="ISO-dato YYYY-MM-DD")
     type: SessionType
-    title: str = Field(description="Kort tittel på økten, f.eks. 'Fingerbrett + pull'")
+    title: str = Field(description="Kort tittel som beskriver selve økta, f.eks. 'Fingerbrett + pull', "
+                                   "'Tøying', 'Tau: 7a-prosjekt'. Ikke kontekst som 'etter løping'.")
     duration_min: Optional[int] = None
     rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
     notes: Optional[str] = None
