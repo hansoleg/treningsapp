@@ -150,7 +150,17 @@ let currentConvId = null; // samtalen som vises nå
 let sending = false;
 
 function scrollToBottom() {
-  if ($("#view-chat").classList.contains("active")) window.scrollTo({ top: document.body.scrollHeight });
+  if (!$("#view-chat").classList.contains("active")) return;
+  const last = chatLog.lastElementChild;
+  if (document.body.classList.contains("typing") && last && window.visualViewport) {
+    // Tastaturet er oppe: scroll så siste melding havner rett over skrivefeltet
+    // (ikke helt til bunns – da forsvinner samtalen opp bak den ekstra plassen nederst).
+    const vv = window.visualViewport;
+    const target = vv.offsetTop + vv.height - $("#chat-form").offsetHeight - 8;
+    window.scrollBy({ top: last.getBoundingClientRect().bottom - target });
+  } else {
+    window.scrollTo({ top: document.body.scrollHeight });
+  }
 }
 
 // Lager HTML for ett element i chatten (melding, lagret økt, notis, ukeliste).
