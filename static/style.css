@@ -13,7 +13,6 @@
   --shadow: 0 1px 2px rgba(29, 31, 28, 0.04), 0 2px 8px rgba(29, 31, 28, 0.04);
   --radius: 16px;
   --nav-h: 56px;
-  --kb: 0px;              /* høyden på tastaturet, settes fra app.js */
   --f-prosjekt: #2e6b57;  /* fokusfarger i klatreoversikten */
   --f-volum: #9cc5b4;
   --f-utholdenhet: #d39b4a;
@@ -56,7 +55,9 @@ body {
   padding-bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
 }
 body.chat-open { padding-bottom: calc(var(--nav-h) + 84px + env(safe-area-inset-bottom)); }
-body.typing { padding-bottom: calc(var(--kb) + 84px); }
+/* Mens du skriver: fast ekstra plass nederst, så siste melding kan scrolles opp over feltet.
+   (Fast verdi med vilje – en høyde som endrer seg med tastaturet får iPhone til å flytte siden igjen.) */
+body.typing { padding-bottom: 50vh; }
 
 header {
   display: flex; align-items: center; justify-content: space-between;
@@ -157,7 +158,8 @@ button.ex-name { text-align: left; color: var(--accent); }
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
 body.chat-open #chat-form { display: flex; }
-body.typing #chat-form { bottom: var(--kb); padding-bottom: 8px; }
+/* Mens du skriver settes "top" fra app.js ut fra den synlige delen av skjermen */
+body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 #chat-input {
   flex: 1; resize: none; max-height: 140px; font: inherit; font-size: 16px; /* 16px hindrer iOS-zoom */
   padding: 10px 16px; border-radius: 22px; border: 1px solid var(--border);

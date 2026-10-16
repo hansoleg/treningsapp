@@ -312,17 +312,36 @@ function autosize() {
 }
 input.addEventListener("input", autosize);
 
-// Tastaturet på iPhone: skjul menyen mens du skriver, og legg skrivefeltet rett over
-// tastaturet. visualViewport er den synlige delen av skjermen (uten tastaturet).
-input.addEventListener("focus", () => { document.body.classList.add("typing"); setTimeout(scrollToBottom, 300); });
-input.addEventListener("blur", () => document.body.classList.remove("typing"));
+// Tastaturet på iPhone: skjul menyen mens du skriver, og legg skrivefeltet rett over tastaturet.
+// visualViewport er den delen av siden som faktisk synes (uten tastaturet). iPhone både krymper
+// den og flytter siden mens tastaturet glir opp, så vi plasserer feltet ut fra den synlige delen
+// direkte, og sjekker på nytt noen ganger underveis i animasjonen.
+const chatForm = $("#chat-form");
+
+function placeChatForm() {
+  if (!document.body.classList.contains("typing") || !window.visualViewport) {
+    chatForm.style.top = "";
+    return;
+  }
+  const vv = window.visualViewport;
+  chatForm.style.top = `${vv.offsetTop + vv.height - chatForm.offsetHeight}px`;
+}
+
+input.addEventListener("focus", () => {
+  document.body.classList.add("typing");
+  placeChatForm();
+  for (const ms of [50, 150, 300, 500, 800]) {
+    setTimeout(() => { placeChatForm(); if (ms >= 300) scrollToBottom(); }, ms);
+  }
+});
+input.addEventListener("blur", () => {
+  document.body.classList.remove("typing");
+  placeChatForm();
+});
+input.addEventListener("input", placeChatForm); // feltet blir høyere når teksten går over flere linjer
 if (window.visualViewport) {
-  const updateKeyboard = () => {
-    const kb = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop);
-    document.documentElement.style.setProperty("--kb", `${kb}px`);
-  };
-  visualViewport.addEventListener("resize", updateKeyboard);
-  visualViewport.addEventListener("scroll", updateKeyboard);
+  visualViewport.addEventListener("resize", placeChatForm);
+  visualViewport.addEventListener("scroll", placeChatForm);
 }
 
 // Kommer du tilbake til appen (f.eks. etter å ha låst skjermen mens treneren svarte),
