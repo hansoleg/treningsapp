@@ -497,3 +497,9 @@ def get_plan_item(item_id: int) -> dict | None:
     with connect() as conn:
         row = conn.execute("SELECT * FROM plan_items WHERE id = ?", (item_id,)).fetchone()
         return dict(row) if row else None
+
+
+
+def update_memory(memory_id: int, text: str) -> bool:
+    with connect() as conn:
+        return conn.execute("UPDATE memories SET text = ? WHERE id = ?", (text, memory_id)).rowcount > 0

@@ -340,6 +340,17 @@ svg.chart .grid { stroke: var(--border); }
 
 /* ---------- Profil ---------- */
 .memory { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.edit-row { width: 100%; text-align: left; }
+.edit-row:active { opacity: 0.6; }
+.edit-form { flex-direction: column; align-items: stretch; gap: 8px; }
+.edit-form input, .edit-form textarea {
+  width: 100%; font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 10px; resize: none;
+  border: 1px solid var(--accent); background: var(--bg); color: var(--text); outline: none; }
+.edit-form label { display: flex; align-items: center; gap: 8px; }
+.edit-form label input { width: auto; flex: 1; border-color: var(--border); }
+.edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.edit-actions .link-btn.danger { margin-right: auto; padding-left: 0; }
+button.small-btn { width: auto; margin: 0; padding: 8px 16px; }
 
 /* ---------- Bunnmeny ---------- */
 nav {

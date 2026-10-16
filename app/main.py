@@ -165,6 +165,26 @@ def memories() -> list[dict]:
     return db.list_memories()
 
 
+class MemoryIn(BaseModel):
+    text: str
+
+
+@app.post("/api/memories")
+def memory_add(req: MemoryIn) -> dict:
+    if not req.text.strip():
+        raise HTTPException(400, "Tom tekst")
+    return {"id": db.add_memory(req.text.strip())}
+
+
+@app.patch("/api/memories/{memory_id}")
+def memory_update(memory_id: int, req: MemoryIn) -> dict:
+    if not req.text.strip():
+        raise HTTPException(400, "Tom tekst")
+    if not db.update_memory(memory_id, req.text.strip()):
+        raise HTTPException(404, "Fant ikke minnet")
+    return {"ok": True}
+
+
 @app.delete("/api/memories/{memory_id}")
 def memory_delete(memory_id: int) -> dict:
     if not db.delete_memory(memory_id):
@@ -266,6 +286,33 @@ def progress(name: str) -> dict:
 @app.get("/api/goals")
 def goals() -> list[dict]:
     return db.list_goals()
+
+
+class GoalIn(BaseModel):
+    title: str | None = None
+    target_date: str | None = None  # YYYY-MM-DD, eller tom for åpent
+
+
+@app.post("/api/goals")
+def goal_add(req: GoalIn) -> dict:
+    if not (req.title or "").strip():
+        raise HTTPException(400, "Tom tittel")
+    return {"id": db.add_goal({"title": req.title.strip(), "category": "annet",
+                               "target_date": req.target_date or None})}
+
+
+@app.patch("/api/goals/{goal_id}")
+def goal_update(goal_id: int, req: GoalIn) -> dict:
+    fields = {}
+    if req.title is not None:
+        if not req.title.strip():
+            raise HTTPException(400, "Tom tittel")
+        fields["title"] = req.title.strip()
+    if req.target_date is not None:
+        fields["target_date"] = req.target_date or None
+    if not db.update_goal(goal_id, fields):
+        raise HTTPException(404, "Fant ikke målet")
+    return {"ok": True}
 
 
 @app.delete("/api/goals/{goal_id}")
