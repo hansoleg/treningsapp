@@ -56,14 +56,14 @@ body {
   color: var(--text);
 }
 
-/* Appen: en fast ramme som dekker nøyaktig den synlige delen av skjermen.
-   --vvh/--vvtop settes fra app.js (høyde og forskyvning når tastaturet er oppe). */
+/* Appen: en fast ramme over hele skjermen. --vvh/--vvtop settes fra app.js og brukes
+   bare mens tastaturet er oppe (høyden og forskyvningen til den synlige delen). */
 #app {
-  position: fixed; top: 0; left: 0; right: 0;
-  height: var(--vvh, 100dvh);
-  transform: translateY(var(--vvtop, 0px));
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;  /* festet til skjermkantene */
   display: flex; flex-direction: column;
 }
+/* Bare mens tastaturet er oppe: følg den synlige delen av skjermen */
+body.typing #app { bottom: auto; height: var(--vvh, 100%); transform: translateY(var(--vvtop, 0px)); }
 
 header {
   flex-shrink: 0; width: 100%;

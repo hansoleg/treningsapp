@@ -56,6 +56,16 @@ def auth_token() -> str:
 
 
 @app.middleware("http")
+async def no_stale_files(request: Request, call_next):
+    """Appfilene (HTML/CSS/JS) skal alltid sjekkes mot serveren, så en oppdatering
+    aldri gir en blanding av gamle og nye filer på telefonen."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.middleware("http")
 async def require_login(request: Request, call_next):
     """Kjøres før hver forespørsel: alle /api/-kall krever innlogging."""
     path = request.url.path

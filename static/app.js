@@ -330,6 +330,7 @@ if (window.visualViewport) {
   fitToViewport();
 }
 input.addEventListener("focus", () => {
+  fitToViewport();
   document.body.classList.add("typing");
   scrollToBottom();
 });
