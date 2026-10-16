@@ -153,11 +153,10 @@ function scrollToBottom() {
   if (!$("#view-chat").classList.contains("active")) return;
   const last = chatLog.lastElementChild;
   if (document.body.classList.contains("typing") && last && window.visualViewport) {
-    // Tastaturet er oppe: scroll så siste melding havner rett over skrivefeltet
-    // (ikke helt til bunns – da forsvinner samtalen opp bak den ekstra plassen nederst).
-    const vv = window.visualViewport;
-    const target = vv.offsetTop + vv.height - $("#chat-form").offsetHeight - 8;
-    window.scrollBy({ top: last.getBoundingClientRect().bottom - target });
+    // Tastaturet er oppe: scroll så siste melding havner rett over skrivefeltet. Vi måler hvor
+    // feltet faktisk står (målemodus viste at utregning fra skjermhøyden bommet på iPhone).
+    const formTop = $("#chat-form").getBoundingClientRect().top;
+    window.scrollBy({ top: last.getBoundingClientRect().bottom - (formTop - 8) });
   } else {
     window.scrollTo({ top: document.body.scrollHeight });
   }
@@ -337,12 +336,18 @@ function placeChatForm() {
   chatForm.style.top = `${vv.offsetTop + vv.height - chatForm.offsetHeight}px`;
 }
 
+// Scroll samtalen på plass én gang når tastaturet har lagt seg (ikke underveis – da
+// kjemper vi mot iPhone sin egen scrolling, og det hakker).
+let settleTimer = null;
+function scrollWhenSettled(delay = 150) {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { placeChatForm(); scrollToBottom(); }, delay);
+}
+
 input.addEventListener("focus", () => {
   document.body.classList.add("typing");
   placeChatForm();
-  for (const ms of [50, 150, 300, 500, 800]) {
-    setTimeout(() => { placeChatForm(); if (ms >= 300) scrollToBottom(); }, ms);
-  }
+  scrollWhenSettled(700); // reserve hvis iPhone ikke sender resize-hendelser
 });
 input.addEventListener("blur", () => {
   document.body.classList.remove("typing");
@@ -350,8 +355,11 @@ input.addEventListener("blur", () => {
 });
 input.addEventListener("input", placeChatForm); // feltet blir høyere når teksten går over flere linjer
 if (window.visualViewport) {
-  visualViewport.addEventListener("resize", placeChatForm);
-  visualViewport.addEventListener("scroll", placeChatForm);
+  visualViewport.addEventListener("resize", () => {
+    placeChatForm();
+    if (document.body.classList.contains("typing")) scrollWhenSettled(); // tastaturet åpnes/endres
+  });
+  visualViewport.addEventListener("scroll", placeChatForm); // bare feltet følger med når du scroller selv
 }
 
 // Kommer du tilbake til appen (f.eks. etter å ha låst skjermen mens treneren svarte),
