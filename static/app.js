@@ -132,7 +132,7 @@ function showView(name) {
   $(`#view-${name}`).classList.add("active");
   $("#view-title").textContent = titles[name];
   document.body.classList.toggle("chat-open", name === "chat");
-  $("main").scrollTop = 0;
+  window.scrollTo({ top: 0 });
   if (name === "chat") scrollToBottom();
   if (name === "plan") loadPlan();
   if (name === "progress") loadProgressList();
@@ -150,7 +150,17 @@ let currentConvId = null; // samtalen som vises nå
 let sending = false;
 
 function scrollToBottom() {
-  if ($("#view-chat").classList.contains("active")) $("main").scrollTop = $("main").scrollHeight;
+  if (!$("#view-chat").classList.contains("active")) return;
+  const last = chatLog.lastElementChild;
+  if (document.body.classList.contains("typing") && last && window.visualViewport) {
+    // Tastaturet er oppe: scroll så siste melding havner rett over skrivefeltet
+    // (ikke helt til bunns – da forsvinner samtalen opp bak den ekstra plassen nederst).
+    const vv = window.visualViewport;
+    const target = vv.offsetTop + vv.height - $("#chat-form").offsetHeight - 8;
+    window.scrollBy({ top: last.getBoundingClientRect().bottom - target });
+  } else {
+    window.scrollTo({ top: document.body.scrollHeight });
+  }
 }
 
 // Lager HTML for ett element i chatten (melding, lagret økt, notis, ukeliste).
@@ -312,29 +322,37 @@ function autosize() {
 }
 input.addEventListener("input", autosize);
 
-// Tastaturet på iPhone: appen (#app) er en fast ramme som alltid dekker den synlige delen av
-// skjermen (visualViewport). Når tastaturet kommer opp, krymper rammen, og skrivefeltet ligger
-// naturlig nederst i den – rett over tastaturet. iPhone flytter også siden litt; det nulles ut
-// med --vvtop. Menyen skjules mens du skriver.
-function fitToViewport() {
+// Tastaturet på iPhone: skjul menyen mens du skriver, og legg skrivefeltet rett over tastaturet.
+// visualViewport er den delen av siden som faktisk synes (uten tastaturet). iPhone både krymper
+// den og flytter siden mens tastaturet glir opp, så vi plasserer feltet ut fra den synlige delen
+// direkte, og sjekker på nytt noen ganger underveis i animasjonen.
+const chatForm = $("#chat-form");
+
+function placeChatForm() {
+  if (!document.body.classList.contains("typing") || !window.visualViewport) {
+    chatForm.style.top = "";
+    return;
+  }
   const vv = window.visualViewport;
-  if (!vv) return;
-  const root = document.documentElement.style;
-  root.setProperty("--vvh", `${vv.height}px`);
-  root.setProperty("--vvtop", `${vv.offsetTop}px`);
-  if (document.body.classList.contains("typing")) scrollToBottom();
+  chatForm.style.top = `${vv.offsetTop + vv.height - chatForm.offsetHeight}px`;
 }
-if (window.visualViewport) {
-  visualViewport.addEventListener("resize", fitToViewport);
-  visualViewport.addEventListener("scroll", fitToViewport);
-  fitToViewport();
-}
+
 input.addEventListener("focus", () => {
-  fitToViewport();
   document.body.classList.add("typing");
-  scrollToBottom();
+  placeChatForm();
+  for (const ms of [50, 150, 300, 500, 800]) {
+    setTimeout(() => { placeChatForm(); if (ms >= 300) scrollToBottom(); }, ms);
+  }
 });
-input.addEventListener("blur", () => document.body.classList.remove("typing"));
+input.addEventListener("blur", () => {
+  document.body.classList.remove("typing");
+  placeChatForm();
+});
+input.addEventListener("input", placeChatForm); // feltet blir høyere når teksten går over flere linjer
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", placeChatForm);
+  visualViewport.addEventListener("scroll", placeChatForm);
+}
 
 // Kommer du tilbake til appen (f.eks. etter å ha låst skjermen mens treneren svarte),
 // hentes samtalen på nytt så du ser det som ble ferdig i mellomtiden.

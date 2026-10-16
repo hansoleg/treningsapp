@@ -27,67 +27,43 @@
     </form>
   </div>
 
-  <!-- Hele appen er én ramme som alltid dekker den synlige delen av skjermen (se app.js).
-       Bare <main> scroller. Når tastaturet kommer opp, krymper rammen. -->
-  <div id="app">
-    <header>
-      <h1 id="view-title">Trener</h1>
-      <button id="profile-btn" class="icon-btn" aria-label="Profil og innstillinger">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg></button>
-    </header>
+  <header>
+    <h1 id="view-title">Trener</h1>
+    <button id="profile-btn" class="icon-btn" aria-label="Profil og innstillinger">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg></button>
+  </header>
 
-    <main>
-      <!-- TRENER (chat) -->
-      <section id="view-chat" class="view active">
-        <div id="chat-log"></div>
-      </section>
+  <main>
+    <!-- TRENER (chat) -->
+    <section id="view-chat" class="view active">
+      <div id="chat-log"></div>
+    </section>
 
-      <!-- PLAN -->
-      <section id="view-plan" class="view">
-        <div id="goal-list"></div>
-        <div class="week-nav">
-          <button id="prev-week" class="icon-btn" aria-label="Forrige uke">
-            <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <strong id="week-label"></strong>
-          <button id="next-week" class="icon-btn" aria-label="Neste uke">
-            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-        </div>
-        <div id="week-list"></div>
-        <h2 class="section-title">Mine øvelser</h2>
-        <div id="favorites"></div>
-      </section>
+    <!-- PLAN -->
+    <section id="view-plan" class="view">
+      <div id="goal-list"></div>
+      <div class="week-nav">
+        <button id="prev-week" class="icon-btn" aria-label="Forrige uke">
+          <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <strong id="week-label"></strong>
+        <button id="next-week" class="icon-btn" aria-label="Neste uke">
+          <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div id="week-list"></div>
+      <h2 class="section-title">Mine øvelser</h2>
+      <div id="favorites"></div>
+    </section>
 
-      <!-- PROGRESJON -->
-      <section id="view-progress" class="view">
-        <div id="progress-list"></div>
-      </section>
+    <!-- PROGRESJON -->
+    <section id="view-progress" class="view">
+      <div id="progress-list"></div>
+    </section>
 
-      <!-- LOGG (alle økter; trykk for å kommentere) -->
-      <section id="view-log" class="view">
-        <div id="history-list"></div>
-      </section>
-    </main>
-    <form id="chat-form" autocomplete="off">
-      <textarea id="chat-input" rows="1" placeholder="Hva har du trent?"></textarea>
-      <button id="send-btn" type="submit" aria-label="Send">
-        <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-    </form>
-
-    <nav>
-      <button data-view="chat" class="active">
-        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4A8 8 0 1 1 20 12z"/></svg>
-        <span>Trener</span></button>
-      <button data-view="plan">
-        <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M4 18h3"/></svg>
-        <span>Gjøremål</span></button>
-      <button data-view="progress">
-        <svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-4 3 3 7-7"/><path d="M15 7h4v4"/></svg>
-        <span>Progresjon</span></button>
-      <button data-view="log">
-        <svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6M9 11h4"/></svg>
-        <span>Logg</span></button>
-    </nav>
-  </div>
+    <!-- LOGG (alle økter; trykk for å kommentere) -->
+    <section id="view-log" class="view">
+      <div id="history-list"></div>
+    </section>
+  </main>
 
   <!-- Ark som glir opp med progresjonen for én øvelse -->
   <div id="sheet" hidden>
@@ -102,6 +78,26 @@
     </div>
   </div>
 
+  <form id="chat-form" autocomplete="off">
+    <textarea id="chat-input" rows="1" placeholder="Hva har du trent?"></textarea>
+    <button id="send-btn" type="submit" aria-label="Send">
+      <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+
+  <nav>
+    <button data-view="chat" class="active">
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4A8 8 0 1 1 20 12z"/></svg>
+      <span>Trener</span></button>
+    <button data-view="plan">
+      <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M4 18h3"/></svg>
+      <span>Gjøremål</span></button>
+    <button data-view="progress">
+      <svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-4 3 3 7-7"/><path d="M15 7h4v4"/></svg>
+      <span>Progresjon</span></button>
+    <button data-view="log">
+      <svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6M9 11h4"/></svg>
+      <span>Logg</span></button>
+  </nav>
 
   <script src="app.js"></script>
 </body>
