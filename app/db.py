@@ -389,22 +389,12 @@ def autolink(conn: sqlite3.Connection, session_id: int, session_date: str, sessi
     return None
 
 
-def autolink_session(session_id: int, session_date: str, session_type: str) -> int | None:
-    with connect() as conn:
-        return autolink(conn, session_id, session_date, session_type)
-
-
 def set_plan_item_done(item_id: int, done: bool) -> bool:
     """Kryss av / fjern avkrysning for hånd. Fjerner også eventuell kobling til økt."""
     with connect() as conn:
         sql = ("UPDATE plan_items SET done_manual = 1 WHERE id = ?" if done
                else "UPDATE plan_items SET done_manual = 0, session_id = NULL WHERE id = ?")
         return conn.execute(sql, (item_id,)).rowcount > 0
-
-
-def delete_plan_item(item_id: int) -> bool:
-    with connect() as conn:
-        return conn.execute("DELETE FROM plan_items WHERE id = ?", (item_id,)).rowcount > 0
 
 
 # ---------- Ukesrapporter ----------

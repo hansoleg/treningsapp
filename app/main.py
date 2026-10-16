@@ -96,11 +96,6 @@ class ChatRequest(BaseModel):
     text: str
 
 
-class SaveRequest(BaseModel):
-    sessions: list[ai.Session]
-    raw_text: str | None = None
-
-
 @app.get("/api/chat")
 def chat_get() -> dict:
     """Den pågående samtalen (tom hvis forrige samtale er gammel)."""
@@ -155,11 +150,6 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@app.post("/api/chat/new")
-def chat_new() -> dict:
-    return {"conversation_id": chat.start_conversation()}
-
-
 @app.get("/api/memories")
 def memories() -> list[dict]:
     return db.list_memories()
@@ -192,12 +182,6 @@ def memory_delete(memory_id: int) -> dict:
     return {"ok": True}
 
 
-@app.post("/api/sessions")
-def save(req: SaveRequest) -> dict:
-    ids = [db.save_session(s.model_dump(), req.raw_text) for s in req.sessions]
-    return {"ids": ids}
-
-
 @app.get("/api/sessions")
 def sessions(limit: int = 50) -> list[dict]:
     return db.list_sessions(limit)
@@ -208,11 +192,6 @@ def delete(session_id: int) -> dict:
     if not db.delete_session(session_id):
         raise HTTPException(404, "Fant ikke økten")
     return {"ok": True}
-
-
-@app.get("/api/exercises")
-def exercises() -> list[str]:
-    return db.exercise_names()
 
 
 class NotesUpdate(BaseModel):
@@ -354,13 +333,6 @@ class PlanItemUpdate(BaseModel):
 def plan_item_update(item_id: int, req: PlanItemUpdate) -> dict:
     """Fjern en gammel avkrysning (uten økt)."""
     if not db.set_plan_item_done(item_id, req.done):
-        raise HTTPException(404, "Fant ikke punktet")
-    return {"ok": True}
-
-
-@app.delete("/api/plan/{item_id}")
-def plan_item_delete(item_id: int) -> dict:
-    if not db.delete_plan_item(item_id):
         raise HTTPException(404, "Fant ikke punktet")
     return {"ok": True}
 

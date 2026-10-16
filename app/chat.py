@@ -378,10 +378,6 @@ def execute_tool(name: str, raw_input: dict) -> tuple[str, list, bool]:
 
 # ---------- Formatering (kompakt tekst sparer tokens) ----------
 
-def fmt_kg(w):
-    return f"{'+' if w > 0 else ''}{w:g}kg"
-
-
 def fmt_exercise(e: dict) -> str:
     parts = [e["name"]]
     if e.get("sets") and e.get("reps"):

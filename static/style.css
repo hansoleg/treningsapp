@@ -13,13 +13,6 @@
   --shadow: 0 1px 2px rgba(29, 31, 28, 0.04), 0 2px 8px rgba(29, 31, 28, 0.04);
   --radius: 16px;
   --nav-h: 56px;
-  --f-prosjekt: #2e6b57;  /* fokusfarger i klatreoversikten */
-  --f-volum: #9cc5b4;
-  --f-utholdenhet: #d39b4a;
-  --f-annet: #d6d3ca;
-  --c-rolig: #9cc5b4;
-  --c-hard: #2e6b57;
-  --c-mob: #8fa6c9;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -33,13 +26,6 @@
     --accent-text: #0d1a15;
     --danger: #e0715c;
     --shadow: none;
-    --f-prosjekt: #5fb596;
-    --f-volum: #33604f;
-    --f-utholdenhet: #c98d3c;
-    --f-annet: #3a3e3a;
-    --c-rolig: #33604f;
-    --c-hard: #5fb596;
-    --c-mob: #6a84ad;
   }
 }
 
@@ -171,8 +157,6 @@ body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 #send-btn svg { stroke-width: 2.4; }
 
 /* ---------- Plan ---------- */
-.goal { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 4px 0; }
-.goal .meta { white-space: nowrap; }
 .week-nav { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
 .week-summary { display: flex; align-items: center; gap: 16px; }
 .ring { width: 64px; height: 64px; flex-shrink: 0; transform: rotate(-90deg); }
@@ -223,10 +207,6 @@ h3.sub { font-size: 0.8rem; color: var(--muted); margin: 18px 0 0; font-weight: 
 .climb-line { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
 svg.bars { width: 100%; height: auto; display: block; margin-top: 10px; stroke: none; }
 svg.bars text { fill: var(--muted); font-size: 10px; }
-.f-prosjekt { fill: var(--f-prosjekt); background: var(--f-prosjekt); }
-.f-volum { fill: var(--f-volum); background: var(--f-volum); }
-.f-utholdenhet { fill: var(--f-utholdenhet); background: var(--f-utholdenhet); }
-.f-annet { fill: var(--f-annet); background: var(--f-annet); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
 .legend .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
 /* Buldrefarger (prikker i grafen) */
@@ -299,7 +279,6 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .entry-set { color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .diary-note { margin: 0; font-family: ui-serif, "New York", Georgia, serif; font-size: 1.05rem; line-height: 1.55; }
 
-.comment-hint { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
 
 /* Redigering av kommentarer */
 .field { display: block; margin: 14px 0; }

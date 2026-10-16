@@ -1,83 +1,141 @@
 # Treningslogg
 
 En personlig treningsapp for klatring, fingerbrett, styrke, løping og fjell.
-Du chatter med en AI-trener som logger øktene dine, husker mål og skader,
-og slår opp i treningshistorikken din før den gir råd.
+Du chatter med en AI-trener (Claude) som logger øktene dine, holder en
+ukentlig gjøremålsliste, husker mål og skader, og slår opp i historikken
+før den gir råd. Hver mandag kommer et ukesbrev på e-post.
 
-## Kom i gang
+Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
+[Fly.io](https://fly.io): https://treningslogg-1b1f.fly.dev
+
+## Hva appen gjør
+
+| Fane | Innhold |
+|---|---|
+| **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
+| **Gjøremål** | Ukas liste: det som gjenstår, og alt du har gjort. Kryss av = gjort som beskrevet (økta logges automatisk). Under: *Mine øvelser*, favorittene treneren bygger lista av. |
+| **Progresjon** | Kort for tau, buldring, kondisjon og mobilitet (tid per uke, hardeste grad, høydemeter), og alle vektøvelser med minigraf og forslag til neste vekt. |
+| **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
+| **Profil** (ikon øverst) | Mål, det treneren husker om deg, og «Send ukesbrev nå». Alt kan redigeres. |
+
+## Kjøre lokalt
 
 ```bash
 cd ~/Desktop/Treningsapp
-cp .env.example .env          # lim inn API-nøkkelen din i .env
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # første gang
+cp .env.example .env                                                 # legg inn ANTHROPIC_API_KEY
 .venv/bin/uvicorn app.main:app --reload
 ```
 
-Åpne http://localhost:8000.
-
-**På mobilen (samme wifi):** start med `--host 0.0.0.0`, finn Mac-ens IP
-(`ipconfig getifaddr en0`) og åpne `http://<ip>:8000` på telefonen.
-I Safari: Del → «Legg til på Hjem-skjerm».
-
-Første gang på en ny maskin: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+Åpne http://localhost:8000. Lokalt er innlogging av (ingen `APP_PASSWORD`),
+og data ligger i `data/trening.db`. FastAPI lager API-dokumentasjon på
+http://localhost:8000/docs.
 
 ## Arkitektur
 
 ```
- Mobil/nettleser                     Mac (server)                       Anthropic
-┌──────────────┐  fetch /api/...  ┌──────────────────────┐  HTTPS   ┌──────────┐
-│ static/      │ ───────────────▶ │ app/main.py (FastAPI)│ ───────▶ │ Claude   │
-│  index.html  │ ◀─────── JSON ── │   ├─ ai.py           │ ◀─────── │ API      │
-│  app.js      │                  │   ├─ db.py ──▶ data/trening.db (SQLite)
-│  style.css   │                  │   └─ progression.py  │          └──────────┘
-└──────────────┘                  └──────────────────────┘
+ iPhone (PWA)                      Fly.io (Stockholm)                     Anthropic
+┌──────────────┐  /api/... (JSON)  ┌────────────────────────────┐  HTTPS  ┌──────────┐
+│ static/      │ ────────────────▶ │ app/main.py  (FastAPI)     │ ──────▶ │ Claude   │
+│  index.html  │ ◀── JSON / SSE ── │   chat.py    agent-løkka   │ ◀────── │ API      │
+│  app.js      │                   │   db.py ──▶ /data/trening.db (SQLite, fast disk)
+│  style.css   │                   │   report.py ──▶ iCloud SMTP ──▶ e-post
+└──────────────┘                   └────────────────────────────┘
+                     cron-job.org ──▶ POST /api/cron/weekly (mandag 07:00)
 ```
 
 | Fil | Ansvar |
 |---|---|
-| `app/main.py` | HTTP-endepunkter. Tynt lag som kaller de andre modulene. |
-| `app/chat.py` | Chatten: systemprompt, verktøy og agent-løkka. |
-| `app/ai.py` | Modellvalg, API-klient og datamodellen for en økt. |
-| `app/db.py` | SQL-skjema og alle spørringer. |
-| `app/progression.py` | Regler for «hva bør jeg løfte neste gang». |
-| `static/` | Frontend: vanlig HTML/CSS/JS, ingen byggesteg. |
+| `app/main.py` | HTTP-endepunkter, innlogging, strømming (SSE). Tynt lag over de andre modulene. |
+| `app/chat.py` | Treneren: systemprompt, verktøy, agent-løkka, samtaleminne og avkrysning i gjøremål. |
+| `app/ai.py` | Modellvalg, API-klient og datamodellen for en økt (Pydantic). |
+| `app/db.py` | SQL-skjema, migreringer og alle spørringer. |
+| `app/progression.py` | Vektprogresjon: toppsett per dag, forslag til neste vekt, visning av vekttype. |
+| `app/climbing.py` | Klatring per økt: tid per type og hardeste grad (fransk skala / fargegrader). |
+| `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter) og mobilitet. |
+| `app/report.py` | Ukesbrevet: kjører treneren med en fast bestilling og sender e-post. |
+| `static/` | Frontend: vanlig HTML/CSS/JS, ingen rammeverk eller byggesteg. |
+| `scripts/test_smtp.py` | Tester e-postinnlogging lokalt. |
 
-### Hvordan chatten virker
-1. Du skriver en melding → `POST /api/chat`.
-2. `chat.py` sender samtalen + en liste med **verktøy** til Claude:
-   `log_sessions`, `delete_session`, `get_sessions`, `get_exercise_history`, `remember`, `forget`.
-3. Vil Claude bruke et verktøy, kjører vi det i Python og sender resultatet tilbake.
-   Dette gjentas til Claude svarer med tekst («agent-løkka»).
-4. Alt lagres i `chat_messages`, og lagrede økter vises som kort med «Angre»-knapp.
+### Hvordan treneren virker
 
-**Minnet er databasen.** Vi sender ikke hele historikken hver gang. AI-en slår opp
-det den trenger. I starten av hver samtale får den et kort sammendrag: lagrede
-fakta (`memories`) + økter siste 14 dager + kjente øvelsesnavn. Etter 6 timer
-uten aktivitet starter en ny samtale automatisk.
+1. Meldingen din sendes til `POST /api/chat/stream`. Svaret kommer tilbake som
+   Server-Sent Events, så teksten vises mens Claude skriver.
+2. `chat.py` sender samtalen og en liste **verktøy** til Claude (`log_sessions`,
+   `get_sessions`, `get_exercise_history`, `set_plan`, `set_notes`, `remember`,
+   `set_goal`, `add_favorite` …).
+3. Vil Claude bruke et verktøy, kjøres det i Python og resultatet sendes
+   tilbake. Dette gjentas til Claude svarer med tekst («agent-løkka»).
+4. Jobben kjører i en egen tråd, så den fullføres selv om telefonen mister
+   forbindelsen.
 
-**Prompt caching** gjør at gjentatte deler (instruksjoner, verktøy, tidligere
-meldinger) koster ~10 % fra andre kall og utover. Serverloggen viser tokens og
-pris per melding.
+**Minnet er databasen.** Treneren slår opp det den trenger. I starten av hver
+samtale får den et sammendrag: mål, lagrede fakta, *Mine øvelser*, ukas
+gjøremål, klatre-/kondisjonssammendrag, økter siste 14 dager, og korte notater
+fra samtalene siste 7 dager. En ny samtale starter etter 6 timer uten aktivitet.
+
+**`PROMPT_VERSION`:** Claude binder tankeblokker til nøyaktig den systemprompten
+og de verktøyene som gjaldt da de ble laget. Når de endres (ny versjon av
+appen), starter en ny samtale automatisk. `drop_block` er sikkerhetsnett.
+
+**Prompt caching** gjør at gjentatte deler koster ~10 % fra andre kall og
+utover. Serverloggen viser tokens og pris per melding (`fly logs`).
+
+### Datamodell (SQLite)
+
+`sessions` (økter, med klatre- og kondisjonsfelt) → `exercises` (øvelser/sett) ·
+`plan_items` (ukas gjøremål, koblet til økta som fullførte dem) · `goals` ·
+`memories` · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
+`weekly_reports`. Nye kolonner legges til med migreringer i `db.init_db()`
+ved oppstart, så eksisterende data beholdes.
 
 ## API
 
 | Metode | Sti | Hva |
 |---|---|---|
+| POST | `/api/login` | Innlogging (setter signert cookie) |
 | GET | `/api/chat` | Pågående samtale |
-| POST | `/api/chat` | `{text}` → svar + kort |
-| POST | `/api/chat/new` | Start ny samtale |
-| GET/DELETE | `/api/memories[/{id}]` | Langtidsminnet |
-| POST | `/api/sessions` | Lagre bekreftede økter |
-| GET | `/api/sessions` | Siste økter |
-| DELETE | `/api/sessions/{id}` | Slett økt |
-| GET | `/api/exercises` | Alle øvelsesnavn |
-| GET | `/api/progress?name=…` | Historikk + forslag for én øvelse |
+| POST | `/api/chat/stream` | Send melding, svar som SSE |
+| GET | `/api/sessions` | Økter (nyeste først) |
+| PATCH / DELETE | `/api/sessions/{id}` | Notat på økt / slett økt |
+| PATCH | `/api/exercises/{id}` | Kommentar på øvelse |
+| GET | `/api/week?start=` | Ukas gjøremål: igjen + gjort |
+| POST | `/api/plan/{id}/complete` | Kryss av: logg økta som beskrevet |
+| PATCH | `/api/plan/{id}` | Fjern gammel manuell avkrysning |
+| GET | `/api/progress/overview` · `/api/progress?name=` | Øvelsesoversikt · én øvelse |
+| GET | `/api/climbing` · `/api/endurance` | Klatre- og kondisjonskort |
+| GET / POST / PATCH / DELETE | `/api/goals`, `/api/memories` | Mål og minne |
+| GET / POST / DELETE | `/api/favorites` | Mine øvelser |
+| POST | `/api/report/send` | Lag og send ukesbrev nå |
+| POST | `/api/cron/weekly` | Kalles av cron-job.org (egen nøkkel) |
 
-FastAPI lager automatisk interaktiv dokumentasjon på http://localhost:8000/docs.
-Der kan du teste API-et direkte.
+## Drift (Fly.io)
 
-## Veikart
-- [x] Logging, historikk, vektprogresjon
-- [x] Chat med verktøy og langtidsminne
-- [ ] Hosting i skyen med innlogging, så appen virker på trening
-- [ ] Apple Helse-import via iOS-snarvei
-- [ ] Mål, ukeplan og ukentlig oppsummering
+```bash
+fly deploy --ha=false --remote-only   # publiser ny versjon
+fly logs                              # serverlogg (tokens, verktøykall, feil)
+fly secrets list                      # hemmeligheter (verdiene vises aldri)
+```
+
+Hemmeligheter settes med `fly secrets set NAVN=verdi` (hold hele kommandoen på
+én linje):
+
+| Navn | Hva |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude API-nøkkel |
+| `APP_PASSWORD` / `SESSION_SECRET` | Innlogging. Appen nekter å starte på Fly uten disse. |
+| `SMTP_USER` / `SMTP_PASSWORD` | iCloud-adresse + app-spesifikt passord for ukesbrevet |
+| `CRON_SECRET` | Nøkkelen cron-job.org sender i `Authorization: Bearer …` |
+
+Databasen ligger på en fast disk (`/data`) med daglige snapshots hos Fly.
+Serveren stopper når den ikke brukes og starter ved neste besøk.
+
+**Kostnad:** Fly ca. 2–20 kr/mnd. Claude (Sonnet 5.5) ca. 1–2 øre per melding,
+ca. 5 øre per ukesbrev.
+
+## Feilsøking
+
+- **Tastatur/layout på iPhone:** trykk 5 ganger på overskriften for målemodus
+  (viser skjerm- og viewport-tall).
+- **E-post feiler:** `.venv/bin/python scripts/test_smtp.py`.
+- **Treneren svarer ikke:** sjekk `fly logs` og at API-nøkkelen ikke er utløpt.
