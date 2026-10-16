@@ -725,81 +725,135 @@ async function loadLog() {
       list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
       return;
     }
-    // Grupper per uke (nyeste først)
+    // Dagbok: uker (nyeste først), og innenfor hver uke én rad per dag med dagens økter
     const thisMonday = isoDate(mondayOf(new Date()));
     const weeks = {};
-    for (const s of sessions) (weeks[isoDate(mondayOf(new Date(s.date + "T12:00")))] ??= []).push(s);
-    list.innerHTML = Object.entries(weeks).map(([monday, items]) => {
+    for (const s of sessions) {
+      const week = (weeks[isoDate(mondayOf(new Date(s.date + "T12:00")))] ??= {});
+      (week[s.date] ??= []).unshift(s); // innen en dag: i den rekkefølgen øktene ble logget
+    }
+    list.innerHTML = Object.entries(weeks).map(([monday, days]) => {
       const label = monday === thisMonday ? "Denne uka" : `Uke ${isoWeek(new Date(monday + "T12:00"))}`;
-      return `<h2 class="section-title">${label}</h2><div class="card">${items.map(logRow).join("")}</div>`;
+      return `<h2 class="section-title">${label}</h2><div class="card diary">${
+        Object.entries(days).map(([day, items]) => diaryDay(day, items)).join("")}</div>`;
     }).join("");
   } catch (err) {
     list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
   }
 }
 
-// Én linje per økt: tittel + dato og en kort oppsummering. Trykk for detaljer.
-function logRow(s) {
-  const facts = sessionFacts(s);
-  const summary = [formatDate(s.date), s.duration_min ? `${s.duration_min} min` : null, ...facts.slice(0, 2)]
-    .filter(Boolean);
-  const hasNotes = s.notes || s.exercises.some((e) => e.notes);
-  return `<button class="log-row" data-edit-session="${s.id}">
-      <span class="tag">${esc(s.type)}</span>
-      <span class="log-main"><span class="log-title">${esc(s.title)}</span>
-        <span class="meta">${esc(summary.join(" · "))}${hasNotes ? " 💬" : ""}</span></span>
-      <svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>
-    </button>`;
+// "torsdag 15. oktober" (med stor forbokstav)
+function longDate(iso) {
+  const t = new Date(iso + "T12:00").toLocaleDateString("no-NO", { weekday: "long", day: "numeric", month: "long" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-// Redigeringsark: kommentar på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
-function openEditSession(id) {
-  const s = loggedSessions[id];
-  if (!s) return;
+// Én dag i dagboka: stor dato til venstre, dagens økter til høyre
+function diaryDay(day, sessions) {
+  const d = new Date(day + "T12:00");
+  const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
+  return `<div class="diary-day">
+      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
+      <div class="diary-entries">${sessions.map((s) => {
+        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null, ...sessionFacts(s).slice(0, 3)].filter(Boolean);
+        return `<button class="diary-entry" data-edit-session="${s.id}">
+          <span class="diary-title">${esc(s.title)}</span>
+          <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
+        </button>`;
+      }).join("")}</div>
+    </div>`;
+}
+
+// Gruppér like øvelser (60 kg og så 62 kg på samme øvelse) for visning og redigering
+function exerciseGroups(s) {
   const groups = [];
   for (const e of s.exercises) {
     const g = groups.find((x) => x.name === e.name);
     if (g) g.rows.push(e); else groups.push({ name: e.name, rows: [e] });
   }
+  return groups;
+}
+
+// Dagbokoppslag for én økt: dato, nøkkeltall, øvelser og notater
+function openEditSession(id) {
+  const s = loggedSessions[id];
+  if (!s) return;
+  const chips = [s.type, s.duration_min ? `${s.duration_min} min` : null, s.rpe ? `RPE ${s.rpe}` : null,
+    ...sessionFacts(s)].filter(Boolean);
+  const groups = exerciseGroups(s);
+  const exercises = groups.length ? `<h3 class="sub">Øvelser</h3><div class="card">${groups.map((g) => {
+    const notes = g.rows.map((r) => r.notes).filter(Boolean);
+    return `<div class="entry-ex">
+      <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>
+      ${g.rows.map((r) => setsText(r, s.type, false)).filter(Boolean).map((t) => `<div class="entry-set">${esc(t)}</div>`).join("")}
+      ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}
+    </div>`;
+  }).join("")}</div>` : "";
+  const notes = s.notes
+    ? `<p class="diary-note">${esc(s.notes).replace(/\n/g, "<br>")}</p>`
+    : `<p class="hint">Ingen notater ennå.</p>`;
+  openSheet(longDate(s.date), `
+    <div class="entry-title">${esc(s.title)}</div>
+    <div class="chips-row">${chips.map((c) => `<span class="chip-sm">${esc(c)}</span>`).join("")}</div>
+    ${exercises}
+    <h3 class="sub">Notater</h3>
+    <div class="card">${notes}</div>
+    <div class="sheet-actions"><button class="secondary" id="edit-entry-btn">Rediger</button></div>`);
+  $("#edit-entry-btn").addEventListener("click", () => editSession(s));
+}
+
+// Redigering: notat på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
+function editSession(s) {
+  const groups = exerciseGroups(s);
   const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
-  const html = `<form id="edit-form">
-      <p class="meta">${esc([s.type, formatDate(s.date), s.duration_min ? `${s.duration_min} min` : null,
-        s.rpe ? `RPE ${s.rpe}` : null, ...sessionFacts(s)].filter(Boolean).join(" · "))}</p>
-      <label class="field"><span class="field-label"><strong>Kommentar til økta</strong></span>
-        <textarea id="edit-session-notes" rows="2" placeholder="Hvordan føltes økta?">${esc(s.notes || "")}</textarea></label>
+  openSheet(longDate(s.date), `<form id="edit-form">
+      <div class="entry-title">${esc(s.title)}</div>
+      <label class="field"><span class="field-label"><strong>Notater</strong></span>
+        <textarea id="edit-session-notes" rows="4" placeholder="Hvordan føltes økta? Søvn, form, tanker …">${esc(s.notes || "")}</textarea></label>
       ${groups.map((g, i) => `<label class="field"><span class="field-label"><strong>${esc(g.name)}</strong>
           <span class="meta">${esc(g.rows.map((r) => setsText(r, s.type, false)).join(", "))}</span></span>
-        <textarea data-group="${i}" rows="1" placeholder="Kommentar …">${esc(notesOf(g))}</textarea></label>`).join("")}
+        <textarea data-group="${i}" rows="1" placeholder="Kommentar til øvelsen …">${esc(notesOf(g))}</textarea></label>`).join("")}
       <div class="sheet-actions">
         <button class="primary" type="submit">Lagre</button>
+        <button class="link-btn" type="button" id="cancel-edit-btn">Avbryt</button>
         <button class="link-btn danger" type="button" id="delete-session-btn">Slett økt</button>
-      </div></form>`;
-  openSheet(s.title, html);
+      </div></form>`);
 
+  // Tekstfeltene vokser med innholdet, så hele kommentaren synes
+  document.querySelectorAll("#edit-form textarea").forEach((ta) => {
+    const fit = () => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+    fit();
+    ta.addEventListener("input", fit);
+  });
+  $("#cancel-edit-btn").addEventListener("click", () => openEditSession(s.id));
   $("#edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const calls = [];
     const sessionNotes = $("#edit-session-notes").value.trim();
     if (sessionNotes !== (s.notes || "")) {
       calls.push(api(`/api/sessions/${s.id}`, { method: "PATCH", body: JSON.stringify({ notes: sessionNotes }) }));
+      s.notes = sessionNotes;
     }
     document.querySelectorAll("#edit-form [data-group]").forEach((ta) => {
       const g = groups[Number(ta.dataset.group)];
       if (ta.value.trim() === notesOf(g)) return;
       // Kommentaren lagres på første rad; eventuelle gamle notater på de andre radene fjernes
-      g.rows.forEach((r, j) => calls.push(api(`/api/exercises/${r.id}`, {
-        method: "PATCH", body: JSON.stringify({ notes: j === 0 ? ta.value.trim() : "" }),
-      })));
+      g.rows.forEach((r, j) => {
+        r.notes = j === 0 ? ta.value.trim() : "";
+        calls.push(api(`/api/exercises/${r.id}`, { method: "PATCH", body: JSON.stringify({ notes: r.notes }) }));
+      });
     });
     await Promise.all(calls);
-    closeSheet();
-    loadLog();
+    openEditSession(s.id); // tilbake til oppslaget, nå med de nye notatene
+    if ($("#view-log").classList.contains("active")) loadLog();
+    if ($("#view-plan").classList.contains("active")) loadWeek();
   });
   $("#delete-session-btn").addEventListener("click", async () => {
     if (!confirm("Slette denne økten?")) return;
     await api(`/api/sessions/${s.id}`, { method: "DELETE" });
     closeSheet();
-    loadLog();
+    if ($("#view-log").classList.contains("active")) loadLog();
+    if ($("#view-plan").classList.contains("active")) loadWeek();
   });
 }
 
