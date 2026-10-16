@@ -1010,3 +1010,73 @@ loadChat().catch(() => {}); // ved 401 vises innloggingen
 
 // PWA: registrer service worker
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+// ---------- Målemodus (feilsøking av tastaturet på iPhone) ----------
+// Trykk 5 ganger raskt på overskriften for å slå av/på. Viser tallene iPhone faktisk gir,
+// så vi kan rette tastaturhåndteringen ut fra fakta i stedet for antakelser.
+
+let debugTaps = [];
+$("#view-title").addEventListener("click", () => {
+  const now = Date.now();
+  debugTaps = [...debugTaps.filter((t) => now - t < 1500), now];
+  if (debugTaps.length >= 5) {
+    debugTaps = [];
+    const on = !(localStorage.getItem("debugViewport") === "1");
+    try { localStorage.setItem("debugViewport", on ? "1" : "0"); } catch {}
+    toggleDebug(on);
+  }
+});
+
+let debugBox = null, debugTimer = null, debugSnapshot = "";
+
+function debugValues() {
+  const vv = window.visualViewport;
+  const r = (el) => {
+    if (!el) return "–";
+    const b = el.getBoundingClientRect();
+    return `${Math.round(b.top)}–${Math.round(b.bottom)}`;
+  };
+  const form = $("#chat-form"), nav = $("nav");
+  const last = chatLog.lastElementChild;
+  return [
+    `standalone: ${navigator.standalone ?? "?"}  typing: ${document.body.classList.contains("typing")}`,
+    `screen.h: ${screen.height}  innerH: ${innerHeight}  clientH: ${document.documentElement.clientHeight}`,
+    vv ? `vv.h: ${Math.round(vv.height)}  vv.top: ${Math.round(vv.offsetTop)}  vv.pageTop: ${Math.round(vv.pageTop)}`
+       : "visualViewport: mangler",
+    `scrollY: ${Math.round(scrollY)}  doc.h: ${document.documentElement.scrollHeight}`,
+    `skjema: ${r(form)}  style.top: ${form.style.top || "–"}  vises: ${getComputedStyle(form).display}`,
+    `meny: ${r(nav)}  vises: ${getComputedStyle(nav).display}`,
+    `siste melding: ${r(last)}`,
+  ].join("\n");
+}
+
+function renderDebug() {
+  if (debugBox) debugBox.textContent = debugValues() + (debugSnapshot ? `\n— 1 s etter fokus —\n${debugSnapshot}` : "");
+}
+
+function toggleDebug(on) {
+  if (on && !debugBox) {
+    debugBox = document.createElement("pre");
+    debugBox.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top) + 4px);left:6px;right:6px;z-index:99;" +
+      "margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;" +
+      "background:rgba(0,0,0,.78);color:#7CFC9A;border-radius:8px;pointer-events:none";
+    document.body.appendChild(debugBox);
+    debugTimer = setInterval(renderDebug, 250);
+    window.visualViewport?.addEventListener("resize", renderDebug);
+    window.visualViewport?.addEventListener("scroll", renderDebug);
+    renderDebug();
+  } else if (!on && debugBox) {
+    clearInterval(debugTimer);
+    debugBox.remove();
+    debugBox = null;
+    debugSnapshot = "";
+  }
+}
+
+// Ta et "bilde" av tallene 1 sekund etter at skrivefeltet får fokus (når tastaturet har lagt seg)
+input.addEventListener("focus", () => {
+  if (!debugBox) return;
+  setTimeout(() => { debugSnapshot = debugValues(); renderDebug(); }, 1000);
+});
+
+try { if (localStorage.getItem("debugViewport") === "1") toggleDebug(true); } catch {}
