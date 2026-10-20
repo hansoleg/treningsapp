@@ -746,18 +746,26 @@ async function loadLog() {
       list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
       return;
     }
-    // Dagbok: uker (nyeste først), og innenfor hver uke én rad per dag med dagens økter
-    const thisMonday = isoDate(mondayOf(new Date()));
-    const weeks = {};
-    for (const s of sessions) {
-      const week = (weeks[isoDate(mondayOf(new Date(s.date + "T12:00")))] ??= {});
-      (week[s.date] ??= []).unshift(s); // innen en dag: i den rekkefølgen øktene ble logget
+    // Dagbok: alle dager fra i dag og bakover til første økt, uke for uke (nyeste først).
+    // Dager uten økter vises som hvile.
+    const byDay = {};
+    for (const s of sessions) (byDay[s.date] ??= []).unshift(s); // innen en dag: i logget rekkefølge
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const firstDay = new Date(sessions.at(-1).date + "T12:00");
+    const thisMonday = isoDate(mondayOf(today));
+    let html = "";
+    for (let monday = mondayOf(today); monday >= mondayOf(firstDay); monday = addDays(monday, -7)) {
+      const days = [];
+      for (let i = 6; i >= 0; i--) {
+        const day = addDays(monday, i);
+        if (day > today || day < firstDay) continue;
+        days.push(diaryDay(isoDate(day), byDay[isoDate(day)] || []));
+      }
+      const label = isoDate(monday) === thisMonday ? "Denne uka" : `Uke ${isoWeek(monday)}`;
+      html += `<h2 class="section-title">${label}</h2><div class="card diary">${days.join("")}</div>`;
     }
-    list.innerHTML = Object.entries(weeks).map(([monday, days]) => {
-      const label = monday === thisMonday ? "Denne uka" : `Uke ${isoWeek(new Date(monday + "T12:00"))}`;
-      return `<h2 class="section-title">${label}</h2><div class="card diary">${
-        Object.entries(days).map(([day, items]) => diaryDay(day, items)).join("")}</div>`;
-    }).join("");
+    list.innerHTML = html;
   } catch (err) {
     list.innerHTML = `<p class="error">${esc(err.message)}</p>`;
   }
@@ -773,6 +781,11 @@ function longDate(iso) {
 function diaryDay(day, sessions) {
   const d = new Date(day + "T12:00");
   const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
+  if (!sessions.length) {
+    return `<div class="diary-day rest">
+      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
+      <div class="diary-entries"><span class="diary-rest">Hvile</span></div></div>`;
+  }
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${sessions.map((s) => {
