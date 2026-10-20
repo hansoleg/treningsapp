@@ -784,7 +784,7 @@ function diaryDay(day, sessions) {
   if (!sessions.length) {
     return `<div class="diary-day rest">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries"><span class="diary-rest">Hvile</span></div></div>`;
+      <div class="diary-entries"><span class="diary-title">Hvile</span></div></div>`;
   }
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
