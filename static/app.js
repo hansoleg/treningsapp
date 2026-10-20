@@ -683,6 +683,15 @@ function enduranceCards(e) {
       ${stackedBars(e.weeks, (w) => ({ mob: w.mobility_min }), ["mob"], () => "c-mob", " min", 56)}
     </div>`;
   }
+  // No hangs: bare hvor ofte, ikke vekt – det er vedlikehold, ikke maks-trening
+  if (s.maintenance_count || e.weeks.some((w) => w.maintenance_count)) {
+    const n = s.maintenance_count;
+    html += `<div class="card">
+      <div class="session-head"><span class="tag">no hangs</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${n} gang${n === 1 ? "" : "er"}</div>
+      ${stackedBars(e.weeks, (w) => ({ nh: w.maintenance_count }), ["nh"], () => "c-nohang", " ganger", 56)}
+    </div>`;
+  }
   return html;
 }
 

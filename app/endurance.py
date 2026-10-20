@@ -31,6 +31,7 @@ def overview(today: date, weeks: int = 8) -> dict:
     first = monday - timedelta(weeks=weeks - 1)
     endurance = _sessions(first, today, ENDURANCE_TYPES)
     mobility = _sessions(first, today, ("mobilitet",))
+    maintenance = _sessions(first, today, ("vedlikehold",))
 
     week_rows = []
     for i in range(weeks):
@@ -46,6 +47,7 @@ def overview(today: date, weeks: int = 8) -> dict:
             "elevation_m": sum(s["elevation_m"] or 0 for s in in_week),
             "km": round(sum(s["distance_km"] or 0 for s in in_week), 1),
             "mobility_min": sum(_minutes(s) for s in mobility if start.isoformat() <= s["date"] <= end),
+            "maintenance_count": sum(1 for s in maintenance if start.isoformat() <= s["date"] <= end),
         })
     return {"weeks": week_rows, "summary": summary(today)}
 
@@ -54,13 +56,15 @@ def summary(today: date, days: int = 28) -> dict:
     start = today - timedelta(days=days - 1)
     endurance = _sessions(start, today, ENDURANCE_TYPES)
     mobility = _sessions(start, today, ("mobilitet",))
+    maintenance = _sessions(start, today, ("vedlikehold",))
     minutes = {"rolig": 0, "moderat": 0, "hard": 0}
     for s in endurance:
         minutes[_intensity(s)] += _minutes(s)
     return {"days": days, "sessions": len(endurance), "minutes": minutes,
             "elevation_m": sum(s["elevation_m"] or 0 for s in endurance),
             "km": round(sum(s["distance_km"] or 0 for s in endurance), 1),
-            "mobility_min": sum(_minutes(s) for s in mobility), "mobility_sessions": len(mobility)}
+            "mobility_min": sum(_minutes(s) for s in mobility), "mobility_sessions": len(mobility),
+            "maintenance_count": len(maintenance)}
 
 
 def summary_text(today: date) -> str:
@@ -72,4 +76,4 @@ def summary_text(today: date) -> str:
                  f"hard {hours(s['minutes']['hard'])}), "
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
-    return endurance + f" Mobilitet: {s['mobility_min']} min."
+    return endurance + f" Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} ganger."

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 MODEL = "claude-sonnet-5-5"
 
 SessionType = Literal[
-    "klatring", "fingerbrett", "styrke", "løping", "fjelltur", "ski", "mobilitet", "annet"
+    "klatring", "fingerbrett", "styrke", "løping", "fjelltur", "ski", "mobilitet", "vedlikehold", "annet"
 ]
 
 

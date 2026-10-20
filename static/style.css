@@ -238,6 +238,7 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .sh-kond-2 { fill: #d39b4a; background: #d39b4a; }
 .sh-kond-3 { fill: #ecd2a4; background: #ecd2a4; }
 .c-mob { fill: #9b8cc4; background: #9b8cc4; }
+.c-nohang { fill: #6fa68f; background: #6fa68f; }
 
 /* Mine øvelser */
 .fav { align-items: center; }
@@ -268,6 +269,7 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .t-løping, .t-ski { background: #d39b4a; }
 .t-fjelltur { background: #a3681c; }
 .t-mobilitet { background: #9b8cc4; }
+.t-vedlikehold { background: #b9d8cb; }
 
 /* Dagbokoppslag (arket) */
 .entry-title { font-size: 1.15rem; font-weight: 600; margin: 2px 0 10px; }

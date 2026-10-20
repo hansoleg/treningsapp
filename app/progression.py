@@ -95,6 +95,8 @@ def overview(names: list[str], history_for) -> list[dict]:
         tops = top_sets_by_day(history)
         if not tops and all(h.get("type") in CARD_TYPES for h in history):
             continue  # klatring/kondisjon/mobilitet uten vekt vises i egne kort, ikke her
+        if all(h.get("type") == "vedlikehold" for h in history):
+            continue  # no hangs telles i vedlikeholdskortet, ikke som egne øvelser
         row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
                "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
         if tops:
