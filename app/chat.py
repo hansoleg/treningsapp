@@ -45,7 +45,8 @@ gjerne med en nyttig kommentar (f.eks. ny rekord eller progresjon siden sist).
 "3x5 100kg" = sets=3, reps=5, weight_kg=100.
 - Sett weight_mode: ekstra (ekstravekt på kroppsvekt: hang, pull-ups, dips), total (stang/manualer), \
 trukket (kg målt på Lattice/Tindeq e.l.).
-- Mangler varighet, anslå duration_min grovt ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
+- Sett alltid duration_min og intensity (rolig/moderat/hard) på alle økter. Mangler varighet, anslå grovt \
+ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 - Gjenbruk eksisterende øvelsesnavn når det er samme øvelse, så progresjon kan spores. \
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
@@ -61,7 +62,7 @@ bulder), brett (Moon, Kilter, Tension; max_grade i brettets gradering), volum (t
 hard = harde intervaller/terskel+/hard motbakke; sett alltid en av dem), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
 tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene.
 - Mobilitet/tøying/yoga: egen økt med type "mobilitet" og duration_min, også når den kom etter en annen økt.
-- No hangs er fingervedlikehold: type "vedlikehold", tittel "No hangs". Øvelsene kan logges for dagboka, \
+- No hangs er fingervedlikehold: type "vedlikehold", tittel "No hangs", typisk ca. 10 min, rolig. Øvelsene kan logges for dagboka, \
 men det som følges opp er hvor ofte det gjøres per uke, ikke vekten.
 - Lifts på Lattice/Tindeq er fingerstyrketrening, ikke vedlikehold: type "fingerbrett", tittel "Lifts", \
 øvelser med weight_mode "trukket", så progresjonen i kg følges.

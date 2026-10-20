@@ -39,7 +39,10 @@ class Session(BaseModel):
     type: SessionType
     title: str = Field(description="Kort tittel som beskriver selve økta, f.eks. 'Fingerbrett + pull', "
                                    "'Tøying', 'Tau: 7a-prosjekt'. Ikke kontekst som 'etter løping'.")
-    duration_min: Optional[int] = None
+    duration_min: Optional[int] = Field(None, description="Varighet i minutter. Anslå grovt hvis den ikke er oppgitt.")
+    intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
+        None, description="Hvor hard økta var totalt, for alle økttyper: rolig (lett, prat-tempo, teknikk, "
+                          "vedlikehold), moderat (jevnt anstrengende), hard (nær maks, intervaller, prosjekt)")
     rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
     notes: Optional[str] = None
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
@@ -52,9 +55,6 @@ class Session(BaseModel):
         None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "
                           "(hvit, grønn, blå, gul, rød, svart)")
     # For løping, fjelltur og ski: grovt
-    intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
-        None, description="rolig = prat-tempo, moderat = jevnt anstrengende/sone 3, "
-                          "hard = harde intervaller, terskel+, hard motbakke")
     distance_km: Optional[float] = Field(None, description="Hele øktas distanse, hvis kjent")
     elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")
     exercises: list[Exercise]

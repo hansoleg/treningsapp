@@ -23,6 +23,8 @@ from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel
 
 load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
@@ -198,10 +200,19 @@ class NotesUpdate(BaseModel):
     notes: str | None = None
 
 
+class SessionUpdate(BaseModel):
+    notes: str | None = None
+    duration_min: int | None = None
+    intensity: Literal["rolig", "moderat", "hard"] | None = None
+
+
 @app.patch("/api/sessions/{session_id}")
-def session_notes(session_id: int, req: NotesUpdate) -> dict:
-    """Kommentar på en økt."""
-    if not db.set_session_notes(session_id, (req.notes or "").strip()):
+def session_update(session_id: int, req: SessionUpdate) -> dict:
+    """Endre notater, tid eller hardhet på en økt. Bare feltene som sendes, endres."""
+    fields = req.model_dump(exclude_unset=True)
+    if "notes" in fields:
+        fields["notes"] = (fields["notes"] or "").strip() or None
+    if not db.update_session(session_id, fields):
         raise HTTPException(404, "Fant ikke økten")
     return {"ok": True}
 

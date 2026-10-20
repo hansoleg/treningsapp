@@ -789,8 +789,8 @@ function diaryDay(day, sessions) {
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${sessions.map((s) => {
-        // Bare kategori og tid i lista – resten står i oppslaget når du trykker på økta
-        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null].filter(Boolean);
+        // Bare kategori, tid og hvor hardt i lista – resten står i oppslaget når du trykker på økta
+        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null, s.intensity].filter(Boolean);
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
@@ -843,6 +843,13 @@ function editSession(s) {
   const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
   openSheet(longDate(s.date), `<form id="edit-form">
       <div class="entry-title">${esc(s.title)}</div>
+      <div class="field-row">
+        <label class="field"><span class="field-label"><strong>Tid</strong> <span class="meta">(min)</span></span>
+          <input id="edit-duration" type="number" inputmode="numeric" min="1" value="${s.duration_min ?? ""}"></label>
+        <label class="field"><span class="field-label"><strong>Hvor hardt</strong></span>
+          <select id="edit-intensity">${["", "rolig", "moderat", "hard"].map((v) =>
+            `<option value="${v}" ${v === (s.intensity || "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
+      </div>
       <label class="field"><span class="field-label"><strong>Notater</strong></span>
         <textarea id="edit-session-notes" rows="4" placeholder="Hvordan føltes økta? Søvn, form, tanker …">${esc(s.notes || "")}</textarea></label>
       ${groups.map((g, i) => `<label class="field"><span class="field-label"><strong>${esc(g.name)}</strong>
@@ -864,10 +871,17 @@ function editSession(s) {
   $("#edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const calls = [];
+    // Endrede øktfelt sendes samlet
+    const changes = {};
     const sessionNotes = $("#edit-session-notes").value.trim();
-    if (sessionNotes !== (s.notes || "")) {
-      calls.push(api(`/api/sessions/${s.id}`, { method: "PATCH", body: JSON.stringify({ notes: sessionNotes }) }));
-      s.notes = sessionNotes;
+    if (sessionNotes !== (s.notes || "")) changes.notes = sessionNotes;
+    const duration = $("#edit-duration").value ? Number($("#edit-duration").value) : null;
+    if (duration !== (s.duration_min ?? null)) changes.duration_min = duration;
+    const intensity = $("#edit-intensity").value || null;
+    if (intensity !== (s.intensity || null)) changes.intensity = intensity;
+    if (Object.keys(changes).length) {
+      calls.push(api(`/api/sessions/${s.id}`, { method: "PATCH", body: JSON.stringify(changes) }));
+      Object.assign(s, changes);
     }
     document.querySelectorAll("#edit-form [data-group]").forEach((ta) => {
       const g = groups[Number(ta.dataset.group)];

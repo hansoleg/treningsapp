@@ -291,6 +291,14 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
   border: 1px solid var(--border); background: var(--card); color: var(--text); outline: none;
 }
 .field textarea:focus { border-color: var(--accent); }
+.field-row { display: flex; gap: 12px; }
+.field-row .field { flex: 1; margin: 6px 0; }
+.field input, .field select {
+  width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--card); color: var(--text); outline: none;
+  -webkit-appearance: none; appearance: none;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; align-items: center; }
 
 /* ---------- Ark (progresjon) ---------- */

@@ -419,6 +419,16 @@ def mark_report_sent(week_start: str) -> None:
 
 # ---------- Kommentarer ----------
 
+def update_session(session_id: int, fields: dict) -> bool:
+    """Endre enkeltfelt på en økt (notater, tid, hardhet)."""
+    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "intensity")}
+    if not fields:
+        return False
+    with connect() as conn:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        return conn.execute(f"UPDATE sessions SET {sets} WHERE id = ?", (*fields.values(), session_id)).rowcount > 0
+
+
 def set_session_notes(session_id: int, notes: str | None) -> bool:
     with connect() as conn:
         return conn.execute("UPDATE sessions SET notes = ? WHERE id = ?",
