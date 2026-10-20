@@ -77,10 +77,14 @@ Minne og mål:
 - Bruk remember for andre varige fakta: skader, preferanser, utstyr, kroppsvekt, faste dager/rutiner, nåværende nivå.
 - Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
 
-Planlegging (gjøremålsliste for uka, ikke dagplan):
-- Brukeren vil ha en liste med økter som skal gjøres i løpet av uka, og velger selv hvilken dag. \
-Ikke legg økter på bestemte dager, med mindre det er en fast avtale fra minnet (f.eks. klubbtrening tirsdag).
-- Lag/endre lista med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
+Planlegging (dagplan for uka):
+- Brukeren vil ha en plan dag for dag: legg hvert punkt på en dag (date). Bruk date = null bare for ting \
+som passer "når som helst denne uka", eller hvis brukeren ber om det. Planlegg hviledager ved å la dagen \
+stå tom (dager uten punkter vises som hvile) – ikke lag egne punkter for hvile.
+- Fordel med tanke på restitusjon: tunge fingerøkter (max hangs, lifts, prosjekt, hard buldring, brett) \
+~48 t fra hverandre; ikke hard fingertrening dagen før prosjektklatring; ikke harde bein dagen før lang tur. \
+Respekter faste avtaler fra minnet (f.eks. klubbtrening).
+- Lag/endre planen med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
 - "Mine øvelser" er brukerens favoritter. Bygg ukelista primært av dem, men ta ikke med alle hver uke. \
 Foreslår du noe som ikke står der, si kort fra. Endre lista med add_favorite/update_favorite/remove_favorite \
@@ -94,9 +98,11 @@ annerledes (f.eks. moderat i stedet for rolig løpetur). Da sett plan_item_id. E
 la plan_item_id være tom; punktet står da fortsatt åpent, og økta vises som gjort i lista uansett. \
 Vurder kort om resten av lista bør justeres (f.eks. etter en ekstra hard økt), og gjør det med set_plan \
 hvis det er naturlig. Si fra med én setning hva du koblet/endret.
-- "Hva skal jeg gjøre i dag?": velg blant de åpne punktene ut fra hva brukeren har gjort de siste dagene \
-(tunge fingerøkter trenger ~48 t mellom seg; ikke hard fingertrening rett før prosjektklatring), \
-og hvor mange dager som er igjen av uka.
+- Planen er adaptiv: hoppet brukeren over en dag, gjorde noe annet, eller er sliten, flytt de åpne punktene \
+til nye dager med set_plan og si kort hva du flyttet. Åpne punkter på dager som har passert bør flyttes \
+fram eller droppes.
+- "Hva skal jeg gjøre i dag?": dagens punkt(er) i planen, justert for hvordan brukeren har det og \
+belastningen siste dager.
 
 Råd:
 - Kondisjon: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
@@ -242,6 +248,7 @@ class UpdateGoalInput(BaseModel):
 
 
 class PlannedItem(BaseModel):
+    date: Optional[str] = Field(None, description="Planlagt dag YYYY-MM-DD, eller null = når som helst i uka")
     type: ai.SessionType
     title: str = Field(description="Kort, f.eks. 'Max hangs + pull'")
     details: Optional[str] = Field(None, description="Konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-hensyn")
@@ -272,12 +279,17 @@ def tool_update_goal(args: UpdateGoalInput):
 def tool_set_plan(args: SetPlanInput):
     if date.fromisoformat(args.week_start).weekday() != 0:
         raise ToolError("week_start må være en mandag")
+    week_end = (date.fromisoformat(args.week_start) + timedelta(days=6)).isoformat()
+    outside = [i.date for i in args.items if i.date and not args.week_start <= i.date <= week_end]
+    if outside:
+        raise ToolError(f"Datoer utenfor uka ({args.week_start}–{week_end}): {', '.join(outside)}")
     db.replace_open_plan(args.week_start, [i.model_dump() for i in args.items])
     items = db.plan_for_week(args.week_start)
     done = sum(i["done"] for i in items)
     return f"Ukelista lagret: {len(items)} punkter, {done} allerede fullført.", [
         {"kind": "plan", "week_start": args.week_start,
-         "items": [{"title": i["title"], "type": i["type"], "done": bool(i["done"])} for i in items]}]
+         "items": [{"title": i["title"], "type": i["type"], "date": i["date"], "done": bool(i["done"])}
+                   for i in items]}]
 
 
 def tool_get_plan(args: GetPlanInput):
@@ -429,7 +441,8 @@ def fmt_plan_item(p: dict) -> str:
         status = f"✓ fullført {p['session_date']}" if p.get("session_date") else "✓ fullført"
     else:
         status = "åpen"
-    line = f"[{p['id']}] {p['type']} «{p['title']}» ({status})"
+    when = WEEKDAYS[date.fromisoformat(p["date"]).weekday()] + " " + p["date"] if p.get("date") else "når som helst"
+    line = f"[{p['id']}] {when}: {p['type']} «{p['title']}» ({status})"
     return line + (f" | {p['details']}" if p.get("details") else "")
 
 
@@ -544,7 +557,8 @@ def complete_plan_item(item_id: int) -> dict:
         raise ai.AIError("Fant ikke punktet")
     today = datetime.now(TZ).date()
     week_end = date.fromisoformat(item["week_start"]) + timedelta(days=6)
-    session_date = min(today, week_end).isoformat()
+    planned = date.fromisoformat(item["date"]) if item.get("date") else None
+    session_date = (planned if planned and planned <= today else min(today, week_end)).isoformat()
     names = ", ".join(db.exercise_names()[:150]) or "(ingen)"
     # Vi ber treneren kalle log_sessions-verktøyet, men utfører det selv: leser og validerer
     # input, og lagrer. (Structured outputs avviser økt-skjemaet som for komplekst.)

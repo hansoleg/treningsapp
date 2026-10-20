@@ -183,6 +183,13 @@ body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 .plan-item.done .title { text-decoration: none; color: var(--text); }
 .plan-item .planned { font-style: italic; }
 .done-main { flex: 1; cursor: pointer; }
+/* Dagplan: dagene i Gjøremål bruker dagbok-stilen; radene inni er sjekklistepunkter */
+.plan-days .plan-item { padding: 4px 0; border-top: none; }
+.plan-days .diary-entries { gap: 6px; }
+.diary-day.today .diary-num, .diary-day.today .diary-wd { color: var(--accent); }
+.plan-item.missed .title { color: var(--muted); }
+.plan-item.moved .title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border); }
+.plan-item.moved .check { border-style: dashed; color: var(--muted); font-size: 0.85rem; }
 .check.busy { border-color: var(--accent); border-top-color: transparent; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 h3.sub { font-size: 0.8rem; color: var(--muted); margin: 18px 0 0; font-weight: 600;

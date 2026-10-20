@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS goals (
 CREATE TABLE IF NOT EXISTS plan_items (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week_start  TEXT NOT NULL,             -- mandagen i uka
+    date        TEXT,                      -- planlagt dag (YYYY-MM-DD), eller NULL = når som helst i uka
     type        TEXT NOT NULL,
     title       TEXT NOT NULL,
     details     TEXT,                      -- konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-tips
@@ -148,6 +149,7 @@ def init_db() -> None:
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT"})
+        add_missing_columns(conn, "plan_items", {"date": "TEXT"})
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
@@ -364,8 +366,8 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
                         WHERE week_start = ? AND session_id IS NULL AND done_manual = 0""", (week_start,))
         kept = conn.execute("SELECT COUNT(*) FROM plan_items WHERE week_start = ?", (week_start,)).fetchone()[0]
         ids = [conn.execute(
-            "INSERT INTO plan_items (week_start, type, title, details, sort) VALUES (?, ?, ?, ?, ?)",
-            (week_start, i["type"], i["title"], i.get("details"), kept + n)).lastrowid
+            "INSERT INTO plan_items (week_start, date, type, title, details, sort) VALUES (?, ?, ?, ?, ?, ?)",
+            (week_start, i.get("date"), i["type"], i["title"], i.get("details"), kept + n)).lastrowid
             for n, i in enumerate(items)]
         return ids, kept
 
@@ -377,7 +379,7 @@ def plan_for_week(week_start: str) -> list[dict]:
             """SELECT p.*, (p.session_id IS NOT NULL OR p.done_manual = 1) AS done,
                       s.date AS session_date, s.title AS session_title
                FROM plan_items p LEFT JOIN sessions s ON s.id = p.session_id
-               WHERE p.week_start = ? ORDER BY done, p.sort, p.id""", (week_start,))]
+               WHERE p.week_start = ? ORDER BY p.date IS NULL, p.date, p.sort, p.id""", (week_start,))]
 
 
 def link_plan_item(item_id: int, session_id: int) -> bool:

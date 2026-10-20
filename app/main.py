@@ -321,17 +321,10 @@ def goal_delete(goal_id: int) -> dict:
 
 @app.get("/api/week")
 def week(start: str) -> dict:
-    """Gjøremålslista for uka: det som gjenstår, og alt som er gjort (alle loggede økter)."""
+    """Uka: planen (med dag, hvis satt) og alle loggede økter. Frontend setter det sammen dag for dag."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
-    plan = db.plan_for_week(start)
-    by_session = {p["session_id"]: p for p in plan if p["session_id"]}
-    sessions = db.sessions_between(start, end)
-    done = [{"session": s, "planned_title": by_session[s["id"]]["title"] if s["id"] in by_session else None}
-            for s in reversed(sessions)]
-    # Eldre avkrysninger uten økt (fra før avkrysning logget økta)
-    done += [{"item": p} for p in plan if p["done_manual"] and not p["session_id"]]
-    open_items = [p for p in plan if not p["session_id"] and not p["done_manual"]]
-    return {"start": start, "end": end, "open": open_items, "done": done}
+    return {"start": start, "end": end, "plan": db.plan_for_week(start),
+            "sessions": db.sessions_between(start, end)}
 
 
 @app.post("/api/plan/{item_id}/complete")

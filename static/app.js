@@ -197,7 +197,7 @@ function renderItem(item) {
           <span class="meta">Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</span>
           <button class="link-btn" data-goto-plan="${esc(item.week_start)}">Se lista</button></div>
         <ul class="ex-list">${item.items.map((i) =>
-          `<li>${i.done ? "✓ " : "○ "}${esc(i.title)}</li>`).join("")}</ul></div>`;
+          `<li>${i.done ? "✓ " : "○ "}${i.date ? `<span class="meta">${esc(formatDate(i.date))}:</span> ` : ""}${esc(i.title)}</li>`).join("")}</ul></div>`;
     default:
       return "";
   }
@@ -458,48 +458,70 @@ function sessionSummary(s) {
 
 async function loadWeek(justDone = null) {
   const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
+  const todayIso = isoDate(new Date());
   const isThisWeek = isoDate(currentMonday) === isoDate(mondayOf(new Date()));
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
-  // Gjorte økter trenger å finnes i loggedSessions så detaljarket kan åpnes ved trykk
-  for (const d of week.done) if (d.session) loggedSessions[d.session.id] = d.session;
+  for (const s of week.sessions) loggedSessions[s.id] = s; // så oppslaget kan åpnes ved trykk
 
-  const done = week.done.length, total = done + week.open.length;
-  let html = "";
-  if (!total) {
-    html = `<p class="hint">Ingen gjøremål denne uka. Be treneren om en liste, f.eks. «lag gjøremål for uka».</p>`;
-  } else {
-    const left = week.open.length;
-    html += `<div class="card week-summary">${ring(done, total)}<div>
-      <strong>${left ? `${left} igjen` : "Alt gjort! 🎉"}</strong>
-      <div class="meta">Kryss av når du har gjort noe som beskrevet, eller fortell treneren hva du gjorde.</div></div></div>`;
-    if (left) {
-      html += `<h3 class="sub">Igjen</h3><div class="card">${week.open.map((p) => `
-        <div class="plan-item">
-          <button class="check" data-complete="${p.id}" aria-label="Kryss av og logg">${CHECK_SVG}</button>
-          <div><div class="title">${esc(p.title)}</div>
-            ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`).join("")}</div>`;
+  const sessionsById = Object.fromEntries(week.sessions.map((s) => [s.id, s]));
+  const itemBySession = Object.fromEntries(week.plan.filter((p) => p.session_id).map((p) => [p.session_id, p]));
+  const doneCount = week.sessions.length + week.plan.filter((p) => p.done_manual && !p.session_id).length;
+  const openItems = week.plan.filter((p) => !p.session_id && !p.done_manual);
+  const total = doneCount + openItems.length;
+
+  // Rader -------------------------------------------------------------
+  const openRow = (p, missed = false) => `<div class="plan-item ${missed ? "missed" : ""}">
+      <button class="check" data-complete="${p.id}" aria-label="Kryss av og logg">${CHECK_SVG}</button>
+      <div><div class="title">${esc(p.title)}</div>
+        ${missed ? `<div class="details">Ikke gjort</div>` : p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
+  const doneRow = (s) => {
+    const item = itemBySession[s.id];
+    const planned = item && (item.title.toLowerCase() !== s.title.toLowerCase() || (item.date && item.date !== s.date))
+      ? `<div class="details planned">planlagt: ${esc(item.title)}${item.date && item.date !== s.date
+          ? ` (${esc(formatDate(item.date))})` : ""}</div>` : "";
+    return `<div class="plan-item done ${s.id === justDone ? "just-done" : ""}">
+      <button class="check" data-undo-session="${s.id}" aria-label="Angre">${CHECK_SVG}</button>
+      <div class="done-main" data-edit-session="${s.id}"><div class="title">${esc(s.title)}</div>
+        <div class="details">${esc(sessionSummary(s))}</div>${planned}</div></div>`;
+  };
+  const manualRow = (p) => `<div class="plan-item done"><button class="check" data-unmark="${p.id}" aria-label="Fjern avkrysning">${CHECK_SVG}</button>
+      <div><div class="title">${esc(p.title)}</div><div class="details">krysset av</div></div></div>`;
+
+  // Én blokk per dag, samme stil som dagboka: dato til venstre, planlagt + gjort til høyre
+  let days = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(currentMonday, i), iso = isoDate(d);
+    const rows = [];
+    for (const p of week.plan.filter((p) => p.date === iso)) {
+      if (p.session_id) {
+        // Gjort en annen dag: vises på dagen det ble gjort (se under)
+        const s = sessionsById[p.session_id];
+        if (s && s.date !== iso) rows.push(`<div class="plan-item moved"><span class="check">→</span>
+          <div><div class="title">${esc(p.title)}</div><div class="details">Gjort ${esc(formatDate(s.date))}</div></div></div>`);
+      } else if (p.done_manual) rows.push(manualRow(p));
+      else rows.push(openRow(p, iso < todayIso));
     }
-    if (done) {
-      html += `<h3 class="sub">Gjort</h3><div class="card">${week.done.map((d) => {
-        if (d.item) {  // gammel avkrysning uten loggført økt
-          return `<div class="plan-item done"><button class="check" data-unmark="${d.item.id}" aria-label="Fjern avkrysning">${CHECK_SVG}</button>
-            <div><div class="title">${esc(d.item.title)}</div>
-            <div class="details">${esc(d.item.details || "krysset av")}</div></div></div>`;
-        }
-        const s = d.session;
-        const planned = d.planned_title && d.planned_title.toLowerCase() !== s.title.toLowerCase()
-          ? `<div class="details planned">planlagt: ${esc(d.planned_title)}</div>` : "";
-        return `<div class="plan-item done ${s.id === justDone ? "just-done" : ""}">
-          <button class="check" data-undo-session="${s.id}" aria-label="Angre">${CHECK_SVG}</button>
-          <div class="done-main" data-edit-session="${s.id}">
-            <div class="title">${esc(s.title)} <span class="meta">${esc(formatDate(s.date))}</span></div>
-            <div class="details">${esc(sessionSummary(s))}</div>${planned}</div></div>`;
-      }).join("")}</div>`;
-    }
+    for (const s of week.sessions.filter((s) => s.date === iso)) rows.push(doneRow(s));
+    const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
+    days += `<div class="diary-day ${iso === todayIso ? "today" : ""}">
+      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
+      <div class="diary-entries">${rows.join("") || `<span class="diary-title rest-title">Hvile</span>`}</div></div>`;
   }
+
+  let html = "";
+  if (total) {
+    const left = openItems.filter((p) => !p.date || p.date >= todayIso).length;
+    html += `<div class="card week-summary">${ring(doneCount, total)}<div>
+      <strong>${left ? `${left} igjen` : "Alt gjort! 🎉"}</strong>
+      <div class="meta">Kryss av når du har gjort noe som planlagt, eller fortell treneren hva du gjorde.</div></div></div>`;
+  }
+  html += `<div class="card diary plan-days">${days}</div>`;
+  const anytime = openItems.filter((p) => !p.date);
+  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map((p) => openRow(p)).join("")}</div>`;
+  if (!total) html += `<p class="hint">Ingen plan denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
+
   const list = $("#week-list");
   list.innerHTML = html;
-
   list.querySelectorAll("[data-complete]").forEach((b) => b.addEventListener("click", async () => {
     b.classList.add("busy");
     b.disabled = true;
