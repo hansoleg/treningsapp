@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, climbing, db, endurance, progression
+from . import ai, climbing, db, endurance, load, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -45,8 +45,8 @@ gjerne med en nyttig kommentar (f.eks. ny rekord eller progresjon siden sist).
 "3x5 100kg" = sets=3, reps=5, weight_kg=100.
 - Sett weight_mode: ekstra (ekstravekt på kroppsvekt: hang, pull-ups, dips), total (stang/manualer), \
 trukket (kg målt på Lattice/Tindeq e.l.).
-- Sett alltid duration_min på alle økter, og intensity (rolig/moderat/hard) på alle unntatt klatring – \
-der er climb_focus nok. Mangler varighet, anslå grovt \
+- Sett alltid duration_min og rpe (1–10) på alle økter. Hardheten (rolig/moderat/hard) regnes ut fra RPE.
+- Spør ikke etter RPE; appen viser en 1–10-velger på økta. Oppgir brukeren et tall, bruk det. Mangler varighet, anslå grovt \
 ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 - Gjenbruk eksisterende øvelsesnavn når det er samme øvelse, så progresjon kan spores. \
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
@@ -101,6 +101,9 @@ og hvor mange dager som er igjen av uka.
 Råd:
 - Kondisjon: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
 Mobilitet jevnlig er bra for klatring.
+- Skadeforebygging: bruk belastningssammendraget (RPE × min). Forhold over ~1,3 totalt eller for fingrene: \
+demp neste dager og si fra kort. Over ~1,5: tydelig advarsel og foreslå lettere økter (volum, løping rolig, \
+mobilitet) i stedet for fingertunge. Fingerbelastning veier tyngst for klatrere.
 - Klatring: bruk sammendraget av tid per type og hardeste grad. For 8a på tau trengs regelmessig \
 prosjektering og utholdenhet (pump), støttet av hard buldring/brett for styrke; volum for teknikk og \
 restitusjon. Si fra hvis fordelingen er skjev.
@@ -519,6 +522,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
               + (f" – {f['details']}" if f["details"] else "") for f in favorites] or ["(tom)"]
     parts.append("\n" + climbing.summary_text(today))
     parts.append(endurance.summary_text(today))
+    parts.append(load.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))

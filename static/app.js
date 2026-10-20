@@ -93,6 +93,13 @@ function climbLabel(s) {
   return CLIMB_LABELS[s.discipline]?.[s.climb_focus] || s.climb_focus || null;
 }
 
+// 1–10-velger for hvor hard økta var (ett trykk). Treneren har anslått en verdi; trykk for å rette.
+function rpePicker(s) {
+  return `<div class="rpe-row" data-rpe-session="${s.id}"><span class="meta">Hvor hard? 1–10</span>
+    <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+      `<button class="rpe ${n === s.rpe ? "on" : ""}" data-rpe="${n}">${n}</button>`).join("")}</div></div>`;
+}
+
 // Grove fakta om økta: klatring (tau · prosjekt · hardeste 7b) eller kondisjon (rolig · 8 km · 300 hm)
 function sessionFacts(s) {
   return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
@@ -180,7 +187,8 @@ function renderItem(item) {
       return `<div class="bubble assistant">${markdown(item.text)}</div>`;
     case "session_saved":
       return sessionCard(item.session,
-        `<button class="link-btn" data-undo="${item.session.id}">Angre</button>`);
+        `<button class="link-btn" data-undo="${item.session.id}">Angre</button>`).replace(/<\/div>\s*$/,
+        `${rpePicker(item.session)}</div>`);
     case "note":
       return `<div class="chat-note">${esc(item.text)}</div>`;
     case "plan":
@@ -219,6 +227,14 @@ async function loadChat() {
 }
 
 chatLog.addEventListener("click", async (e) => {
+  const rpeBtn = e.target.closest("[data-rpe]");
+  if (rpeBtn) {
+    const row = rpeBtn.closest("[data-rpe-session]");
+    await api(`/api/sessions/${row.dataset.rpeSession}`, {
+      method: "PATCH", body: JSON.stringify({ rpe: Number(rpeBtn.dataset.rpe) }) });
+    row.querySelectorAll(".rpe").forEach((b) => b.classList.toggle("on", b === rpeBtn));
+    return;
+  }
   const planBtn = e.target.closest("[data-goto-plan]");
   if (planBtn) {
     currentMonday = mondayOf(new Date(planBtn.dataset.gotoPlan + "T12:00"));
@@ -534,11 +550,11 @@ function sparkline(points) {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb, endu] = await Promise.all(
-    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance")]);
+  const [rows, climb, endu, load] = await Promise.all(
+    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load")]);
   climbData = climb;
   enduranceData = endu;
-  const climbHtml = climbingCards(climb) + enduranceCards(endu);
+  const climbHtml = loadCard(load) + climbingCards(climb) + enduranceCards(endu);
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
@@ -565,6 +581,36 @@ async function loadProgressList() {
       ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
   }).join("")}</div>
   <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
+}
+
+// ---------- Belastning (RPE × minutter) ----------
+// Siste 7 dager mot snitt per uke siste 4 uker. Over ~1,3 = brå økning, over ~1,5 = økt skaderisiko.
+
+function loadStatus(ratio) {
+  if (ratio == null) return { cls: "", text: "For lite historikk til å sammenligne ennå" };
+  if (ratio > 1.5) return { cls: "warn", text: "Mye høyere enn vanlig – ta det roligere" };
+  if (ratio > 1.3) return { cls: "caution", text: "Brå økning – vær obs" };
+  if (ratio < 0.8) return { cls: "", text: "Lavere enn vanlig" };
+  return { cls: "ok", text: "Jevn belastning" };
+}
+
+function loadCard(l) {
+  if (!l.weeks.some((w) => w.finger || w.other)) return "";
+  const fmt = (n) => Math.round(n).toLocaleString("no-NO");
+  const row = (label, d) => {
+    const st = loadStatus(d.ratio);
+    return `<div class="load-row"><span>${label}</span>
+      <span class="load-num">${fmt(d.acute)}${d.ratio != null ? ` <span class="ratio ${st.cls}">×${d.ratio.toFixed(1).replace(".", ",")}</span>` : ""}</span></div>
+      <div class="meta load-status">${st.text}</div>`;
+  };
+  return `<div class="card">
+    <div class="session-head"><span class="tag">belastning</span><span class="meta">siste 7 dager mot 4-ukers snitt</span></div>
+    ${row("Totalt", l.total)}${row("Fingre", l.finger)}
+    ${stackedBars(l.weeks, (w) => ({ finger: w.finger, other: w.other }), ["finger", "other"],
+      (c) => `c-load-${c}`, "")}
+    <div class="legend"><span><i class="sw c-load-finger"></i>Fingre</span><span><i class="sw c-load-other"></i>Annet</span>
+      <span>· RPE × minutter</span></div>
+  </div>`;
 }
 
 // ---------- Klatring, kondisjon og mobilitet ----------
@@ -868,14 +914,14 @@ function editSession(s) {
       <div class="field-row">
         <label class="field"><span class="field-label"><strong>Tid</strong> <span class="meta">(min)</span></span>
           <input id="edit-duration" type="number" inputmode="numeric" min="1" value="${s.duration_min ?? ""}"></label>
-        ${s.type === "klatring" ? `
-        <label class="field"><span class="field-label"><strong>Klatretype</strong></span>
-          <select id="edit-climb">${climbOptions(s).map(([v, label]) =>
-            `<option value="${v}" ${v === (s.climb_focus || "") ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : `
-        <label class="field"><span class="field-label"><strong>Hvor hardt</strong></span>
-          <select id="edit-intensity">${["", "rolig", "moderat", "hard"].map((v) =>
-            `<option value="${v}" ${v === (s.intensity || "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>`}
+        <label class="field"><span class="field-label"><strong>Hvor hard</strong> <span class="meta">(1–10)</span></span>
+          <select id="edit-rpe">${["", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) =>
+            `<option value="${v}" ${v === (s.rpe ?? "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
       </div>
+      ${s.type === "klatring" ? `
+      <label class="field"><span class="field-label"><strong>Klatretype</strong></span>
+        <select id="edit-climb">${climbOptions(s).map(([v, label]) =>
+          `<option value="${v}" ${v === (s.climb_focus || "") ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span class="field-label"><strong>Notater</strong></span>
         <textarea id="edit-session-notes" rows="4" placeholder="Hvordan føltes økta? Søvn, form, tanker …">${esc(s.notes || "")}</textarea></label>
       ${groups.map((g, i) => `<label class="field"><span class="field-label"><strong>${esc(g.name)}</strong>
@@ -903,9 +949,10 @@ function editSession(s) {
     if (sessionNotes !== (s.notes || "")) changes.notes = sessionNotes;
     const duration = $("#edit-duration").value ? Number($("#edit-duration").value) : null;
     if (duration !== (s.duration_min ?? null)) changes.duration_min = duration;
-    if ($("#edit-intensity")) {
-      const intensity = $("#edit-intensity").value || null;
-      if (intensity !== (s.intensity || null)) changes.intensity = intensity;
+    const rpe = $("#edit-rpe").value ? Number($("#edit-rpe").value) : null;
+    if (rpe && rpe !== s.rpe) {
+      changes.rpe = rpe;
+      if (s.type !== "klatring") s.intensity = rpe <= 4 ? "rolig" : rpe <= 6 ? "moderat" : "hard"; // som på serveren
     }
     if ($("#edit-climb")) {
       const focus = $("#edit-climb").value || null;

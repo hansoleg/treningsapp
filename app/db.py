@@ -182,8 +182,17 @@ def migrate_day_plan(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE planned_sessions")
 
 
+def intensity_from_rpe(rpe: int | None) -> str | None:
+    """rolig/moderat/hard ut fra RPE 1–10 (1–4 / 5–6 / 7–10)."""
+    if not rpe:
+        return None
+    return "rolig" if rpe <= 4 else "moderat" if rpe <= 6 else "hard"
+
+
 def save_session(session: dict, raw_text: str | None = None) -> int:
     """Lagrer en økt med øvelser i én transaksjon. Returnerer ny id."""
+    if session.get("type") != "klatring" and session.get("rpe"):
+        session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
             """INSERT INTO sessions (date, type, title, duration_min, rpe, notes, raw_text,
@@ -420,11 +429,15 @@ def mark_report_sent(week_start: str) -> None:
 # ---------- Kommentarer ----------
 
 def update_session(session_id: int, fields: dict) -> bool:
-    """Endre enkeltfelt på en økt (notater, tid, hardhet)."""
-    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "intensity", "climb_focus")}
+    """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype)."""
+    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus")}
     if not fields:
         return False
     with connect() as conn:
+        if "rpe" in fields:  # ny RPE gir ny hardhet (ikke for klatring, der klatretypen brukes)
+            row = conn.execute("SELECT type FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            if row and row["type"] != "klatring":
+                fields["intensity"] = intensity_from_rpe(fields["rpe"])
         sets = ", ".join(f"{k} = ?" for k in fields)
         return conn.execute(f"UPDATE sessions SET {sets} WHERE id = ?", (*fields.values(), session_id)).rowcount > 0
 

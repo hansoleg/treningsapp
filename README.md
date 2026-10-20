@@ -14,7 +14,7 @@ Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
 | **Gjøremål** | Ukas liste: det som gjenstår, og alt du har gjort. Kryss av = gjort som beskrevet (økta logges automatisk). Under: *Mine øvelser*, favorittene treneren bygger lista av. |
-| **Progresjon** | Kort for tau, buldring, kondisjon og mobilitet (tid per uke, hardeste grad, høydemeter), og alle vektøvelser med minigraf og forslag til neste vekt. |
+| **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
 | **Profil** (ikon øverst) | Mål, det treneren husker om deg, og «Send ukesbrev nå». Alt kan redigeres. |
 
@@ -52,7 +52,8 @@ http://localhost:8000/docs.
 | `app/db.py` | SQL-skjema, migreringer og alle spørringer. |
 | `app/progression.py` | Vektprogresjon: toppsett per dag, forslag til neste vekt, visning av vekttype. |
 | `app/climbing.py` | Klatring per økt: tid per type og hardeste grad (fransk skala / fargegrader). |
-| `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter) og mobilitet. |
+| `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter), mobilitet og no hangs. |
+| `app/load.py` | Belastning (RPE × min) per uke, og forholdet siste 7 dager mot 4-ukers snitt – totalt og for fingrene. |
 | `app/report.py` | Ukesbrevet: kjører treneren med en fast bestilling og sender e-post. |
 | `static/` | Frontend: vanlig HTML/CSS/JS, ingen rammeverk eller byggesteg. |
 | `scripts/test_smtp.py` | Tester e-postinnlogging lokalt. |
@@ -103,7 +104,7 @@ ved oppstart, så eksisterende data beholdes.
 | POST | `/api/plan/{id}/complete` | Kryss av: logg økta som beskrevet |
 | PATCH | `/api/plan/{id}` | Fjern gammel manuell avkrysning |
 | GET | `/api/progress/overview` · `/api/progress?name=` | Øvelsesoversikt · én øvelse |
-| GET | `/api/climbing` · `/api/endurance` | Klatre- og kondisjonskort |
+| GET | `/api/climbing` · `/api/endurance` · `/api/load` | Klatre-, kondisjons- og belastningskort |
 | GET / POST / PATCH / DELETE | `/api/goals`, `/api/memories` | Mål og minne |
 | GET / POST / DELETE | `/api/favorites` | Mine øvelser |
 | POST | `/api/report/send` | Lag og send ukesbrev nå |

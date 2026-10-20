@@ -25,13 +25,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, chat, climbing, db, endurance, progression, report  # noqa: E402
+from . import ai, chat, climbing, db, endurance, load, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -203,13 +203,14 @@ class NotesUpdate(BaseModel):
 class SessionUpdate(BaseModel):
     notes: str | None = None
     duration_min: int | None = None
+    rpe: int | None = Field(None, ge=1, le=10)
     intensity: Literal["rolig", "moderat", "hard"] | None = None
     climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
 
 
 @app.patch("/api/sessions/{session_id}")
 def session_update(session_id: int, req: SessionUpdate) -> dict:
-    """Endre notater, tid, hardhet eller klatretype på en økt. Bare feltene som sendes, endres."""
+    """Endre notater, tid, RPE, hardhet eller klatretype på en økt. Bare feltene som sendes, endres."""
     fields = req.model_dump(exclude_unset=True)
     if "notes" in fields:
         fields["notes"] = (fields["notes"] or "").strip() or None
@@ -229,6 +230,11 @@ def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
 @app.get("/api/climbing")
 def climbing_overview() -> dict:
     return climbing.overview(datetime.now(chat.TZ).date())
+
+
+@app.get("/api/load")
+def load_overview() -> dict:
+    return load.overview(datetime.now(chat.TZ).date())
 
 
 @app.get("/api/endurance")

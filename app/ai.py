@@ -43,7 +43,9 @@ class Session(BaseModel):
     intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
         None, description="Hvor hard økta var totalt, for alle økttyper unntatt klatring (der brukes climb_focus): "
                           "rolig (lett, prat-tempo, vedlikehold), moderat (jevnt anstrengende), hard (nær maks, intervaller)")
-    rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
+    rpe: Optional[int] = Field(None, ge=1, le=10, description=(
+        "Opplevd anstrengelse for hele økta, 1–10. Sett alltid: bruk tallet brukeren oppgir, ellers anslå ut "
+        "fra teksten (rolig tur ≈ 3, jevnt anstrengende ≈ 5–6, hard økt ≈ 7–8, helt kjørt ≈ 9–10)."))
     notes: Optional[str] = None
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
     discipline: Optional[Literal["tau", "buldring"]] = None

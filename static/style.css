@@ -239,6 +239,22 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .sh-kond-3 { fill: #ecd2a4; background: #ecd2a4; }
 .c-mob { fill: #9b8cc4; background: #9b8cc4; }
 .c-nohang { fill: #6fa68f; background: #6fa68f; }
+.c-load-finger { fill: #34598f; background: #34598f; }
+.c-load-other { fill: #bccfe9; background: #bccfe9; }
+/* Belastningskortet */
+.load-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; font-weight: 600; }
+.load-num { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.load-status { margin-top: 0; }
+.ratio { font-size: 0.85rem; padding: 1px 8px; border-radius: 99px; background: var(--border); color: var(--text); }
+.ratio.ok { background: var(--accent-soft); color: var(--accent); }
+.ratio.caution { background: rgba(211, 155, 74, 0.2); color: #a3681c; }
+.ratio.warn { background: rgba(179, 65, 46, 0.15); color: var(--danger); }
+/* 1–10-velgeren på lagrede økter */
+.rpe-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rpe-buttons { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 6px; }
+.rpe { height: 32px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 0.9rem;
+  font-variant-numeric: tabular-nums; transition: background 0.15s; }
+.rpe.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
 /* Mine øvelser */
 .fav { align-items: center; }
