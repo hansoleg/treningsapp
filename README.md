@@ -13,7 +13,7 @@ Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 | Fane | Innhold |
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
-| **Gjøremål** | Ukas liste: det som gjenstår, og alt du har gjort. Kryss av = gjort som beskrevet (økta logges automatisk). Under: *Mine øvelser*, favorittene treneren bygger lista av. |
+| **Gjøremål** | Planen framover, dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Under: *Mine øvelser*, favorittene planen bygges av. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
 | **Profil** (ikon øverst) | Mål, det treneren husker om deg, og «Send ukesbrev nå». Alt kan redigeres. |
@@ -53,6 +53,7 @@ http://localhost:8000/docs.
 | `app/progression.py` | Vektprogresjon: toppsett per dag, forslag til neste vekt, visning av vekttype. |
 | `app/climbing.py` | Klatring per økt: tid per type og hardeste grad (fransk skala / fargegrader). |
 | `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter), mobilitet og no hangs. |
+| `app/planning.py` | Kontroll av planen (hviledag, tunge fingerøkter tett, bein dagen etter lang tur – også over ukeskifter) og oversikt over planen framover. |
 | `app/load.py` | Belastning (RPE × min) per uke, og forholdet siste 7 dager mot 4-ukers snitt – totalt og for fingrene. |
 | `app/report.py` | Ukesbrevet: kjører treneren med en fast bestilling og sender e-post. |
 | `static/` | Frontend: vanlig HTML/CSS/JS, ingen rammeverk eller byggesteg. |
@@ -84,8 +85,8 @@ utover. Serverloggen viser tokens og pris per melding (`fly logs`).
 
 ### Datamodell (SQLite)
 
-`sessions` (økter, med klatre- og kondisjonsfelt) → `exercises` (øvelser/sett) ·
-`plan_items` (ukas gjøremål, koblet til økta som fullførte dem) · `goals` ·
+`sessions` (økter, med klatre- og kondisjonsfelt, RPE) → `exercises` (øvelser/sett) ·
+`plan_items` (planen: dag eller «når som helst», koblet til økta som fullførte dem) · `goals` ·
 `memories` · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
 `weekly_reports`. Nye kolonner legges til med migreringer i `db.init_db()`
 ved oppstart, så eksisterende data beholdes.
@@ -100,9 +101,7 @@ ved oppstart, så eksisterende data beholdes.
 | GET | `/api/sessions` | Økter (nyeste først) |
 | PATCH / DELETE | `/api/sessions/{id}` | Notat på økt / slett økt |
 | PATCH | `/api/exercises/{id}` | Kommentar på øvelse |
-| GET | `/api/week?start=` | Ukas gjøremål: igjen + gjort |
-| POST | `/api/plan/{id}/complete` | Kryss av: logg økta som beskrevet |
-| PATCH | `/api/plan/{id}` | Fjern gammel manuell avkrysning |
+| GET | `/api/week?start=` | Uka: plan (med dag) og loggede økter |
 | GET | `/api/progress/overview` · `/api/progress?name=` | Øvelsesoversikt · én øvelse |
 | GET | `/api/climbing` · `/api/endurance` · `/api/load` | Klatre-, kondisjons- og belastningskort |
 | GET / POST / PATCH / DELETE | `/api/goals`, `/api/memories` | Mål og minne |

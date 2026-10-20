@@ -327,27 +327,6 @@ def week(start: str) -> dict:
             "sessions": db.sessions_between(start, end)}
 
 
-@app.post("/api/plan/{item_id}/complete")
-def plan_item_complete(item_id: int) -> dict:
-    """Kryss av = gjort som beskrevet: treneren logger økta og kobler den til punktet."""
-    try:
-        return chat.complete_plan_item(item_id)
-    except Exception as e:
-        raise HTTPException(502, friendly_error(e))
-
-
-class PlanItemUpdate(BaseModel):
-    done: bool
-
-
-@app.patch("/api/plan/{item_id}")
-def plan_item_update(item_id: int, req: PlanItemUpdate) -> dict:
-    """Fjern en gammel avkrysning (uten økt)."""
-    if not db.set_plan_item_done(item_id, req.done):
-        raise HTTPException(404, "Fant ikke punktet")
-    return {"ok": True}
-
-
 # ---------- Ukesrapport ----------
 
 @app.post("/api/report/send")

@@ -400,14 +400,6 @@ def autolink(conn: sqlite3.Connection, session_id: int, session_date: str, sessi
     return None
 
 
-def set_plan_item_done(item_id: int, done: bool) -> bool:
-    """Kryss av / fjern avkrysning for hånd. Fjerner også eventuell kobling til økt."""
-    with connect() as conn:
-        sql = ("UPDATE plan_items SET done_manual = 1 WHERE id = ?" if done
-               else "UPDATE plan_items SET done_manual = 0, session_id = NULL WHERE id = ?")
-        return conn.execute(sql, (item_id,)).rowcount > 0
-
-
 # ---------- Ukesrapporter ----------
 
 def get_report(week_start: str) -> dict | None:
@@ -491,7 +483,6 @@ def delete_favorite(fav_id: int) -> bool:
         return conn.execute("DELETE FROM favorites WHERE id = ?", (fav_id,)).rowcount > 0
 
 
-
 def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
     """Ferdige samtaler (eldre enn before_id) med meldinger siden et tidspunkt (UTC)."""
     with connect() as conn:
@@ -505,14 +496,6 @@ def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
 def set_conversation_summary(conversation_id: int, summary: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE conversations SET summary = ? WHERE id = ?", (summary, conversation_id))
-
-
-
-def get_plan_item(item_id: int) -> dict | None:
-    with connect() as conn:
-        row = conn.execute("SELECT * FROM plan_items WHERE id = ?", (item_id,)).fetchone()
-        return dict(row) if row else None
-
 
 
 def update_memory(memory_id: int, text: str) -> bool:

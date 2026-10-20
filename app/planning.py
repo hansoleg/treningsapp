@@ -1,0 +1,85 @@
+"""Kontroll av planen: enkle regler for restitusjon, sjekket i kode.
+
+Når treneren lagrer en ukeplan, sjekker vi den sammen med uka før og etter (så
+søndag → mandag også blir sjekket), og sender eventuelle brudd tilbake. Treneren
+retter da selv. Regler i kode er mer pålitelige enn at modellen husker alt.
+"""
+
+import re
+from datetime import date, timedelta
+
+from . import db
+
+WEEKDAYS = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
+LIGHT_TYPES = {"mobilitet", "vedlikehold"}  # teller ikke mot hviledag
+FINGER_CLIMB = re.compile(r"prosjekt|brett|moon|kilter|tension|hard|utholdenhet|4x4|pump", re.IGNORECASE)
+HARD_RUN = re.compile(r"intervall|motbakke|terskel|hard", re.IGNORECASE)
+
+
+def is_finger_heavy(item: dict) -> bool:
+    """Max hangs/lifts, og klatring som ikke er volum (prosjekt, brett, hard buldring, utholdenhet)."""
+    if item["type"] == "fingerbrett":
+        return True
+    return item["type"] == "klatring" and bool(FINGER_CLIMB.search(item["title"])) \
+        and "volum" not in item["title"].lower()
+
+
+def _label(d: date) -> str:
+    return f"{WEEKDAYS[d.weekday()]} {d.day}.{d.month}"
+
+
+def check_week(week_start: str) -> list[str]:
+    """Regelbrudd for uka, med naboukene tatt med for overgangene."""
+    monday = date.fromisoformat(week_start)
+    items = []
+    for ws in (monday - timedelta(days=7), monday, monday + timedelta(days=7)):
+        items += [p for p in db.plan_for_week(ws.isoformat()) if p["date"]]
+    by_day: dict[date, list[dict]] = {}
+    for p in items:
+        by_day.setdefault(date.fromisoformat(p["date"]), []).append(p)
+
+    week_days = [monday + timedelta(days=i) for i in range(7)]
+    window = [monday + timedelta(days=i) for i in range(-1, 8)]  # søndag før til mandag etter
+    problems = []
+
+    # 1) Minst én hviledag i uka (bare lett mobilitet/no hangs teller som hvile)
+    if all(any(p["type"] not in LIGHT_TYPES for p in by_day.get(d, [])) for d in week_days):
+        problems.append(f"Uka {week_start} har ingen hviledag – legg inn minst én.")
+
+    # 2) Tunge fingerøkter to dager på rad
+    for a, b in zip(window, window[1:]):
+        fa = [p["title"] for p in by_day.get(a, []) if is_finger_heavy(p)]
+        fb = [p["title"] for p in by_day.get(b, []) if is_finger_heavy(p)]
+        if fa and fb and (a in week_days or b in week_days):
+            problems.append(f"Tunge fingerøkter to dager på rad: {_label(a)} «{fa[0]}» → {_label(b)} «{fb[0]}».")
+
+    # 3) For mange tunge fingerøkter i uka
+    finger_days = [d for d in week_days if any(is_finger_heavy(p) for p in by_day.get(d, []))]
+    if len(finger_days) > 3:
+        problems.append(f"{len(finger_days)} dager med tunge fingerøkter i uka – vurder maks 3.")
+
+    # 4) Bein: lang tur eller hard løping, og så løping dagen etter
+    for a, b in zip(window, window[1:]):
+        legs = [p for p in by_day.get(a, []) if p["type"] in ("fjelltur", "ski")
+                or (p["type"] == "løping" and HARD_RUN.search(p["title"] + " " + (p["details"] or "")))]
+        runs = [p for p in by_day.get(b, []) if p["type"] == "løping"]
+        if legs and runs and (a in week_days or b in week_days):
+            problems.append(f"Tunge bein {_label(a)} «{legs[0]['title']}» og løping dagen etter "
+                            f"{_label(b)} «{runs[0]['title']}» – bevisst, eller bør {_label(b)} være hvile?")
+    return problems
+
+
+def upcoming_text(today: date, weeks: int = 12) -> str:
+    """Kompakt oversikt over planen framover (utover denne og neste uke), så treneren ser helheten."""
+    monday = today - timedelta(days=today.weekday())
+    lines = []
+    for i in range(2, weeks):
+        ws = monday + timedelta(weeks=i)
+        items = db.plan_for_week(ws.isoformat())
+        if not items:
+            continue
+        days = "; ".join(
+            f"{WEEKDAYS[date.fromisoformat(p['date']).weekday()] if p['date'] else 'når som helst'} {p['title']}"
+            for p in items)
+        lines.append(f"Uke fra {ws.isoformat()}: {days}")
+    return "\n".join(lines)

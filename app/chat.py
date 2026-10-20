@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, climbing, db, endurance, load, progression
+from . import ai, climbing, db, endurance, load, planning, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -78,12 +78,19 @@ Minne og mål:
 - Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
 
 Planlegging (dagplan for uka):
-- Brukeren vil ha en plan dag for dag: legg hvert punkt på en dag (date). Bruk date = null bare for ting \
-som passer "når som helst denne uka", eller hvis brukeren ber om det. Planlegg hviledager ved å la dagen \
+- Brukeren vil ha en plan dag for dag: legg punktene på dager (date). Du kan bruke date = null ("når som \
+helst denne uka") når det er hensiktsmessig – f.eks. lette eller fleksible økter (mobilitet, no hangs), \
+væravhengige turer ute, eller når rekkefølgen ikke betyr noe. Planlegg hviledager ved å la dagen \
 stå tom (dager uten punkter vises som hvile) – ikke lag egne punkter for hvile.
-- Fordel med tanke på restitusjon: tunge fingerøkter (max hangs, lifts, prosjekt, hard buldring, brett) \
-~48 t fra hverandre; ikke hard fingertrening dagen før prosjektklatring; ikke harde bein dagen før lang tur. \
+- Se planen som én sammenhengende periode, ikke uke for uke: sjekk overgangene (søndag → mandag) og \
+la ikke hver uke bli en kopi av samme mal. Lengre planer (f.eks. mot en tur) bygges i faser: oppbygging, \
+lettere uke ca. hver 4. uke, og nedtrapping før målet.
+- Restitusjon: minst én ekte hviledag i uka (lett mobilitet/no hangs er greit); tunge fingerøkter (max hangs, \
+lifts, prosjekt, hard buldring, brett, utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
+fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \
 Respekter faste avtaler fra minnet (f.eks. klubbtrening).
+- set_plan svarer med en automatisk kontroll. Står det regelbrudd der, rett planen med set_plan før du \
+svarer brukeren, med mindre bruddet er et bevisst valg – si i så fall hvorfor.
 - Lag/endre planen med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
 - "Mine øvelser" er brukerens favoritter. Bygg ukelista primært av dem, men ta ikke med alle hver uke. \
@@ -286,7 +293,9 @@ def tool_set_plan(args: SetPlanInput):
     db.replace_open_plan(args.week_start, [i.model_dump() for i in args.items])
     items = db.plan_for_week(args.week_start)
     done = sum(i["done"] for i in items)
-    return f"Ukelista lagret: {len(items)} punkter, {done} allerede fullført.", [
+    problems = planning.check_week(args.week_start)
+    check = ("Kontroll: " + " ".join(problems)) if problems else "Kontroll: ingen regelbrudd."
+    return f"Planen lagret: {len(items)} punkter, {done} allerede gjort. {check}", [
         {"kind": "plan", "week_start": args.week_start,
          "items": [{"title": i["title"], "type": i["type"], "date": i["date"], "done": bool(i["done"])}
                    for i in items]}]
@@ -527,8 +536,11 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     parts.append(f"\nUkelista denne uka (uke fra {monday.isoformat()}, {days_left} dager igjen inkl. i dag):")
     parts += [fmt_plan_item(p) for p in this_week] or ["(ingen ukeliste)"]
     if next_week:
-        parts.append("\nUkelista neste uke:")
+        parts.append("\nPlanen neste uke:")
         parts += [fmt_plan_item(p) for p in next_week]
+    later = planning.upcoming_text(today)
+    if later:
+        parts.append("\nPlanen videre (oversikt):\n" + later)
     favorites = db.list_favorites()
     parts.append("\nMine øvelser (favoritter, id: tittel – detaljer):")
     parts += [f"- [{f['id']}] {f['title']}" + (f" ({f['type']})" if f["type"] else "")
@@ -545,54 +557,6 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
             parts.append(f"{WEEKDAYS[sm['when'].weekday()]} {sm['when']:%d.%m}:\n{sm['summary']}")
     parts.append("</kontekst>")
     return "\n".join(parts)
-
-
-# ---------- Avkrysning i gjøremålslista ----------
-
-def complete_plan_item(item_id: int) -> dict:
-    """Brukeren krysset av et punkt = gjorde det akkurat som beskrevet. Treneren gjør beskrivelsen om
-    til en strukturert økt (øvelser, vekter, tid), som lagres og kobles til punktet."""
-    item = db.get_plan_item(item_id)
-    if not item:
-        raise ai.AIError("Fant ikke punktet")
-    today = datetime.now(TZ).date()
-    week_end = date.fromisoformat(item["week_start"]) + timedelta(days=6)
-    planned = date.fromisoformat(item["date"]) if item.get("date") else None
-    session_date = (planned if planned and planned <= today else min(today, week_end)).isoformat()
-    names = ", ".join(db.exercise_names()[:150]) or "(ingen)"
-    # Vi ber treneren kalle log_sessions-verktøyet, men utfører det selv: leser og validerer
-    # input, og lagrer. (Structured outputs avviser økt-skjemaet som for komplekst.)
-    log_tool = {"name": "log_sessions", "description": TOOLS["log_sessions"].description,
-                "input_schema": LogSessionsInput.model_json_schema()}
-    response = ai.client().beta.messages.create(
-        model=ai.MODEL,
-        max_tokens=4000,
-        system=SYSTEM_PROMPT,
-        tools=[log_tool],
-        messages=[{"role": "user", "content":
-                   f"Brukeren krysset av dette punktet i gjøremålslista og gjorde det akkurat som beskrevet. "
-                   f"Logg økta med log_sessions (dato {session_date}, én økt, uten plan_item_id). Ikke svar med tekst.\n\n"
-                   f"Type: {item['type']}\nTittel: {item['title']}\nBeskrivelse: {item['details'] or '(ingen)'}\n\n"
-                   f"Eksisterende øvelsesnavn (gjenbruk ved samme øvelse): {names}"}],
-        output_config={"effort": "low"},
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-    )
-    data = None
-    for block in response.content:
-        if block.type == "tool_use" and block.name == "log_sessions":
-            try:
-                sessions = LogSessionsInput.model_validate(block.input).sessions
-                if sessions:
-                    data = sessions[0].model_dump(exclude={"plan_item_id"})
-            except ValidationError:
-                log.warning("Ugyldig økt fra avkrysning: %s", block.input)
-    if data is None:  # reserve: lagre punktet som det står
-        data = {"type": item["type"], "title": item["title"], "notes": item["details"], "exercises": []}
-    data["date"] = session_date
-    data["id"] = db.save_session(data, raw_text=f"Krysset av: {item['title']}")
-    db.link_plan_item(item_id, data["id"])
-    return data
 
 
 # ---------- Samtaler ----------

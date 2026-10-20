@@ -64,7 +64,6 @@ function monthYear(iso) {
   return new Date(iso + "T12:00").toLocaleDateString("no-NO", { month: "short", year: "numeric" });
 }
 
-const CHECK_SVG = `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 
 // Settene i én øvelse som tekst: "6×10s · +12 kg"
 function setsText(e, type = e.type, withNotes = true) {
@@ -432,117 +431,37 @@ async function loadPlan() {
   loadFavorites();
 }
 
-// Fremdriftsring: en sirkel der streken fylles opp (stroke-dashoffset styrer hvor mye).
-function ring(done, total) {
-  const r = 27, c = 2 * Math.PI * r;
-  const offset = total ? c * (1 - done / total) : c;
-  return `<div class="ring-wrap"><svg class="ring" viewBox="0 0 64 64">
-      <circle class="ring-bg" cx="32" cy="32" r="${r}"/>
-      <circle class="ring-fg" cx="32" cy="32" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${offset}"/>
-    </svg><div class="ring-label">${done}/${total}</div></div>`;
-}
-
-// Kort beskrivelse av en gjort økt: øvelser med sett, eller grove fakta (klatring/kondisjon)
-function sessionSummary(s) {
-  const groups = [];
-  for (const e of s.exercises) {
-    let g = groups.find((x) => x.name === e.name);
-    if (!g) groups.push(g = { name: e.name, sets: [] });
-    const t = setsText(e, s.type, false);
-    if (t) g.sets.push(t);
-  }
-  const ex = groups.map((g) => g.sets.length ? `${g.name} ${g.sets.join(", ")}` : g.name).join("; ");
-  return [s.duration_min ? `${s.duration_min} min` : null, ...sessionFacts(s), ex || null, s.notes || null]
-    .filter(Boolean).join(" · ");
-}
-
-async function loadWeek(justDone = null) {
-  const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
+async function loadWeek() {
+  // Planen framover: i dag og resten av uka (fortiden står i Logg). Ingen avkrysning – du forteller
+  // treneren hva du gjorde, og punkter treneren har koblet til en logget økt vises som "gjort".
   const todayIso = isoDate(new Date());
-  const isThisWeek = isoDate(currentMonday) === isoDate(mondayOf(new Date()));
+  const thisMonday = mondayOf(new Date());
+  if (currentMonday < thisMonday) currentMonday = thisMonday;
+  const isThisWeek = isoDate(currentMonday) === isoDate(thisMonday);
+  $("#prev-week").style.visibility = isThisWeek ? "hidden" : "visible";
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
-  for (const s of week.sessions) loggedSessions[s.id] = s; // så oppslaget kan åpnes ved trykk
+  const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
 
-  const sessionsById = Object.fromEntries(week.sessions.map((s) => [s.id, s]));
-  const itemBySession = Object.fromEntries(week.plan.filter((p) => p.session_id).map((p) => [p.session_id, p]));
-  const doneCount = week.sessions.length + week.plan.filter((p) => p.done_manual && !p.session_id).length;
-  const openItems = week.plan.filter((p) => !p.session_id && !p.done_manual);
-  const total = doneCount + openItems.length;
+  const itemRow = (p) => `<div class="plan-item ${p.session_id ? "done" : ""}">
+      <div><div class="title">${esc(p.title)}${p.session_id ? ` <span class="meta">· gjort</span>` : ""}</div>
+        ${p.details && !p.session_id ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
 
-  // Rader -------------------------------------------------------------
-  const openRow = (p, missed = false) => `<div class="plan-item ${missed ? "missed" : ""}">
-      <button class="check" data-complete="${p.id}" aria-label="Kryss av og logg">${CHECK_SVG}</button>
-      <div><div class="title">${esc(p.title)}</div>
-        ${missed ? `<div class="details">Ikke gjort</div>` : p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
-  const doneRow = (s) => {
-    const item = itemBySession[s.id];
-    const planned = item && (item.title.toLowerCase() !== s.title.toLowerCase() || (item.date && item.date !== s.date))
-      ? `<div class="details planned">planlagt: ${esc(item.title)}${item.date && item.date !== s.date
-          ? ` (${esc(formatDate(item.date))})` : ""}</div>` : "";
-    return `<div class="plan-item done ${s.id === justDone ? "just-done" : ""}">
-      <button class="check" data-undo-session="${s.id}" aria-label="Angre">${CHECK_SVG}</button>
-      <div class="done-main" data-edit-session="${s.id}"><div class="title">${esc(s.title)}</div>
-        <div class="details">${esc(sessionSummary(s))}</div>${planned}</div></div>`;
-  };
-  const manualRow = (p) => `<div class="plan-item done"><button class="check" data-unmark="${p.id}" aria-label="Fjern avkrysning">${CHECK_SVG}</button>
-      <div><div class="title">${esc(p.title)}</div><div class="details">krysset av</div></div></div>`;
-
-  // Én blokk per dag, samme stil som dagboka: dato til venstre, planlagt + gjort til høyre
   let days = "";
   for (let i = 0; i < 7; i++) {
     const d = addDays(currentMonday, i), iso = isoDate(d);
-    const rows = [];
-    for (const p of week.plan.filter((p) => p.date === iso)) {
-      if (p.session_id) {
-        // Gjort en annen dag: vises på dagen det ble gjort (se under)
-        const s = sessionsById[p.session_id];
-        if (s && s.date !== iso) rows.push(`<div class="plan-item moved"><span class="check">→</span>
-          <div><div class="title">${esc(p.title)}</div><div class="details">Gjort ${esc(formatDate(s.date))}</div></div></div>`);
-      } else if (p.done_manual) rows.push(manualRow(p));
-      else rows.push(openRow(p, iso < todayIso));
-    }
-    for (const s of week.sessions.filter((s) => s.date === iso)) rows.push(doneRow(s));
+    if (iso < todayIso) continue;
+    const items = week.plan.filter((p) => p.date === iso);
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
     days += `<div class="diary-day ${iso === todayIso ? "today" : ""}">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${rows.join("") || `<span class="diary-title rest-title">Hvile</span>`}</div></div>`;
+      <div class="diary-entries">${items.map(itemRow).join("") || `<span class="diary-title">Hvile</span>`}</div></div>`;
   }
 
-  let html = "";
-  if (total) {
-    const left = openItems.filter((p) => !p.date || p.date >= todayIso).length;
-    html += `<div class="card week-summary">${ring(doneCount, total)}<div>
-      <strong>${left ? `${left} igjen` : "Alt gjort! 🎉"}</strong>
-      <div class="meta">Kryss av når du har gjort noe som planlagt, eller fortell treneren hva du gjorde.</div></div></div>`;
-  }
-  html += `<div class="card diary plan-days">${days}</div>`;
-  const anytime = openItems.filter((p) => !p.date);
-  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map((p) => openRow(p)).join("")}</div>`;
-  if (!total) html += `<p class="hint">Ingen plan denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
-
-  const list = $("#week-list");
-  list.innerHTML = html;
-  list.querySelectorAll("[data-complete]").forEach((b) => b.addEventListener("click", async () => {
-    b.classList.add("busy");
-    b.disabled = true;
-    try {
-      const session = await api(`/api/plan/${b.dataset.complete}/complete`, { method: "POST" });
-      loadWeek(session.id);
-    } catch (err) {
-      b.classList.remove("busy");
-      b.disabled = false;
-      alert(err.message);
-    }
-  }));
-  list.querySelectorAll("[data-undo-session]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Angre? Økta slettes fra loggen, og punktet blir åpent igjen.")) return;
-    await api(`/api/sessions/${b.dataset.undoSession}`, { method: "DELETE" });
-    loadWeek();
-  }));
-  list.querySelectorAll("[data-unmark]").forEach((b) => b.addEventListener("click", async () => {
-    await api(`/api/plan/${b.dataset.unmark}`, { method: "PATCH", body: JSON.stringify({ done: false }) });
-    loadWeek();
-  }));
+  let html = `<div class="card diary plan-days">${days}</div>`;
+  const anytime = week.plan.filter((p) => !p.date && !p.session_id);
+  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map(itemRow).join("")}</div>`;
+  if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
+  $("#week-list").innerHTML = html;
 }
 
 // ---------- Ark (glir opp fra bunnen) ----------
