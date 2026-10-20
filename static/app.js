@@ -84,10 +84,10 @@ function setsText(e, type = e.type, withNotes = true) {
   return parts.join(" · ");
 }
 
-// Klatretype som entydig tekst: "prosjekt", "tauvolum", "hard buldring", "brett" …
+// Klatretype som tekst: "prosjekt", "volum", "hard buldring", "brett" … (tau/buldring står i tittelen)
 const CLIMB_LABELS = {
-  tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "tauvolum" },
-  buldring: { hard: "hard buldring", brett: "brett", volum: "buldrevolum" },
+  tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "volum" },
+  buldring: { hard: "hard buldring", brett: "brett", volum: "volum" },
 };
 function climbLabel(s) {
   return CLIMB_LABELS[s.discipline]?.[s.climb_focus] || s.climb_focus || null;
