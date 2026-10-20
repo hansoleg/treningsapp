@@ -789,7 +789,8 @@ function diaryDay(day, sessions) {
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${sessions.map((s) => {
-        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null, ...sessionFacts(s).slice(0, 3)].filter(Boolean);
+        // Bare kategori og tid i lista – resten står i oppslaget når du trykker på økta
+        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null].filter(Boolean);
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
