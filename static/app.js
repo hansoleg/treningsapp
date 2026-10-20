@@ -84,6 +84,15 @@ function setsText(e, type = e.type, withNotes = true) {
   return parts.join(" · ");
 }
 
+// Klatretype som entydig tekst: "prosjekt", "tauvolum", "hard buldring", "brett" …
+const CLIMB_LABELS = {
+  tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "tauvolum" },
+  buldring: { hard: "hard buldring", brett: "brett", volum: "buldrevolum" },
+};
+function climbLabel(s) {
+  return CLIMB_LABELS[s.discipline]?.[s.climb_focus] || s.climb_focus || null;
+}
+
 // Grove fakta om økta: klatring (tau · prosjekt · hardeste 7b) eller kondisjon (rolig · 8 km · 300 hm)
 function sessionFacts(s) {
   return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
@@ -789,8 +798,9 @@ function diaryDay(day, sessions) {
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${sessions.map((s) => {
-        // Bare kategori, tid og hvor hardt i lista – resten står i oppslaget når du trykker på økta
-        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null, s.intensity].filter(Boolean);
+        // Bare kategori, tid og hvor hardt (klatretype for klatring) i lista – resten står i oppslaget
+        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
+          s.type === "klatring" ? climbLabel(s) : s.intensity].filter(Boolean);
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
@@ -837,6 +847,18 @@ function openEditSession(id) {
   $("#edit-entry-btn").addEventListener("click", () => editSession(s));
 }
 
+// Valgene i klatretype-velgeren: typene for økta sin disiplin (begge hvis ukjent)
+function climbOptions(s) {
+  const discs = s.discipline ? [s.discipline] : ["tau", "buldring"];
+  const opts = [["", "–"]];
+  for (const d of discs) {
+    for (const [v, label] of Object.entries(CLIMB_LABELS[d])) {
+      if (!opts.some(([x]) => x === v)) opts.push([v, s.discipline ? label : `${label} (${d})`]);
+    }
+  }
+  return opts;
+}
+
 // Redigering: notat på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
 function editSession(s) {
   const groups = exerciseGroups(s);
@@ -846,9 +868,13 @@ function editSession(s) {
       <div class="field-row">
         <label class="field"><span class="field-label"><strong>Tid</strong> <span class="meta">(min)</span></span>
           <input id="edit-duration" type="number" inputmode="numeric" min="1" value="${s.duration_min ?? ""}"></label>
+        ${s.type === "klatring" ? `
+        <label class="field"><span class="field-label"><strong>Klatretype</strong></span>
+          <select id="edit-climb">${climbOptions(s).map(([v, label]) =>
+            `<option value="${v}" ${v === (s.climb_focus || "") ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : `
         <label class="field"><span class="field-label"><strong>Hvor hardt</strong></span>
           <select id="edit-intensity">${["", "rolig", "moderat", "hard"].map((v) =>
-            `<option value="${v}" ${v === (s.intensity || "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
+            `<option value="${v}" ${v === (s.intensity || "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>`}
       </div>
       <label class="field"><span class="field-label"><strong>Notater</strong></span>
         <textarea id="edit-session-notes" rows="4" placeholder="Hvordan føltes økta? Søvn, form, tanker …">${esc(s.notes || "")}</textarea></label>
@@ -877,8 +903,14 @@ function editSession(s) {
     if (sessionNotes !== (s.notes || "")) changes.notes = sessionNotes;
     const duration = $("#edit-duration").value ? Number($("#edit-duration").value) : null;
     if (duration !== (s.duration_min ?? null)) changes.duration_min = duration;
-    const intensity = $("#edit-intensity").value || null;
-    if (intensity !== (s.intensity || null)) changes.intensity = intensity;
+    if ($("#edit-intensity")) {
+      const intensity = $("#edit-intensity").value || null;
+      if (intensity !== (s.intensity || null)) changes.intensity = intensity;
+    }
+    if ($("#edit-climb")) {
+      const focus = $("#edit-climb").value || null;
+      if (focus !== (s.climb_focus || null)) changes.climb_focus = focus;
+    }
     if (Object.keys(changes).length) {
       calls.push(api(`/api/sessions/${s.id}`, { method: "PATCH", body: JSON.stringify(changes) }));
       Object.assign(s, changes);

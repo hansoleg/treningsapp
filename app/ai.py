@@ -41,8 +41,8 @@ class Session(BaseModel):
                                    "'Tøying', 'Tau: 7a-prosjekt'. Ikke kontekst som 'etter løping'.")
     duration_min: Optional[int] = Field(None, description="Varighet i minutter. Anslå grovt hvis den ikke er oppgitt.")
     intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
-        None, description="Hvor hard økta var totalt, for alle økttyper: rolig (lett, prat-tempo, teknikk, "
-                          "vedlikehold), moderat (jevnt anstrengende), hard (nær maks, intervaller, prosjekt)")
+        None, description="Hvor hard økta var totalt, for alle økttyper unntatt klatring (der brukes climb_focus): "
+                          "rolig (lett, prat-tempo, vedlikehold), moderat (jevnt anstrengende), hard (nær maks, intervaller)")
     rpe: Optional[int] = Field(None, description="Opplevd anstrengelse 1–10, bare hvis brukeren antyder det")
     notes: Optional[str] = None
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter

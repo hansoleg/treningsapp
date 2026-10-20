@@ -204,11 +204,12 @@ class SessionUpdate(BaseModel):
     notes: str | None = None
     duration_min: int | None = None
     intensity: Literal["rolig", "moderat", "hard"] | None = None
+    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
 
 
 @app.patch("/api/sessions/{session_id}")
 def session_update(session_id: int, req: SessionUpdate) -> dict:
-    """Endre notater, tid eller hardhet på en økt. Bare feltene som sendes, endres."""
+    """Endre notater, tid, hardhet eller klatretype på en økt. Bare feltene som sendes, endres."""
     fields = req.model_dump(exclude_unset=True)
     if "notes" in fields:
         fields["notes"] = (fields["notes"] or "").strip() or None

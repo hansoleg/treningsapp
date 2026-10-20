@@ -421,7 +421,7 @@ def mark_report_sent(week_start: str) -> None:
 
 def update_session(session_id: int, fields: dict) -> bool:
     """Endre enkeltfelt på en økt (notater, tid, hardhet)."""
-    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "intensity")}
+    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "intensity", "climb_focus")}
     if not fields:
         return False
     with connect() as conn:

@@ -45,7 +45,8 @@ gjerne med en nyttig kommentar (f.eks. ny rekord eller progresjon siden sist).
 "3x5 100kg" = sets=3, reps=5, weight_kg=100.
 - Sett weight_mode: ekstra (ekstravekt på kroppsvekt: hang, pull-ups, dips), total (stang/manualer), \
 trukket (kg målt på Lattice/Tindeq e.l.).
-- Sett alltid duration_min og intensity (rolig/moderat/hard) på alle økter. Mangler varighet, anslå grovt \
+- Sett alltid duration_min på alle økter, og intensity (rolig/moderat/hard) på alle unntatt klatring – \
+der er climb_focus nok. Mangler varighet, anslå grovt \
 ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 - Gjenbruk eksisterende øvelsesnavn når det er samme øvelse, så progresjon kan spores. \
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
