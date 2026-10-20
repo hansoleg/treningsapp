@@ -61,9 +61,10 @@ bulder), brett (Moon, Kilter, Tension; max_grade i brettets gradering), volum (t
 hard = harde intervaller/terskel+/hard motbakke; sett alltid en av dem), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
 tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene.
 - Mobilitet/tøying/yoga: egen økt med type "mobilitet" og duration_min, også når den kom etter en annen økt.
-- No hangs / lifts (Lattice, Tindeq e.l.) er fingervedlikehold, ikke maks-trening: type "vedlikehold", \
-tittel "No hangs". Løftene kan logges som øvelser (weight_mode trukket) for dagboka, men det som følges \
-opp er hvor ofte det gjøres per uke, ikke vekten.
+- No hangs er fingervedlikehold: type "vedlikehold", tittel "No hangs". Øvelsene kan logges for dagboka, \
+men det som følges opp er hvor ofte det gjøres per uke, ikke vekten.
+- Lifts på Lattice/Tindeq er fingerstyrketrening, ikke vedlikehold: type "fingerbrett", øvelser med \
+weight_mode "trukket", så progresjonen i kg følges.
 - Brukerens senter: fransk grad på tau (6a … 8a), fargegrader på buldring, fra lett til tungt: \
 hvit, grønn, blå, gul, rød, svart. Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
