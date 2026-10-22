@@ -491,11 +491,12 @@ function sparkline(points) {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb, endu, load] = await Promise.all(
-    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load")]);
+  const [rows, climb, endu, load, tests] = await Promise.all(
+    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load"), api("/api/tests")]);
   climbData = climb;
   enduranceData = endu;
-  const climbHtml = loadCard(load) + climbingCards(climb) + enduranceCards(endu);
+  testData = tests;
+  const climbHtml = loadCard(load) + climbingCards(climb) + enduranceCards(endu) + testsCard(tests);
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
@@ -700,6 +701,57 @@ function openEndurance() {
       ${stackedBars(e.weeks, (w) => ({ hm: w.elevation_m }), ["hm"], () => "sh-kond-2", " hm")}
       <p class="meta">Møllemotbakker regnes om til høydemeter: fart × tid × stigning.</p></div>
     <p class="hint">Løping, fjellturer og ski. Økter uten oppgitt tid er anslått.</p>`);
+}
+
+// ---------- Tester (testbatteriet) ----------
+// Få, standardiserte tester hver 6.–8. uke. Styrke vises i % av kroppsvekt og hvilken buldregrad
+// klatrere med den styrken typisk har. Vurderingen gjør treneren.
+
+let testData = null;
+
+function testValue(t, r) {
+  if (t.kind === "hr") return `${r.result} slag/min`;
+  const v = String(r.result).replace(".", ",");
+  return t.kind === "added" ? `${r.result >= 0 ? "+" : ""}${v} kg` : `${v} kg`;
+}
+
+function testsCard(tests) {
+  const done = tests.filter((t) => t.results.length);
+  const askBtn = `<button class="secondary" id="assess-btn">Be treneren om en formvurdering</button>`;
+  if (!done.length) {
+    return `<div class="card"><span class="tag">tester</span>
+      <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, lift, pull-up, kritisk kraft og mølletest
+      hver 6.–8. uke gjør at treneren kan si hva du er sterk og svak på for graden din.
+      Si f.eks. «sett opp en testdag» i chatten.</p></div>${askBtn}`;
+  }
+  return `<h2 class="section-title">Tester</h2><div class="card">${done.map((t) => {
+    const r = t.results.at(-1), prev = t.results.at(-2);
+    const facts = [testValue(t, r), r.rel != null ? `${r.rel} %` : "", formatDate(r.date)].filter(Boolean).join(" · ");
+    let delta = `<span class="delta flat"></span>`;
+    if (prev) {
+      const d = Math.round((r.result - prev.result) * 10) / 10;
+      const better = t.kind === "hr" ? d < 0 : d > 0;
+      const unit = t.kind === "hr" ? "" : " kg";
+      delta = d === 0 ? `<span class="delta flat">± 0</span>`
+        : `<span class="delta ${better ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${String(Math.abs(d)).replace(".", ",")}${unit}</span>`;
+    }
+    return `<button class="progress-row" data-test="${t.key}">
+      <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
+        ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
+  }).join("")}</div>${askBtn}
+  <p class="hint">% = av kroppsvekt. «Typisk for» er snittet blant klatrere (menn) med samme styrke – et grovt anslag.</p>`;
+}
+
+function openTest(key) {
+  const t = testData?.find((x) => x.key === key);
+  if (!t) return;
+  const rows = [...t.results].reverse();
+  openSheet(t.title, `
+    <div class="card"><table>${rows.map((r) => `<tr><td>${esc(formatDate(r.date))}</td><td>
+      <strong>${esc(testValue(t, r))}</strong>${r.rel != null ? ` · ${r.rel} % av kroppsvekt` : ""}
+      ${r.bodyweight_kg ? `<div class="meta">kroppsvekt ${String(r.bodyweight_kg).replace(".", ",")} kg${r.typical ? ` · typisk for ${esc(r.typical)}` : ""}</div>` : ""}
+      ${r.notes ? `<div class="ex-note">${esc(r.notes)}</div>` : ""}</td></tr>`).join("")}</table></div>
+    <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p></div>`);
 }
 
 // ---------- Mine øvelser ----------
@@ -932,6 +984,13 @@ document.addEventListener("click", (e) => {
   const climbCard = e.target.closest("[data-climb]");
   if (climbCard) return openClimbing(climbCard.dataset.climb);
   if (e.target.closest("#endurance-card")) return openEndurance();
+  const test = e.target.closest("[data-test]");
+  if (test) return openTest(test.dataset.test);
+  if (e.target.closest("#assess-btn")) {
+    showView("chat");
+    input.value = "Kan du gjøre en formvurdering av meg? Hva er jeg sterk og svak på for nivået mitt, og hva bør jeg prioritere?";
+    return sendMessage();
+  }
   const ex = e.target.closest("[data-exercise]");
   if (ex) return openProgress(ex.dataset.exercise);
   const card = e.target.closest("[data-edit-session]");

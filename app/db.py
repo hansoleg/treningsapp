@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS plan_items (
 );
 CREATE INDEX IF NOT EXISTS idx_plan_week ON plan_items(week_start);
 
+-- Testbatteriet (se benchmarks.py): ett resultat per test og dato
+CREATE TABLE IF NOT EXISTS tests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    date          TEXT NOT NULL,
+    test          TEXT NOT NULL,           -- maxhang, lift, pullup, cf, molle
+    result        REAL NOT NULL,           -- kg (ekstra eller trukket) eller puls
+    bodyweight_kg REAL,                    -- kroppsvekt den dagen, for % av kroppsvekt
+    notes         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Ukesrapporter (e-postene), så vi ikke sender samme uke to ganger
 CREATE TABLE IF NOT EXISTS weekly_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -498,3 +509,29 @@ def set_profile_section(key: str, content: str) -> None:
         conn.execute("""INSERT INTO athlete_profile (key, content, updated_at) VALUES (?, ?, datetime('now'))
                         ON CONFLICT(key) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at""",
                      (key, content))
+
+
+# ---------- Testbatteriet ----------
+
+def list_tests() -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM tests ORDER BY date, id")]
+
+
+def add_test(row: dict) -> int:
+    with connect() as conn:
+        return conn.execute("INSERT INTO tests (date, test, result, bodyweight_kg, notes) VALUES (?, ?, ?, ?, ?)",
+                            (row["date"], row["test"], row["result"], row.get("bodyweight_kg"),
+                             row.get("notes"))).lastrowid
+
+
+def latest_bodyweight() -> float | None:
+    with connect() as conn:
+        row = conn.execute("""SELECT bodyweight_kg FROM tests WHERE bodyweight_kg IS NOT NULL
+                              ORDER BY date DESC, id DESC LIMIT 1""").fetchone()
+        return row["bodyweight_kg"] if row else None
+
+
+def delete_test(test_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM tests WHERE id = ?", (test_id,)).rowcount > 0

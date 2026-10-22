@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, climbing, db, endurance, load, planning, profile, progression
+from . import ai, benchmarks, climbing, db, endurance, load, planning, profile, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -82,6 +82,10 @@ og fjern det som ikke stemmer lenger.
 - Mangler viktige seksjoner, still 1–2 spørsmål når det passer naturlig (ikke midt i logging). Ber brukeren \
 om en bli-kjent-samtale: gå gjennom seksjonene som mangler eller er tynne, få spørsmål om gangen, og lagre \
 underveis.
+- Testbatteriet (max hang, lift, pull-up, kritisk kraft, mølletest) lagres med log_test, med dato og \
+kroppsvekt – i tillegg til at testøkta logges som vanlig økt. Følg protokollen nøyaktig (håndboka kap. 9), ellers \
+kan resultatene ikke sammenlignes. Ber brukeren om en formvurdering, gjør den etter kap. 9 og lagre konklusjonen \
+i styrker_svakheter.
 - Bruk profilen aktivt: individualiser rådene – prioriter svakhetene som betyr mest for målet, ta hensyn til \
 skader og rammer, og foreslå en test når nivået i noe viktig er ukjent.
 
@@ -242,6 +246,38 @@ def tool_exercise_history(args: ExerciseHistoryInput):
     return "\n".join(lines), []
 
 
+class LogTestInput(BaseModel):
+    date: str = Field(description="YYYY-MM-DD")
+    test: Literal["maxhang", "lift", "pullup", "cf", "molle"]
+    result: float = Field(description="maxhang/pullup: ekstravekt i kg (negativ ved trinse); lift/cf: kg trukket; "
+                                      "molle: snittpuls")
+    bodyweight_kg: Optional[float] = Field(None, description="Kroppsvekt den dagen. Utelatt = siste kjente")
+    notes: Optional[str] = Field(None, description="Avvik fra protokollen, begge hender, form på dagen e.l.")
+
+
+class DeleteTestInput(BaseModel):
+    test_id: int
+
+
+def tool_log_test(args: LogTestInput):
+    row = args.model_dump()
+    if row["bodyweight_kg"] is None:
+        row["bodyweight_kg"] = db.latest_bodyweight()
+    row["id"] = db.add_test(row)
+    t = benchmarks.TESTS[args.test]
+    r = benchmarks.enrich(row)
+    text = benchmarks.fmt_result(t, r)
+    if row["bodyweight_kg"] is None and t["kind"] != "hr":
+        text += " Mangler kroppsvekt, så % av kroppsvekt kan ikke regnes ut – spør brukeren."
+    return f"Lagret: {text}", [{"kind": "note", "text": f"📏 Test: {t['title']} – " + text.split(": ", 1)[1]}]
+
+
+def tool_delete_test(args: DeleteTestInput):
+    if not db.delete_test(args.test_id):
+        raise ToolError(f"Fant ingen test med id {args.test_id}")
+    return "Slettet.", [{"kind": "note", "text": "🗑 Testresultat slettet"}]
+
+
 def tool_update_profile(args: UpdateProfileInput):
     db.set_profile_section(args.section, args.content.strip())
     title = dict((k, t) for k, t, _ in profile.SECTIONS)[args.section]
@@ -369,6 +405,10 @@ TOOLS: dict[str, Tool] = {
         "Oppdater en seksjon i utøverprofilen (erstatter hele seksjonen). Seksjonene: "
         + "; ".join(f"{k} = {hint}" for k, _, hint in profile.SECTIONS),
         UpdateProfileInput, tool_update_profile),
+    "log_test": Tool("Lagre et resultat fra testbatteriet. Protokoller: "
+                     + "; ".join(f"{k} = {t['title']}: {t['protocol']}" for k, t in benchmarks.TESTS.items()),
+                     LogTestInput, tool_log_test),
+    "delete_test": Tool("Slette et testresultat (ved retting).", DeleteTestInput, tool_delete_test),
     "add_favorite": Tool("Legg til en øvelse/økt i brukerens favorittliste (Mine øvelser).",
                          AddFavoriteInput, tool_add_favorite),
     "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
@@ -556,6 +596,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     parts.append("\n" + climbing.summary_text(today))
     parts.append(endurance.summary_text(today))
     parts.append(load.summary_text(today))
+    parts.append(benchmarks.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
     parts.append("\nØvelsesnavn brukt før: " + (", ".join(names[:150]) or "(ingen)"))

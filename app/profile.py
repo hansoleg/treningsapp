@@ -15,8 +15,8 @@ SECTIONS = [
      "Pers og typisk nivå: rødpunkt, onsight, buldring – inne og ute, per stil (crimp, overheng, sprekk, "
      "plate, slopers). Med dato for pers."),
     ("tester", "Tester og målinger",
-     "Datert: max hang (f.eks. 20 mm, ekstravekt og tid), lifts (kg), pull-up med vekt, makspuls, "
-     "puls ved rolig/moderat, kroppsvekt."),
+     "Datert, det som ikke er i testbatteriet (som lagres for seg): makspuls, puls ved rolig/moderat, "
+     "andre målinger. Kort oppsummering av siste testrunde."),
     ("styrker_svakheter", "Styrker og svakheter",
      "Hva brukeren er god på, hva som begrenser, hva som unngås. Teknikk, fysikk og mentalt (fall, prøve hardt)."),
     ("skader", "Skader",

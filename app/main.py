@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, chat, climbing, db, endurance, load, profile, progression, report  # noqa: E402
+from . import ai, benchmarks, chat, climbing, db, endurance, load, profile, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -231,6 +231,18 @@ class FavoriteCreate(BaseModel):
     title: str
     type: str | None = None
     details: str | None = None
+
+
+@app.get("/api/tests")
+def tests() -> list[dict]:
+    return benchmarks.overview()
+
+
+@app.delete("/api/tests/{test_id}")
+def delete_test(test_id: int) -> dict:
+    if not db.delete_test(test_id):
+        raise HTTPException(404, "Fant ikke testen")
+    return {"ok": True}
 
 
 @app.get("/api/favorites")

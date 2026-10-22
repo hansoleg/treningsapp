@@ -14,7 +14,7 @@ Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
 | **Gjøremål** | Planen framover, dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Under: *Mine øvelser*, favorittene planen bygges av. |
-| **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), og alle vektøvelser med minigraf og forslag til neste vekt. |
+| **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
 | **Profil** (ikon øverst) | Mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser), bli-kjent-samtale og «Send ukesbrev nå». Alt kan redigeres. |
 
@@ -54,6 +54,7 @@ http://localhost:8000/docs.
 | `app/climbing.py` | Klatring per økt: tid per type og hardeste grad (fransk skala / fargegrader). |
 | `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter), mobilitet og no hangs. |
 | `app/planning.py` | Kontroll av planen (hviledag, tunge fingerøkter tett, bein dagen etter lang tur – også over ukeskifter) og oversikt over planen framover. |
+| `app/benchmarks.py` | Testbatteriet (max hang, lift, pull-up, kritisk kraft, mølletest): protokoller, % av kroppsvekt og referanser for styrke mot grad. |
 | `app/profile.py` | Utøverprofilen: faste seksjoner som treneren holder oppdatert og du kan redigere. |
 | `app/trenerhandbok.md` | Trenerhåndboka: generelle prinsipper for alle typer klatremål. Ligger i treneren sin systemprompt. |
 | `app/load.py` | Belastning (RPE × min) per uke, og forholdet siste 7 dager mot 4-ukers snitt – totalt og for fingrene. |
@@ -89,7 +90,7 @@ utover. Serverloggen viser tokens og pris per melding (`fly logs`).
 
 `sessions` (økter, med klatre- og kondisjonsfelt, RPE) → `exercises` (øvelser/sett) ·
 `plan_items` (planen: dag eller «når som helst», koblet til økta som fullførte dem) · `goals` ·
-`athlete_profile` · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
+`athlete_profile` · `tests` (testbatteriet) · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
 `weekly_reports`. Nye kolonner legges til med migreringer i `db.init_db()`
 ved oppstart, så eksisterende data beholdes.
 
@@ -109,6 +110,7 @@ ved oppstart, så eksisterende data beholdes.
 | GET / POST / PATCH / DELETE | `/api/goals` | Mål (inkl. målprofil i notes) |
 | GET / PUT | `/api/profile[/{key}]` | Utøverprofilen |
 | GET / POST / DELETE | `/api/favorites` | Mine øvelser |
+| GET / DELETE | `/api/tests[/{id}]` | Testbatteriet |
 | POST | `/api/report/send` | Lag og send ukesbrev nå |
 | POST | `/api/cron/weekly` | Kalles av cron-job.org (egen nøkkel) |
 

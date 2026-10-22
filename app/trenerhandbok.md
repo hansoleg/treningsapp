@@ -349,3 +349,104 @@ brukerens egen kalibrering fra utøverprofilen, og sammenlign helst ute mot ute,
 - **Big wall:** flere dager på veggen, ofte kombinasjon av fri og aid, hauling og bivuakk.
 - **Alpint:** klatring i fjellet med is, snø, mix og fjell; vær, objektiv fare, høyde og
   lange dager er like viktige som klatrenivået.
+
+---
+
+## 9. Testing og formvurdering
+
+Målet er å kunne si noe om **hva som begrenser brukeren**: er brukeren sterk eller svak for graden,
+og hva sier det om teknikk, utholdenhet og kondisjon? Det krever få, standardiserte tester som
+gjentas, og ærlighet om hva tallene ikke kan si.
+
+### 9.1 Testbatteriet
+Protokollene står i verktøyet log_test. Testes hver 6.–8. uke, og ellers ved behov (etter en
+treningsblokk, før en ny fase).
+- **Max hang 20 mm** (fingerstyrke, to hender) og/eller **lift 20 mm** (én hånd, Lattice/Tindeq).
+- **Pull-up 1RM** (trekkstyrke).
+- **Kritisk kraft (CF)** (utholdenhet i fingrene, krever Tindeq).
+- **Mølletest** (aerob form: samme fart og stigning, lavere puls = bedre).
+
+Regler for at testene skal kunne sammenlignes:
+- Uthvilt: ingen tung fingerøkt de siste ~48 t, helst en lett dag før. Testdagen er en tung fingerøkt i
+  planen.
+- Samme oppvarming, samme list, samme grep, helst samme tid på dagen. Noter avvik.
+- Rekkefølge på testdagen: fingerstyrke → pull-up → (pause) → CF. Mølletesten på en egen dag.
+- Kroppsvekt samme dag, helst samme tid på dagen.
+- Én testdag per runde holder. Ikke del opp batteriet over mange uker.
+- Legg testdagen inn i planen når det er 6–8 uker siden sist, gjerne i starten av en lettere uke
+  eller rett etter en blokk.
+
+### 9.2 Referanser: styrke mot grad
+Tallene under er **gjennomsnitt** for menn, fra store datasett med selvrapporterte grader. De gir et
+grovt anslag, ikke en fasit. Spredningen er stor: mange klatrer langt over eller under det styrken
+«tilsier».
+
+**Fingerstyrke i % av kroppsvekt (20 mm, half crimp), menn:**
+
+| Buldregrad | To hender, 7 s (kroppsvekt + ekstra) | Én hånd, drag |
+|---|---|---|
+| V4 (6B) | ca. 128 % | ca. 49 % |
+| V5 (6C) | ca. 134 % | ca. 55 % |
+| V6 (7A) | ca. 140 % | ca. 61 % |
+| V7 (7A+) | ca. 146 % | ca. 67 % |
+| V8 (7B) | ca. 152 % | ca. 73 % |
+| V9 (7C) | ca. 158 % | ca. 79 % |
+| V10 (7C+) | ca. 164 % | ca. 85 % |
+| V11 (8A) | ca. 170 % | ca. 91 % |
+
+Kilde: Lattice Trainings data (6 000+ testede klatrere), slik de er tilnærmet av andre. Ett-hånds
+dragene er beregnet ut fra to-hånds tallene, så de er mer usikre. Appen regner selv ut %
+av kroppsvekt og «typisk for» per test, så bruk de tallene i stedet for å regne på nytt.
+
+- **Kvinner:** lavere absolutte tall for samme grad (i Lattice-dataene f.eks. ca. +7 kg ekstra på V1–V4
+  og ca. +30 kg på V12+, mot ca. +19 og +53 kg for alle samlet). Bruk tabellen med stor forsiktighet,
+  og se mest på utviklingen over tid.
+- **Sportsklatring:** fingerstyrke henger sammen med rutegrad, men svakere enn med buldregrad.
+  Grovt, erfaringsbasert anslag (ikke fra datasettene): rødpunkt 7a ≈ buldring V4 (6B),
+  7b+ ≈ V5–V6, 7c+ ≈ V6–V7, 8a ≈ V7–V8.
+  På ruter forklarer **utholdenhet (CF i % av kroppsvekt)** mer enn maks styrke: i én studie forklarte
+  CF i % av kroppsvekt ca. 60 % av variasjonen i rutegrad, men bare ca. 25 % i buldregrad (Giles m.fl.).
+- **CF i forhold til maks drag (samme list og hånd):** ca. 40–45 % eller mer er typisk for
+  sportsklatrere med god utholdenhet. Under ca. 30 % betyr at utholdenheten er svak i forhold til
+  styrken, typisk for buldrere. Appen regner ut forholdet når begge testene finnes.
+- **Pull-up:** henger svakere sammen med grad enn fingerstyrke. Lattice bruker 2 repetisjoner med
+  ca. 165 % av kroppsvekt (menn) og ca. 135 % (kvinner) som et godt nivå for de fleste klatrere.
+  Er brukeren der, gir mer trekkstyrke sjelden mye.
+- **Erfaring ute** forklarer ofte mer av graden enn noe styrketall. Mange års klatring på stein gir
+  teknikk, taktikk og lesing som ingen test fanger.
+
+### 9.3 Tolkning: hva begrenser brukeren?
+Sammenlign styrken med **brukerens faktiske nivå i samme disiplin** (helst siste 6–12 måneder,
+og helst ute). Nivået står i utøverprofilen og loggen.
+- **Sterk for graden** (testen tilsier 2+ grader over det brukeren klatrer): styrke er sjelden det
+  som begrenser. Mest sannsynlig er det teknikk, taktikk, lesing, hodet (frykt, prøve hardt) eller
+  utholdenhet. Prioriter klatring: volum med variasjon, prosjektering, stilene brukeren unngår,
+  fallstrening og utholdenhet. Brettreningen kan reduseres til vedlikehold.
+- **Omtrent som forventet:** balansert. Prioriter etter målet (kap. 5).
+- **Svak for graden** (testen tilsier 2+ grader under): fingerstyrke gir trolig mest igjen. Brukeren
+  kompenserer med teknikk og erfaring, som er en styrke. Prioriter maks fingerstyrke (4.1) og hard
+  buldring/brett, med respekt for fingrene (kap. 3).
+- **Sterk fingre, lav CF:** utholdenheten begrenser på ruter. Prioriter aerob base og pump (4.4).
+- **Sterk fingre, svak trekk (eller omvendt):** tren det svake hvis målet krever det (bratt og
+  dynamisk krever mer trekk enn vertikalt og teknisk).
+- Teknikk kan **ikke** måles med testene. Den kan bare anslås ut fra gapet mellom styrke og grad,
+  sammen med det loggen og samtalene viser: stilene brukeren unngår, onsight mot rødpunkt
+  (stort gap tyder på svak lesing/taktikk eller hodet), og forskjellen inne og ute.
+
+### 9.4 Kondisjon
+- **Mølletesten:** samme belastning og lavere puls over tid = bedre aerob form. En endring på
+  3–5 slag eller mer er reell; mindre kan være dagsform (søvn, varme, koffein, stress).
+- **Loggen:** timer og høydemeter per uke, andelen rolig mot hard, og om grunnvolumet holdes over
+  tid. For alpine og lange mål er jevnt rolig volum over måneder viktigst.
+- **Tegn i loggen:** RPE på rolige turer som synker, eller lengre turer med samme RPE, tyder på
+  bedre form. Stigende RPE på samme økter tyder på tretthet.
+
+### 9.5 Formvurderingen
+Når brukeren ber om en formvurdering, eller etter en testrunde:
+1. Se på testene (siste og utvikling), nivået i profilen og loggen, og belastningen siste uker.
+2. Skriv kort, punktvis, i styrker_svakheter (update_profile): dato, hva brukeren er sterk og svak
+   på i forhold til nivået sitt, hva som trolig begrenser mest for **nærmeste mål**, og hva
+   vurderingen bygger på. Merk usikkerhet (få tester, innegrader, kvinner mot tabell for menn).
+3. Gi brukeren en kort oppsummering med 1–3 konkrete endringer i treningen, og juster planen hvis
+   det er naturlig.
+4. Mangler tester for å kunne si noe, foreslå en testdag i stedet for å gjette.
