@@ -17,12 +17,12 @@ import logging
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Callable, Optional
+from typing import Callable, Literal, Optional
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, climbing, db, endurance, load, planning, progression
+from . import ai, climbing, db, endurance, load, planning, profile, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -73,10 +73,17 @@ hvit, grønn, blå, gul, rød, svart. Ute: fransk grad på tau, Font-grad på bu
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
 Ta hensyn til kommentarer i historikken når du gir råd.
 
-Minne og mål:
+Utøverprofil og mål:
 - Mål (grad, tur, styrke, form) lagres med set_goal og endres med update_goal. Spør etter måldato hvis den mangler.
-- Bruk remember for andre varige fakta: skader, preferanser, utstyr, kroppsvekt, faste dager/rutiner, nåværende nivå.
-- Bruk forget når noe ikke lenger stemmer (og remember den nye versjonen).
+- Utøverprofilen er ditt bilde av brukeren som klatrer (grunnfakta, nivå, tester, styrker/svakheter, skader, \
+rammer, preferanser, notater). Når du lærer noe varig – ny pers, testresultat, skade, svakhet, endrede rammer \
+– oppdater seksjonen med update_profile. Skriv hele seksjonen på nytt: kort, punktvis, dater pers og målinger, \
+og fjern det som ikke stemmer lenger.
+- Mangler viktige seksjoner, still 1–2 spørsmål når det passer naturlig (ikke midt i logging). Ber brukeren \
+om en bli-kjent-samtale: gå gjennom seksjonene som mangler eller er tynne, få spørsmål om gangen, og lagre \
+underveis.
+- Bruk profilen aktivt: individualiser rådene – prioriter svakhetene som betyr mest for målet, ta hensyn til \
+skader og rammer, og foreslå en test når nivået i noe viktig er ukjent.
 
 Planlegging (dagplan for uka):
 - Brukeren vil ha en plan dag for dag: legg punktene på dager (date). Du kan bruke date = null ("når som \
@@ -89,7 +96,7 @@ lettere uke ca. hver 4. uke, og nedtrapping før målet.
 - Restitusjon: minst én ekte hviledag i uka (lett mobilitet/no hangs er greit); tunge fingerøkter (max hangs, \
 lifts, prosjekt, hard buldring, brett, utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
 fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \
-Respekter faste avtaler fra minnet (f.eks. klubbtrening).
+Respekter faste avtaler fra utøverprofilen (f.eks. klubbtrening).
 - set_plan svarer med en automatisk kontroll. Står det regelbrudd der, rett planen med set_plan før du \
 svarer brukeren, med mindre bruddet er et bevisst valg – si i så fall hvorfor.
 - Lag/endre planen med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
@@ -174,12 +181,9 @@ class ExerciseHistoryInput(BaseModel):
     name: str = Field(description="Eksakt øvelsesnavn")
 
 
-class RememberInput(BaseModel):
-    text: str = Field(description="Kort, selvstendig faktum, f.eks. 'Mål: 7B buldring innen mai 2027'")
-
-
-class ForgetInput(BaseModel):
-    memory_id: int
+class UpdateProfileInput(BaseModel):
+    section: Literal["grunnfakta", "niva", "tester", "styrker_svakheter", "skader", "rammer", "preferanser", "notater"]
+    content: str = Field(description="Hele seksjonens nye innhold: kort, punktvis, med dato på pers og målinger")
 
 
 def tool_log_sessions(args: LogSessionsInput):
@@ -238,15 +242,10 @@ def tool_exercise_history(args: ExerciseHistoryInput):
     return "\n".join(lines), []
 
 
-def tool_remember(args: RememberInput):
-    memory_id = db.add_memory(args.text)
-    return f"Lagret som minne {memory_id}", [{"kind": "note", "text": f"🧠 Husker: {args.text}"}]
-
-
-def tool_forget(args: ForgetInput):
-    if not db.delete_memory(args.memory_id):
-        raise ToolError(f"Fant ikke minne {args.memory_id}")
-    return "Glemt.", [{"kind": "note", "text": "🧠 Glemte et minne"}]
+def tool_update_profile(args: UpdateProfileInput):
+    db.set_profile_section(args.section, args.content.strip())
+    title = dict((k, t) for k, t, _ in profile.SECTIONS)[args.section]
+    return "Profilen oppdatert.", [{"kind": "note", "text": f"📇 Profil oppdatert: {title}"}]
 
 
 class SetGoalInput(BaseModel):
@@ -366,8 +365,10 @@ TOOLS: dict[str, Tool] = {
     "get_sessions": Tool("Hente økter i en datoperiode, valgfritt filtrert på type.", GetSessionsInput, tool_get_sessions),
     "get_exercise_history": Tool("All historikk for én øvelse, pluss et regelbasert progresjonsforslag.",
                                  ExerciseHistoryInput, tool_exercise_history),
-    "remember": Tool("Lagre et varig faktum om brukeren i langtidsminnet.", RememberInput, tool_remember),
-    "forget": Tool("Slette et faktum fra langtidsminnet.", ForgetInput, tool_forget),
+    "update_profile": Tool(
+        "Oppdater en seksjon i utøverprofilen (erstatter hele seksjonen). Seksjonene: "
+        + "; ".join(f"{k} = {hint}" for k, _, hint in profile.SECTIONS),
+        UpdateProfileInput, tool_update_profile),
     "add_favorite": Tool("Legg til en øvelse/økt i brukerens favorittliste (Mine øvelser).",
                          AddFavoriteInput, tool_add_favorite),
     "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
@@ -529,19 +530,16 @@ def previous_summaries(current_id: int) -> list[dict]:
 
 def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     """Sammendraget AI-en får i starten av hver samtale."""
-    memories = db.list_memories()
     goals = db.list_goals(active_only=True)
     monday = week_start(today)
     this_week = db.plan_for_week(monday.isoformat())
     next_week = db.plan_for_week((monday + timedelta(days=7)).isoformat())
     recent = db.sessions_between((today - timedelta(days=CONTEXT_DAYS)).isoformat(), today.isoformat())
     names = db.exercise_names()
-    parts = ["<kontekst>", "Aktive mål (id: mål):"]
+    parts = ["<kontekst>", "Utøverprofil:", profile.snapshot_text(), "\nAktive mål (id: mål):"]
     parts += [f"- [{g['id']}] {g['title']} ({g['category']}"
               + (f", innen {g['target_date']}" if g["target_date"] else "") + ")"
               + (f" – {g['notes']}" if g["notes"] else "") for g in goals] or ["(ingen ennå)"]
-    parts.append("\nLagrede fakta om brukeren (id: tekst):")
-    parts += [f"- [{m['id']}] {m['text']}" for m in memories] or ["(ingen ennå)"]
     days_left = 7 - today.weekday()
     parts.append(f"\nUkelista denne uka (uke fra {monday.isoformat()}, {days_left} dager igjen inkl. i dag):")
     parts += [fmt_plan_item(p) for p in this_week] or ["(ingen ukeliste)"]

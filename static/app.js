@@ -1011,36 +1011,41 @@ $("#profile-btn").addEventListener("click", openProfile);
 
 async function openProfile() {
   openSheet("Profil", `<p class="hint">Laster …</p>`);
-  const [memories, allGoals] = await Promise.all([api("/api/memories"), api("/api/goals")]);
+  const [sections, allGoals] = await Promise.all([api("/api/profile"), api("/api/goals")]);
   const goals = allGoals.filter((g) => g.status === "aktiv");
+  const missing = sections.filter((s) => !s.content.trim()).length;
   $("#sheet-body").innerHTML = `
     <h2 class="section-title">Mål</h2>
     <div class="card">
       ${goals.map((g) => `<button class="memory plan-item edit-row" data-edit-goal="${g.id}">
-          <span>${esc(g.title)}${g.target_date ? ` <span class="meta">· ${esc(monthYear(g.target_date))}</span>` : ""}</span>
-          <span class="meta">Endre</span></button>`).join("")}
+          <span>${esc(g.title)}${g.target_date ? ` <span class="meta">· ${esc(monthYear(g.target_date))}</span>` : ""}
+            ${g.notes ? `<span class="meta goal-has-profile">målprofil</span>` : ""}</span>
+          <span class="meta">Åpne</span></button>`).join("")}
       <form class="fav-form" id="add-goal-form">
         <input id="add-goal-input" placeholder="Nytt mål …" autocomplete="off">
         <button class="icon-btn" type="submit" aria-label="Legg til mål"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </form>
     </div>
-    <h2 class="section-title">Dette husker treneren</h2>
+
+    <h2 class="section-title">Utøverprofil</h2>
     <div class="card">
-      ${memories.map((m) => `<button class="memory plan-item edit-row" data-edit-memory="${m.id}">
-          <span>${esc(m.text)}</span><span class="meta">Endre</span></button>`).join("")}
-      <form class="fav-form" id="add-memory-form">
-        <input id="add-memory-input" placeholder="Noe treneren skal huske …" autocomplete="off">
-        <button class="icon-btn" type="submit" aria-label="Legg til"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-      </form>
+      ${sections.map((s) => `<button class="profile-section edit-row" data-edit-section="${s.key}">
+          <div class="profile-head"><strong>${esc(s.title)}</strong><span class="meta">Endre</span></div>
+          ${s.content.trim() ? `<div class="profile-content">${esc(s.content)}</div>`
+                             : `<div class="meta">Ikke fylt ut ennå</div>`}</button>`).join("")}
     </div>
-    <p class="hint">Trykk på en linje for å endre den. Treneren ser endringene neste gang en samtale starter.</p>
+    ${missing ? `<button class="secondary" id="intake-btn">Bli-kjent-samtale med treneren</button>
+      <p class="hint">Treneren stiller noen spørsmål om gangen og fyller ut profilen (${missing} av ${sections.length} deler mangler).</p>`
+      : `<p class="hint">Treneren holder profilen oppdatert når du forteller noe nytt. Du kan også endre den selv.</p>`}
+
     <h2 class="section-title">Ukesbrev</h2>
     <div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
       <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
       <p id="report-status" class="meta"></p></div>`;
 
   const body = $("#sheet-body");
-  // Legg til
+  const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+
   $("#add-goal-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = $("#add-goal-input").value.trim();
@@ -1048,23 +1053,28 @@ async function openProfile() {
     await api("/api/goals", { method: "POST", body: JSON.stringify({ title }) });
     openProfile();
   });
-  $("#add-memory-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const text = $("#add-memory-input").value.trim();
-    if (!text) return;
-    await api("/api/memories", { method: "POST", body: JSON.stringify({ text }) });
-    openProfile();
+
+  // Bli-kjent-samtale: gå til chatten og be treneren starte
+  $("#intake-btn")?.addEventListener("click", () => {
+    closeSheet();
+    showView("chat");
+    input.value = "Kan vi ta en bli-kjent-samtale så du kan fylle ut utøverprofilen min? Still noen få spørsmål om gangen.";
+    sendMessage();
   });
-  // Redigering: linja byttes ut med skrivefelt + Lagre / Avbryt / Slett
+
+  // Mål: tittel, dato og målprofil
   body.querySelectorAll("[data-edit-goal]").forEach((row) => row.addEventListener("click", () => {
     const g = goals.find((x) => x.id === Number(row.dataset.editGoal));
     row.outerHTML = `<form class="edit-form plan-item" id="edit-goal-form">
         <input id="edit-goal-title" value="${esc(g.title)}" aria-label="Mål">
         <label class="meta">Måldato <input id="edit-goal-date" type="date" value="${esc(g.target_date || "")}"></label>
+        <label class="meta" for="edit-goal-notes">Målprofil – hva målet krever (treneren fyller ut)</label>
+        <textarea id="edit-goal-notes" rows="3" placeholder="Ingen målprofil ennå. Be treneren lage en, eller skriv selv.">${esc(g.notes || "")}</textarea>
         <div class="edit-actions"><button class="link-btn danger" type="button" id="del-goal">Slett</button>
           <button class="link-btn" type="button" id="cancel-goal">Avbryt</button>
           <button class="secondary small-btn" type="submit">Lagre</button></div></form>`;
-    $("#edit-goal-title").focus();
+    fit($("#edit-goal-notes"));
+    $("#edit-goal-notes").addEventListener("input", (e) => fit(e.target));
     $("#cancel-goal").addEventListener("click", openProfile);
     $("#del-goal").addEventListener("click", async () => {
       if (!confirm("Slette dette målet?")) return;
@@ -1074,31 +1084,34 @@ async function openProfile() {
     $("#edit-goal-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       await api(`/api/goals/${g.id}`, { method: "PATCH", body: JSON.stringify({
-        title: $("#edit-goal-title").value, target_date: $("#edit-goal-date").value }) });
+        title: $("#edit-goal-title").value, target_date: $("#edit-goal-date").value,
+        notes: $("#edit-goal-notes").value }) });
       openProfile();
     });
   }, { once: true }));
-  body.querySelectorAll("[data-edit-memory]").forEach((row) => row.addEventListener("click", () => {
-    const m = memories.find((x) => x.id === Number(row.dataset.editMemory));
-    row.outerHTML = `<form class="edit-form plan-item" id="edit-memory-form">
-        <textarea id="edit-memory-text" rows="2" aria-label="Minne">${esc(m.text)}</textarea>
-        <div class="edit-actions"><button class="link-btn danger" type="button" id="del-memory">Slett</button>
-          <button class="link-btn" type="button" id="cancel-memory">Avbryt</button>
+
+  // Utøverprofil: rediger én seksjon
+  body.querySelectorAll("[data-edit-section]").forEach((row) => row.addEventListener("click", () => {
+    const sec = sections.find((x) => x.key === row.dataset.editSection);
+    row.outerHTML = `<form class="edit-form profile-section" id="edit-section-form">
+        <strong>${esc(sec.title)}</strong>
+        <span class="meta">${esc(sec.hint)}</span>
+        <textarea id="edit-section-text" rows="3">${esc(sec.content)}</textarea>
+        <div class="edit-actions"><span></span>
+          <button class="link-btn" type="button" id="cancel-section">Avbryt</button>
           <button class="secondary small-btn" type="submit">Lagre</button></div></form>`;
-    const ta = $("#edit-memory-text");
-    ta.style.height = `${ta.scrollHeight + 2}px`;
+    const ta = $("#edit-section-text");
+    fit(ta);
+    ta.addEventListener("input", () => fit(ta));
     ta.focus();
-    $("#cancel-memory").addEventListener("click", openProfile);
-    $("#del-memory").addEventListener("click", async () => {
-      await api(`/api/memories/${m.id}`, { method: "DELETE" });
-      openProfile();
-    });
-    $("#edit-memory-form").addEventListener("submit", async (e) => {
+    $("#cancel-section").addEventListener("click", openProfile);
+    $("#edit-section-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await api(`/api/memories/${m.id}`, { method: "PATCH", body: JSON.stringify({ text: ta.value }) });
+      await api(`/api/profile/${sec.key}`, { method: "PUT", body: JSON.stringify({ content: ta.value }) });
       openProfile();
     });
   }, { once: true }));
+
   $("#send-report-btn").addEventListener("click", async () => {
     const btn = $("#send-report-btn");
     btn.disabled = true;

@@ -55,6 +55,13 @@ CREATE TABLE IF NOT EXISTS exercises (
 CREATE INDEX IF NOT EXISTS idx_exercises_name ON exercises(name);
 CREATE INDEX IF NOT EXISTS idx_sessions_date ON sessions(date);
 
+-- Utøverprofilen: én rad per seksjon (se profile.py)
+CREATE TABLE IF NOT EXISTS athlete_profile (
+    key         TEXT PRIMARY KEY,
+    content     TEXT NOT NULL,
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Mine øvelser: favoritter treneren plukker fra når den lager ukelister
 CREATE TABLE IF NOT EXISTS favorites (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,7 +71,7 @@ CREATE TABLE IF NOT EXISTS favorites (
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Langtidsminne: ting AI-en skal huske som ikke er økter (mål, skader, preferanser)
+-- Gammelt langtidsminne – erstattet av athlete_profile. Beholdes så eldre data ikke går tapt.
 CREATE TABLE IF NOT EXISTS memories (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     text        TEXT NOT NULL,
@@ -263,23 +270,6 @@ def sessions_between(from_date: str, to_date: str, type_: str | None = None) -> 
             s["exercises"] = [dict(r) for r in conn.execute(
                 "SELECT * FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
         return sessions
-
-
-# ---------- Minne ----------
-
-def add_memory(text: str) -> int:
-    with connect() as conn:
-        return conn.execute("INSERT INTO memories (text) VALUES (?)", (text,)).lastrowid
-
-
-def list_memories() -> list[dict]:
-    with connect() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM memories ORDER BY id")]
-
-
-def delete_memory(memory_id: int) -> bool:
-    with connect() as conn:
-        return conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,)).rowcount > 0
 
 
 # ---------- Samtaler ----------
@@ -498,6 +488,13 @@ def set_conversation_summary(conversation_id: int, summary: str) -> None:
         conn.execute("UPDATE conversations SET summary = ? WHERE id = ?", (summary, conversation_id))
 
 
-def update_memory(memory_id: int, text: str) -> bool:
+def profile_rows() -> list[dict]:
     with connect() as conn:
-        return conn.execute("UPDATE memories SET text = ? WHERE id = ?", (text, memory_id)).rowcount > 0
+        return [dict(r) for r in conn.execute("SELECT * FROM athlete_profile")]
+
+
+def set_profile_section(key: str, content: str) -> None:
+    with connect() as conn:
+        conn.execute("""INSERT INTO athlete_profile (key, content, updated_at) VALUES (?, ?, datetime('now'))
+                        ON CONFLICT(key) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at""",
+                     (key, content))

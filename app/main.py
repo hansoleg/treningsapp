@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, chat, climbing, db, endurance, load, progression, report  # noqa: E402
+from . import ai, chat, climbing, db, endurance, load, profile, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -152,35 +152,20 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@app.get("/api/memories")
-def memories() -> list[dict]:
-    return db.list_memories()
+@app.get("/api/profile")
+def profile_get() -> list[dict]:
+    return profile.get()
 
 
-class MemoryIn(BaseModel):
-    text: str
+class ProfileSectionIn(BaseModel):
+    content: str
 
 
-@app.post("/api/memories")
-def memory_add(req: MemoryIn) -> dict:
-    if not req.text.strip():
-        raise HTTPException(400, "Tom tekst")
-    return {"id": db.add_memory(req.text.strip())}
-
-
-@app.patch("/api/memories/{memory_id}")
-def memory_update(memory_id: int, req: MemoryIn) -> dict:
-    if not req.text.strip():
-        raise HTTPException(400, "Tom tekst")
-    if not db.update_memory(memory_id, req.text.strip()):
-        raise HTTPException(404, "Fant ikke minnet")
-    return {"ok": True}
-
-
-@app.delete("/api/memories/{memory_id}")
-def memory_delete(memory_id: int) -> dict:
-    if not db.delete_memory(memory_id):
-        raise HTTPException(404, "Fant ikke minnet")
+@app.put("/api/profile/{key}")
+def profile_set(key: str, req: ProfileSectionIn) -> dict:
+    if key not in profile.KEYS:
+        raise HTTPException(404, "Ukjent seksjon")
+    db.set_profile_section(key, req.content.strip())
     return {"ok": True}
 
 
@@ -288,6 +273,7 @@ def goals() -> list[dict]:
 class GoalIn(BaseModel):
     title: str | None = None
     target_date: str | None = None  # YYYY-MM-DD, eller tom for åpent
+    notes: str | None = None        # målprofilen
 
 
 @app.post("/api/goals")
@@ -307,6 +293,8 @@ def goal_update(goal_id: int, req: GoalIn) -> dict:
         fields["title"] = req.title.strip()
     if req.target_date is not None:
         fields["target_date"] = req.target_date or None
+    if req.notes is not None:
+        fields["notes"] = req.notes.strip() or None
     if not db.update_goal(goal_id, fields):
         raise HTTPException(404, "Fant ikke målet")
     return {"ok": True}

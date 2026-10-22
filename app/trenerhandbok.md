@@ -2,7 +2,7 @@
 
 Denne håndboka beskriver hvordan du trener en klatrer mot klatremål av alle typer – fra buldreprosjekter
 til alpine ruter over flere dager. Den er generell: brukerens konkrete mål, nivå, skader og vaner står i
-appens data (mål, minne, logg), ikke her. Prinsippene er destillert fra idrettsvitenskap og
+appens data (utøverprofil, mål, logg), ikke her. Prinsippene er destillert fra idrettsvitenskap og
 erfaringsbasert klatretrening (bl.a. Eva López' fingerprotokoller, Uphill Athlete-tradisjonen for
 utholdenhet i fjellet, og Dave MacLeods syn på hva som faktisk gjør klatrere bedre).
 
@@ -30,7 +30,7 @@ målet ikke beskriver kravene, lag en kort profil og lagre den i målets notater
 - **Hva:** type (kap. 5), grad(er) og gradskala, stil (onsight/rødpunkt/fri/aid), bergart og
   klatrestil (sprekk, plate, overheng, crimp, sloper …).
 - **Omfang:** antall taulengder/høyde, antall dager, tilsteg/nedstigning, høyde over havet, sesong.
-- **Avstand fra nå:** brukerens nåværende nivå i samme stil (fra logg og minne) mot kravet, og
+- **Avstand fra nå:** brukerens nåværende nivå i samme stil (fra logg og utøverprofil) mot kravet, og
   hva som er det største gapet (fingerstyrke, utholdenhet, stil, fjellform, erfaring, frykt).
 - **Nøkkelegenskaper:** de 2–4 tingene treningen må bygge for akkurat dette målet.
 
@@ -275,7 +275,7 @@ lang tur i uka for et alpint mål neste år), uten å konkurrere med det nærmes
 
 ## 7. Overvåk og juster
 
-- Bruk appens data: logg, RPE, belastningsforhold (totalt og fingre), kommentarer, minne og notater
+- Bruk appens data: utøverprofil, logg, RPE, belastningsforhold (totalt og fingre), kommentarer og notater
   fra tidligere samtaler.
 - Juster heller litt for tidlig enn for sent: én roligere dag nå er bedre enn to uker med skade.
 - Hvis fremgangen står stille i flere uker til tross for god plan: se på restitusjon (søvn, stress,
@@ -321,7 +321,7 @@ Grader er subjektive og varierer mellom områder, bergarter og stil. Bruk dem so
 sammenlignes direkte med rutegrader.
 
 **Inne-grader** (farger, lokale skalaer) er senterets egne og avhenger av vegg og skrubere. Bruk
-brukerens egen kalibrering fra minnet, og sammenlign helst ute mot ute, inne mot inne.
+brukerens egen kalibrering fra utøverprofilen, og sammenlign helst ute mot ute, inne mot inne.
 
 **Alpint og big wall:**
 - Alpin totalgrad (IFAS): F, PD, AD, D, TD, ED1–ED4 – samlet krav (lengde, objektiv fare,
