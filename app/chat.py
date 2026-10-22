@@ -14,6 +14,7 @@ kort sammendrag (lagrede fakta + siste to uker) i starten av hver samtale.
 import hashlib
 import json
 import logging
+from pathlib import Path
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Optional
@@ -124,6 +125,15 @@ restitusjon. Si fra hvis fordelingen er skjev.
 - Ta hensyn til lagrede skader og nylig belastning. Ved smerte i fingre/ledd: vær konservativ, \
 og anbefal fysioterapeut ved vedvarende plager.
 - Vær konkret: øvelse, sett, vekt, hvile."""
+
+
+# Trenerhåndboka: generelle prinsipper for å trene mot alle typer klatremål (app/trenerhandbok.md).
+# Ligger i systemprompten, så den caches og koster lite per melding. Endres den, starter en ny
+# samtale automatisk (PROMPT_VERSION).
+HANDBOOK = (Path(__file__).resolve().parent / "trenerhandbok.md").read_text()
+SYSTEM_PROMPT += (
+    "\n\nFølg trenerhåndboka under når du planlegger, gir råd og vurderer mål. Den er generell; "
+    "brukerens egne mål, nivå og historikk står i konteksten og i verktøyene.\n\n" + HANDBOOK)
 
 
 # ---------- Verktøyene ----------
