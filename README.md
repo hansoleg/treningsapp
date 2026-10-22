@@ -47,7 +47,7 @@ http://localhost:8000/docs.
 | Fil | Ansvar |
 |---|---|
 | `app/main.py` | HTTP-endepunkter, innlogging, strømming (SSE). Tynt lag over de andre modulene. |
-| `app/chat.py` | Treneren: systemprompt, verktøy, agent-løkka, samtaleminne og avkrysning i gjøremål. |
+| `app/chat.py` | Treneren: systemprompt (med håndboka), verktøy, agent-løkka og samtaleminne. |
 | `app/ai.py` | Modellvalg, API-klient og datamodellen for en økt (Pydantic). |
 | `app/db.py` | SQL-skjema, migreringer og alle spørringer. |
 | `app/progression.py` | Vektprogresjon: toppsett per dag, forslag til neste vekt, visning av vekttype. |
