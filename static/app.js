@@ -458,13 +458,13 @@ async function loadWeek() {
     let badge = "";
     if (p === firstReady) badge = `<span class="tag today-tag">i dag</span>`;
     else if (p.date && !st) badge = `<span class="meta">${esc(fixedDay(p.date))}</span>`;
-    const preview = detailsPreview(p.details || "");
+    const preview = planPreview(p);
     return `<button class="plan-item ${waiting ? "waiting" : ""}" data-plan-item="${p.id}">
       <span class="prio">${n}</span>
       <div class="plan-main"><div class="title">${esc(p.title)} ${badge}</div>
         ${waiting ? `<div class="wait-note">${esc(waitText(p))}</div>` : ""}
         ${preview ? `<div class="details preview">${esc(preview)}</div>` : ""}</div>
-      ${p.details ? `<span class="chev">›</span>` : ""}</button>`;
+      <span class="chev">›</span></button>`;
   };
   planItems = Object.fromEntries(week.plan.map((p) => [p.id, { ...p, wait: waitText(p), today: p === firstReady }]));
 
@@ -477,41 +477,51 @@ async function loadWeek() {
   $("#week-list").innerHTML = html;
 }
 
-// Én økt i lista, som et ryddig ark. Beskrivelsen skrives av treneren med én linje per del:
-// "Pull-ups: 3×6 +8 kg" blir en rad (navn + innhold), "Oppvarming:" en overskrift, annet en kort tekst.
+// Én økt i lista som et ark. Treneren fyller ut økta strukturert (varighet, intensitet, øvelser
+// del for del, tips), så arket blir likt bygd opp hver gang. Eldre punkter har bare fritekst.
 let planItems = {};
+const SECTIONS = [["oppvarming", "Oppvarming"], ["hoveddel", "Hoveddel"], ["avslutning", "Avslutning"]];
 
-function detailsHtml(text) {
-  const lines = text.split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
-  if (lines.length === 1 && lines[0].length > 120) {
-    // Gammel stil: én lang tekst. Del den på setninger så den blir lettere å lese.
-    return `<div class="card">${lines[0].split(/(?<=\.)\s+/).map((s) => `<p class="plan-note">${esc(s)}</p>`).join("")}</div>`;
-  }
-  let html = "", rows = [];
-  const flush = () => { if (rows.length) html += `<div class="card plan-rows">${rows.join("")}</div>`; rows = []; };
-  for (const l of lines) {
-    const m = l.match(/^([^:]{1,40}):\s*(.*)$/);
-    if (m && !m[2]) { flush(); html += `<h3 class="sub">${esc(m[1])}</h3>`; }
-    else if (m) rows.push(`<div class="plan-row"><span class="plan-row-name">${esc(m[1])}</span><span class="plan-row-what">${esc(m[2])}</span></div>`);
-    else rows.push(`<p class="plan-note">${esc(l)}</p>`);
-  }
-  flush();
-  return html;
+const tipLines = (text) => (text || "").split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
+
+// Forhåndsvisning i lista: øvelsene i hoveddelen, ellers varighet/intensitet, ellers første tips.
+function planPreview(p) {
+  const main = p.exercises.filter((e) => e.section !== "oppvarming" && e.section !== "avslutning");
+  if (main.length) return main.map((e) => e.name).join(" · ");
+  const meta = [p.duration_min ? `${p.duration_min} min` : "", p.intensity || ""].filter(Boolean).join(" · ");
+  return meta || tipLines(p.details)[0] || "";
 }
 
-// Forhåndsvisning i lista: navnene på øvelsene ("Pull-ups · Skulderpress · …"), ellers første linje.
-function detailsPreview(text) {
-  const lines = text.split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
-  const names = lines.map((l) => l.match(/^([^:]{1,40}):\s*(.+)$/)?.[1]).filter(Boolean);
-  return names.length >= 2 ? names.join(" · ") : lines.find((l) => !/:$/.test(l)) || "";
+function planSheetHtml(p) {
+  const status = p.today ? `<span class="tag today-tag">i dag</span>` : p.wait ? `<span class="meta">${esc(p.wait)}</span>` : "";
+  let html = `<div class="session-head"><span class="tag">${esc(p.type)}</span>${status}</div>`;
+  const facts = [p.duration_min ? `≈ ${p.duration_min} min` : "", p.intensity || ""].filter(Boolean);
+  if (facts.length) html += `<div class="plan-facts">${facts.map((f) => `<span>${esc(f)}</span>`).join("")}</div>`;
+  for (const [key, label] of SECTIONS) {
+    const exs = p.exercises.filter((e) => (e.section || "hoveddel") === key);
+    if (!exs.length) continue;
+    html += `<h3 class="sub">${label}</h3><div class="card plan-exercises">${exs.map((e) => {
+      const sub = [e.load, e.rest ? `${e.rest} pause` : ""].filter(Boolean).join(" · ");
+      return `<div class="pex"><div class="pex-top"><span class="pex-name">${esc(e.name)}</span>
+          ${e.amount ? `<span class="pex-amount">${esc(e.amount)}</span>` : ""}</div>
+        ${sub ? `<div class="pex-sub">${esc(sub)}</div>` : ""}
+        ${e.notes ? `<div class="pex-note">${esc(e.notes)}</div>` : ""}</div>`;
+    }).join("")}</div>`;
+  }
+  // Tips og hensyn. Eldre punkter uten øvelser: fritekst delt opp i punkter.
+  let tips = tipLines(p.details);
+  if (!p.exercises.length && tips.length === 1) tips = tips[0].split(/(?<=\.)\s+/).filter(Boolean);
+  if (tips.length) {
+    html += `<h3 class="sub">${p.exercises.length ? "Husk" : "Innhold"}</h3>
+      <div class="card"><ul class="plan-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
+  }
+  if (!p.exercises.length && !tips.length && !facts.length) html += `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`;
+  return html;
 }
 
 function openPlanItem(id) {
   const p = planItems[id];
-  if (!p) return;
-  const status = p.today ? `<span class="tag today-tag">i dag</span>` : p.wait ? `<span class="meta">${esc(p.wait)}</span>` : "";
-  openSheet(p.title, `<div class="session-head"><span class="tag">${esc(p.type)}</span>${status}</div>
-    ${p.details ? detailsHtml(p.details) : `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`}`);
+  if (p) openSheet(p.title, planSheetHtml(p));
 }
 
 // ---------- Ark (glir opp fra bunnen) ----------

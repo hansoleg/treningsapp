@@ -5,6 +5,7 @@ Pythons innebygde sqlite3-modul og skriver SQL selv, slik at du ser
 nøyaktig hva som skjer – ingen ORM-magi.
 """
 
+import json
 import os
 import sqlite3
 from datetime import date, timedelta
@@ -97,7 +98,10 @@ CREATE TABLE IF NOT EXISTS plan_items (
     date        TEXT,                      -- planlagt dag (YYYY-MM-DD), eller NULL = når som helst i uka
     type        TEXT NOT NULL,
     title       TEXT NOT NULL,
-    details     TEXT,                      -- konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-tips
+    details     TEXT,                      -- tips og hensyn, én per linje
+    duration_min INTEGER,
+    intensity   TEXT,
+    exercises_json TEXT,                   -- innholdet del for del (se PlannedExercise i chat.py)
     sort        INTEGER NOT NULL DEFAULT 0,
     session_id  INTEGER REFERENCES sessions(id) ON DELETE SET NULL,  -- økta som fullførte punktet
     done_manual INTEGER NOT NULL DEFAULT 0,  -- krysset av for hånd
@@ -169,7 +173,8 @@ def init_db() -> None:
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT"})
-        add_missing_columns(conn, "plan_items", {"date": "TEXT"})
+        add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
+                                                 "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
@@ -370,8 +375,11 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
                         WHERE week_start = ? AND session_id IS NULL AND done_manual = 0""", (week_start,))
         kept = conn.execute("SELECT COUNT(*) FROM plan_items WHERE week_start = ?", (week_start,)).fetchone()[0]
         ids = [conn.execute(
-            "INSERT INTO plan_items (week_start, date, type, title, details, sort) VALUES (?, ?, ?, ?, ?, ?)",
-            (week_start, i.get("date"), i["type"], i["title"], i.get("details"), kept + n)).lastrowid
+            """INSERT INTO plan_items (week_start, date, type, title, details, duration_min, intensity,
+                                       exercises_json, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (week_start, i.get("date"), i["type"], i["title"], i.get("details"), i.get("duration_min"),
+             i.get("intensity"), json.dumps(i["exercises"], ensure_ascii=False) if i.get("exercises") else None,
+             kept + n)).lastrowid
             for n, i in enumerate(items)]
         return ids, kept
 
@@ -379,11 +387,14 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
 def plan_for_week(week_start: str) -> list[dict]:
     """Ukelisten i prioritert rekkefølge, med status: done og (hvis koblet) økta som fullførte punktet."""
     with connect() as conn:
-        return [dict(r) for r in conn.execute(
+        rows = [dict(r) for r in conn.execute(
             """SELECT p.*, (p.session_id IS NOT NULL OR p.done_manual = 1) AS done,
                       s.date AS session_date, s.title AS session_title
                FROM plan_items p LEFT JOIN sessions s ON s.id = p.session_id
                WHERE p.week_start = ? ORDER BY p.sort, p.id""", (week_start,))]
+    for r in rows:
+        r["exercises"] = json.loads(r.pop("exercises_json") or "[]")
+    return rows
 
 
 def link_plan_item(item_id: int, session_id: int) -> bool:

@@ -113,10 +113,9 @@ Foreslår du noe som ikke står der, si kort fra. Endre lista med add_favorite/u
 når brukeren ber om det.
 - Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
-- Skriv konkret innhold i details med faktiske tall fra historikken, som linjer (\n), ikke løpende tekst: \
-én linje per øvelse eller del på formen "Navn: innhold" (f.eks. "Pull-ups: 3×6 +8 kg, 3 min pause"). \
-Overskrifter som egen linje som slutter med kolon ("Oppvarming:", "Hoveddel:"). Hensyn og tips som korte \
-linjer uten kolon, til slutt. Første linje vises som forhåndsvisning i lista, så gjør den informativ.
+- Hver økt fylles ut strukturert: duration_min, intensity, og exercises del for del (oppvarming, hoveddel, \
+avslutning) med mengde, belastning og pause – faktiske tall fra historikken. Hensyn og tips går i details, \
+kort, én per linje. Appen viser dette som et ryddig ark når brukeren trykker på økta.
 - Når du logger, vurder om økta fullfører et åpent punkt, også om den ble gjort litt annerledes \
 (f.eks. moderat i stedet for rolig løpetur). Da sett plan_item_id. Er økta noe annet eller ekstra, la \
 plan_item_id være tom. Siden lista ikke har dager, trenger den sjelden endres; gjør det bare når prioritetene \
@@ -307,11 +306,27 @@ class UpdateGoalInput(BaseModel):
     notes: Optional[str] = None
 
 
+class PlannedExercise(BaseModel):
+    """Én del av en planlagt økt. Tekstfelt (ikke tall), så de kan romme spenn som '4–5 forsøk'."""
+    section: Literal["oppvarming", "hoveddel", "avslutning"] = "hoveddel"
+    name: str = Field(description="F.eks. 'Pull-ups', 'Prosjektforsøk', 'Lett klatring', 'Intervaller'")
+    amount: Optional[str] = Field(None, description="Mengde: '3×6', '6×10 s', '4–5 forsøk', '20 min', '4×4 min'")
+    load: Optional[str] = Field(None, description="Belastning: '+8 kg', '12,5 kg', '40 kg trukket', '7b+', 'puls < 150'")
+    rest: Optional[str] = Field(None, description="Pause mellom sett/forsøk: '3 min', 'full hvile'")
+    notes: Optional[str] = Field(None, description="Kort hensyn for akkurat denne øvelsen")
+
+
 class PlannedItem(BaseModel):
     date: Optional[str] = Field(None, description="Bare for faste avtaler: YYYY-MM-DD. Ellers null")
     type: ai.SessionType
     title: str = Field(description="Kort, f.eks. 'Max hangs + pull'")
-    details: Optional[str] = Field(None, description="Konkret innhold: øvelser, sett, vekt, hvile, rekkefølge-hensyn")
+    duration_min: Optional[int] = Field(None, description="Omtrentlig varighet for hele økta")
+    intensity: Optional[Literal["rolig", "moderat", "hard"]] = None
+    exercises: list[PlannedExercise] = Field(default_factory=list, description=(
+        "Innholdet, del for del i rekkefølge. Bruk for alle økter med mer enn én del (styrke, fingerbrett, "
+        "klatring med oppvarming + hoveddel, intervaller). Tom for enkle økter som 'Rolig løpetur 45 min'."))
+    details: Optional[str] = Field(None, description=(
+        "Korte tips og hensyn for økta, én per linje (\\n), f.eks. 'Ikke dagen før prosjekt'. Ikke øvelser her."))
 
 
 class SetPlanInput(BaseModel):
@@ -512,7 +527,15 @@ def fmt_plan_item(p: dict) -> str:
         status = "åpen"
     fixed = f" (fast: {WEEKDAYS[date.fromisoformat(p['date']).weekday()]} {p['date']})" if p.get("date") else ""
     line = f"[{p['id']}] {p['type']} «{p['title']}»{fixed} ({status})"
-    return line + (f" | {p['details']}" if p.get("details") else "")
+    meta = [f"{p['duration_min']} min" if p.get("duration_min") else None, p.get("intensity")]
+    if any(meta):
+        line += " " + ", ".join(m for m in meta if m)
+    if p.get("exercises"):
+        line += " | " + "; ".join(
+            f"{e['section'][:4]}. {e['name']} " + " ".join(e[k] for k in ("amount", "load") if e.get(k))
+            + (f" ({e['rest']} pause)" if e.get("rest") else "") + (f" [{e['notes']}]" if e.get("notes") else "")
+            for e in p["exercises"])
+    return line + (f" | tips: {p['details']}" if p.get("details") else "")
 
 
 def week_start(d: date) -> date:
