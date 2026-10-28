@@ -113,7 +113,10 @@ Foreslår du noe som ikke står der, si kort fra. Endre lista med add_favorite/u
 når brukeren ber om det.
 - Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
-- Skriv konkret innhold i details (øvelser, sett, vekt, hvile) med faktiske tall fra historikken.
+- Skriv konkret innhold i details med faktiske tall fra historikken, som linjer (\n), ikke løpende tekst: \
+én linje per øvelse eller del på formen "Navn: innhold" (f.eks. "Pull-ups: 3×6 +8 kg, 3 min pause"). \
+Overskrifter som egen linje som slutter med kolon ("Oppvarming:", "Hoveddel:"). Hensyn og tips som korte \
+linjer uten kolon, til slutt. Første linje vises som forhåndsvisning i lista, så gjør den informativ.
 - Når du logger, vurder om økta fullfører et åpent punkt, også om den ble gjort litt annerledes \
 (f.eks. moderat i stedet for rolig løpetur). Da sett plan_item_id. Er økta noe annet eller ekstra, la \
 plan_item_id være tom. Siden lista ikke har dager, trenger den sjelden endres; gjør det bare når prioritetene \

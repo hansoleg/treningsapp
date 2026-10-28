@@ -448,18 +448,25 @@ async function loadWeek() {
   const firstReady = open.find((p) => ready[p.id]?.ready);
   const fixedDay = (iso) => new Date(iso + "T12:00").toLocaleDateString("no-NO", { weekday: "short", day: "numeric", month: "numeric" });
 
+  const waitText = (p) => {
+    const st = ready[p.id];
+    return st && !st.ready ? `${p.date ? "Fast dag:" : "Tidligst"} ${st.note}` : "";
+  };
   const itemRow = (p, n) => {
     const st = ready[p.id];
     const waiting = st && !st.ready;
     let badge = "";
     if (p === firstReady) badge = `<span class="tag today-tag">i dag</span>`;
     else if (p.date && !st) badge = `<span class="meta">${esc(fixedDay(p.date))}</span>`;
-    return `<div class="plan-item ${waiting ? "waiting" : ""}">
+    const preview = detailsPreview(p.details || "");
+    return `<button class="plan-item ${waiting ? "waiting" : ""}" data-plan-item="${p.id}">
       <span class="prio">${n}</span>
       <div class="plan-main"><div class="title">${esc(p.title)} ${badge}</div>
-        ${waiting ? `<div class="wait-note">${p.date ? "Fast dag:" : "Tidligst"} ${esc(st.note)}</div>` : ""}
-        ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
+        ${waiting ? `<div class="wait-note">${esc(waitText(p))}</div>` : ""}
+        ${preview ? `<div class="details preview">${esc(preview)}</div>` : ""}</div>
+      ${p.details ? `<span class="chev">›</span>` : ""}</button>`;
   };
+  planItems = Object.fromEntries(week.plan.map((p) => [p.id, { ...p, wait: waitText(p), today: p === firstReady }]));
 
   let html = week.readiness?.rest_hint ? `<div class="card rest-hint">${esc(week.readiness.rest_hint)}</div>` : "";
   if (open.length) html += `<div class="card">${open.map((p, i) => itemRow(p, i + 1)).join("")}</div>`;
@@ -468,6 +475,43 @@ async function loadWeek() {
   else if (open.length) html += `<p class="hint">Viktigst øverst. Gjør dem i den rekkefølgen som passer deg – det som må vente på restitusjon, står med «tidligst».</p>`;
   else html += `<p class="hint">Alt på lista er gjort denne uka.</p>`;
   $("#week-list").innerHTML = html;
+}
+
+// Én økt i lista, som et ryddig ark. Beskrivelsen skrives av treneren med én linje per del:
+// "Pull-ups: 3×6 +8 kg" blir en rad (navn + innhold), "Oppvarming:" en overskrift, annet en kort tekst.
+let planItems = {};
+
+function detailsHtml(text) {
+  const lines = text.split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
+  if (lines.length === 1 && lines[0].length > 120) {
+    // Gammel stil: én lang tekst. Del den på setninger så den blir lettere å lese.
+    return `<div class="card">${lines[0].split(/(?<=\.)\s+/).map((s) => `<p class="plan-note">${esc(s)}</p>`).join("")}</div>`;
+  }
+  let html = "", rows = [];
+  const flush = () => { if (rows.length) html += `<div class="card plan-rows">${rows.join("")}</div>`; rows = []; };
+  for (const l of lines) {
+    const m = l.match(/^([^:]{1,40}):\s*(.*)$/);
+    if (m && !m[2]) { flush(); html += `<h3 class="sub">${esc(m[1])}</h3>`; }
+    else if (m) rows.push(`<div class="plan-row"><span class="plan-row-name">${esc(m[1])}</span><span class="plan-row-what">${esc(m[2])}</span></div>`);
+    else rows.push(`<p class="plan-note">${esc(l)}</p>`);
+  }
+  flush();
+  return html;
+}
+
+// Forhåndsvisning i lista: navnene på øvelsene ("Pull-ups · Skulderpress · …"), ellers første linje.
+function detailsPreview(text) {
+  const lines = text.split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
+  const names = lines.map((l) => l.match(/^([^:]{1,40}):\s*(.+)$/)?.[1]).filter(Boolean);
+  return names.length >= 2 ? names.join(" · ") : lines.find((l) => !/:$/.test(l)) || "";
+}
+
+function openPlanItem(id) {
+  const p = planItems[id];
+  if (!p) return;
+  const status = p.today ? `<span class="tag today-tag">i dag</span>` : p.wait ? `<span class="meta">${esc(p.wait)}</span>` : "";
+  openSheet(p.title, `<div class="session-head"><span class="tag">${esc(p.type)}</span>${status}</div>
+    ${p.details ? detailsHtml(p.details) : `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`}`);
 }
 
 // ---------- Ark (glir opp fra bunnen) ----------
@@ -997,6 +1041,8 @@ document.addEventListener("click", (e) => {
   const climbCard = e.target.closest("[data-climb]");
   if (climbCard) return openClimbing(climbCard.dataset.climb);
   if (e.target.closest("#endurance-card")) return openEndurance();
+  const planItem = e.target.closest("[data-plan-item]");
+  if (planItem) return openPlanItem(Number(planItem.dataset.planItem));
   const test = e.target.closest("[data-test]");
   if (test) return openTest(test.dataset.test);
   if (e.target.closest("#assess-btn")) {
