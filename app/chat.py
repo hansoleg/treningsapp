@@ -248,9 +248,11 @@ def tool_exercise_history(args: ExerciseHistoryInput):
 
 class LogTestInput(BaseModel):
     date: str = Field(description="YYYY-MM-DD")
-    test: Literal["maxhang", "lift", "pullup", "cf", "molle"]
-    result: float = Field(description="maxhang/pullup: ekstravekt i kg (negativ ved trinse); lift/cf: kg trukket; "
-                                      "molle: snittpuls")
+    test: Literal["maxhang", "mx22_hc", "mx22_drag", "lift", "pullup", "cf", "molle"]
+    result: Optional[float] = Field(None, description="maxhang/pullup: ekstravekt i kg (negativ ved trinse); "
+                                    "lift/cf: kg trukket; molle: snittpuls. Utelates for tester per hånd")
+    right_kg: Optional[float] = Field(None, description="mx22_hc/mx22_drag: beste drag høyre hånd (kg)")
+    left_kg: Optional[float] = Field(None, description="mx22_hc/mx22_drag: beste drag venstre hånd (kg)")
     bodyweight_kg: Optional[float] = Field(None, description="Kroppsvekt den dagen. Utelatt = siste kjente")
     notes: Optional[str] = Field(None, description="Avvik fra protokollen, begge hender, form på dagen e.l.")
 
@@ -261,10 +263,16 @@ class DeleteTestInput(BaseModel):
 
 def tool_log_test(args: LogTestInput):
     row = args.model_dump()
+    t = benchmarks.TESTS[args.test]
+    if t.get("hands"):
+        if args.right_kg is None or args.left_kg is None:
+            raise ToolError(f"{t['title']} trenger både right_kg og left_kg")
+        row["result"] = round((args.right_kg + args.left_kg) / 2, 1)
+    elif args.result is None:
+        raise ToolError("result mangler")
     if row["bodyweight_kg"] is None:
         row["bodyweight_kg"] = db.latest_bodyweight()
     row["id"] = db.add_test(row)
-    t = benchmarks.TESTS[args.test]
     r = benchmarks.enrich(row)
     text = benchmarks.fmt_result(t, r)
     if row["bodyweight_kg"] is None and t["kind"] != "hr":

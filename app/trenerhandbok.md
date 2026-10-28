@@ -361,7 +361,9 @@ gjentas, og ærlighet om hva tallene ikke kan si.
 ### 9.1 Testbatteriet
 Protokollene står i verktøyet log_test. Testes hver 6.–8. uke, og ellers ved behov (etter en
 treningsblokk, før en ny fase).
-- **Max hang 20 mm** (fingerstyrke, to hender) og/eller **lift 20 mm** (én hånd, Lattice/Tindeq).
+- **Fingerstyrke per hånd på Lattice MXEdge Lift, kant MX22:** half crimp og drag, høyre og venstre.
+  Dette er hovedtesten for fingerstyrke når brukeren har den. Alternativt max hang 20 mm (to hender)
+  eller lift på flat 20 mm.
 - **Pull-up 1RM** (trekkstyrke).
 - **Kritisk kraft (CF)** (utholdenhet i fingrene, krever Tindeq).
 - **Mølletest** (aerob form: samme fart og stigning, lavere puls = bedre).
@@ -393,6 +395,13 @@ grovt anslag, ikke en fasit. Spredningen er stor: mange klatrer langt over eller
 | V9 (7C) | ca. 158 % | ca. 79 % |
 | V10 (7C+) | ca. 164 % | ca. 85 % |
 | V11 (8A) | ca. 170 % | ca. 91 % |
+
+- **MX22 er ikke en flat list.** Kanten er avrundet og formet etter fingrene og gir høyere tall. Appen
+  regner half crimp på MX22 om til flat 20 mm (et anslag på ca. 10 %) før den sammenligner med
+  tabellen. Følg utviklingen i rå kg, og bruk sammenligningen med tabellen grovt.
+- **Drag** har ingen referanse. Se på utviklingen, og forholdet drag/half crimp (lavt forhold = drag er
+  en svakhet, og drag er ofte viktigere ute på avrundede tak og lommer).
+- **Forskjell mellom hendene** over ca. 10 % er verdt å følge med på (skade, ensidig belastning).
 
 Kilde: Lattice Trainings data (6 000+ testede klatrere), slik de er tilnærmet av andre. Ett-hånds
 dragene er beregnet ut fra to-hånds tallene, så de er mer usikre. Appen regner selv ut %

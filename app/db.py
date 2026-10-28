@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS tests (
     test          TEXT NOT NULL,           -- maxhang, lift, pullup, cf, molle
     result        REAL NOT NULL,           -- kg (ekstra eller trukket) eller puls
     bodyweight_kg REAL,                    -- kroppsvekt den dagen, for % av kroppsvekt
+    right_kg      REAL,                    -- tester per hånd: høyre og venstre (result = snittet)
+    left_kg       REAL,
     notes         TEXT,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -168,6 +170,7 @@ def init_db() -> None:
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT"})
         add_missing_columns(conn, "plan_items", {"date": "TEXT"})
+        add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
@@ -520,9 +523,10 @@ def list_tests() -> list[dict]:
 
 def add_test(row: dict) -> int:
     with connect() as conn:
-        return conn.execute("INSERT INTO tests (date, test, result, bodyweight_kg, notes) VALUES (?, ?, ?, ?, ?)",
+        return conn.execute("""INSERT INTO tests (date, test, result, bodyweight_kg, right_kg, left_kg, notes)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
                             (row["date"], row["test"], row["result"], row.get("bodyweight_kg"),
-                             row.get("notes"))).lastrowid
+                             row.get("right_kg"), row.get("left_kg"), row.get("notes"))).lastrowid
 
 
 def latest_bodyweight() -> float | None:

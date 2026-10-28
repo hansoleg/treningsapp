@@ -9,16 +9,35 @@ from datetime import date
 
 from . import db
 
+# Lattice MXEdge Lift, kanten MX22, er avrundet og formet etter fingrene, og gir høyere tall enn en
+# flat 20 mm list (referansene under er for flat 20 mm). Lattice sier selv at MX18 ofte gir samme
+# tall som en flat 20–22 mm list, og dypere list gir mer kraft (Amca m.fl. 2012). Anslag: MX22 gir
+# ca. 10 % mer enn flat 20 mm. Brukerens egne tester (flat 20 mm 23.10 mot MX22 27.10, half crimp)
+# ga ca. 12 %, men med dagsform inni. Bytt tallet når vi har en ren sammenligning samme dag.
+MX22_TO_FLAT20 = 0.91
+
 # kind: added = ekstravekt på kroppsvekt, pulled = kg målt på Lattice/Tindeq, hr = puls (lavere er bedre)
+# hands: resultat per hånd (høyre/venstre); result = snittet. ref: referansetabell, flat: omregning til flat 20 mm
 TESTS = {
     "maxhang": {
         "title": "Max hang 20 mm", "kind": "added", "unit": "kg ekstra",
         "protocol": "20 mm list, half crimp, to hender, 7 s. Øk vekta til du så vidt klarer 7 s; "
                     "beste av 2–3 forsøk med 3 min pause. Resultat = ekstravekt (negativ ved trinse).",
     },
+    "mx22_hc": {
+        "title": "Half crimp MX22", "kind": "pulled", "unit": "kg", "hands": True,
+        "ref": "lift", "flat": MX22_TO_FLAT20,
+        "protocol": "Lattice MXEdge Lift, kant MX22, half crimp, én hånd, maks drag i 5–7 s. "
+                    "Beste av 2–3 forsøk per hånd, 3 min pause. Resultat = beste for høyre og venstre.",
+    },
+    "mx22_drag": {
+        "title": "Drag MX22", "kind": "pulled", "unit": "kg", "hands": True,
+        "protocol": "Lattice MXEdge Lift, kant MX22, drag (samme fingre hver gang, noter 3 eller 4), én hånd, "
+                    "maks drag i 5–7 s. Beste av 2–3 forsøk per hånd. Resultat = beste for høyre og venstre.",
+    },
     "lift": {
-        "title": "Lift 20 mm (én hånd)", "kind": "pulled", "unit": "kg",
-        "protocol": "Lattice/Tindeq, 20 mm, half crimp, én hånd, maks drag i 5–7 s. "
+        "title": "Lift flat 20 mm", "kind": "pulled", "unit": "kg",
+        "protocol": "Flat 20 mm list (Tindeq e.l.), half crimp, én hånd, maks drag i 5–7 s. "
                     "Beste av 2–3 forsøk per hånd. Resultat = svakeste hånd (begge i notat).",
     },
     "pullup": {
@@ -64,7 +83,7 @@ def relative(test: str, result: float, bodyweight: float | None) -> float | None
 
 def typical_grade(test: str, rel: float | None) -> str | None:
     """Buldregraden der klatrere typisk har denne styrken, f.eks. 'V7 (7A+)'."""
-    table = REFERENCE.get(test)
+    table = REFERENCE.get(TESTS[test].get("ref", test))
     if not table or rel is None:
         return None
     grades = sorted(table)
@@ -77,8 +96,14 @@ def typical_grade(test: str, rel: float | None) -> str | None:
 
 
 def enrich(r: dict) -> dict:
-    rel = relative(r["test"], r["result"], r["bodyweight_kg"])
-    return {**r, "rel": rel, "typical": typical_grade(r["test"], rel)}
+    """Legger til % av kroppsvekt og typisk grad. MX22 regnes om til flat 20 mm før sammenligning."""
+    t = TESTS[r["test"]]
+    flat = round(r["result"] * t["flat"], 1) if t.get("flat") else None
+    rel = relative(r["test"], flat if flat is not None else r["result"], r["bodyweight_kg"])
+    hands = [r.get("right_kg"), r.get("left_kg")]
+    asym = (round(abs(hands[0] - hands[1]) / max(hands) * 100) if all(hands) else None)
+    return {**r, "flat_kg": flat, "rel": rel, "asym": asym,
+            "typical": typical_grade(r["test"], rel) if t.get("ref", r["test"]) in REFERENCE else None}
 
 
 def overview() -> list[dict]:
@@ -90,7 +115,12 @@ def overview() -> list[dict]:
 def fmt_result(t: dict, r: dict) -> str:
     unit = t["unit"].replace("kg ekstra", "kg")
     value = f"{r['result']:+g} {unit}" if t["kind"] == "added" else f"{r['result']:g} {unit}"
-    extra = [f"{r['rel']} % av kroppsvekt" if r["rel"] is not None else None,
+    if r.get("right_kg") and r.get("left_kg"):
+        value = (f"snitt {r['result']:g} {unit} (høyre {r['right_kg']:g}, venstre {r['left_kg']:g}, "
+                 f"forskjell {r['asym']} %)")
+    extra = [f"≈ {r['flat_kg']:g} kg på flat 20 mm" if r.get("flat_kg") else None,
+             f"{r['rel']} % av kroppsvekt" + (" omregnet" if r.get("flat_kg") else "")
+             if r["rel"] is not None else None,
              f"kroppsvekt {r['bodyweight_kg']:g} kg" if r["bodyweight_kg"] and t["kind"] != "hr" else None,
              f"typisk for {r['typical']}" if r["typical"] else None]
     line = f"#{r['id']} {r['date']}: {value} (" + ", ".join(e for e in extra if e) + ")"
@@ -113,6 +143,10 @@ def summary_text(today: date) -> str:
         lines.append(f"- {t['title']}: " + "; ".join(fmt_result(t, r) for r in t["results"][-3:]))
     # Utholdenhet mot maks: CF som andel av maks drag (samme hånd/list), hvis begge finnes
     lift = next((t["results"][-1] for t in tests if t["key"] == "lift" and t["results"]), None)
+    hc = next((t["results"][-1] for t in tests if t["key"] == "mx22_hc" and t["results"]), None)
+    drag = next((t["results"][-1] for t in tests if t["key"] == "mx22_drag" and t["results"]), None)
+    if hc and drag:
+        lines.append(f"- Drag / half crimp på MX22: {round(drag['result'] / hc['result'] * 100)} %")
     cf = next((t["results"][-1] for t in tests if t["key"] == "cf" and t["results"]), None)
     if lift and cf and lift["result"]:
         lines.append(f"- CF / maks drag: {round(cf['result'] / lift['result'] * 100)} % "

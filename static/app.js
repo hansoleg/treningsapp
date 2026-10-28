@@ -709,9 +709,12 @@ function openEndurance() {
 
 let testData = null;
 
+const num = (n) => String(n).replace(".", ",");
+
 function testValue(t, r) {
   if (t.kind === "hr") return `${r.result} slag/min`;
-  const v = String(r.result).replace(".", ",");
+  if (r.right_kg != null && r.left_kg != null) return `H ${num(r.right_kg)} · V ${num(r.left_kg)} kg`;
+  const v = num(r.result);
   return t.kind === "added" ? `${r.result >= 0 ? "+" : ""}${v} kg` : `${v} kg`;
 }
 
@@ -739,7 +742,8 @@ function testsCard(tests) {
       <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
         ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
   }).join("")}</div>${askBtn}
-  <p class="hint">% = av kroppsvekt. «Typisk for» er snittet blant klatrere (menn) med samme styrke – et grovt anslag.</p>`;
+  <p class="hint">% = av kroppsvekt. «Typisk for» er snittet blant klatrere (menn) med samme styrke – et grovt anslag.
+  MX22 regnes om til flat 20 mm først.</p>`;
 }
 
 function openTest(key) {
@@ -748,10 +752,15 @@ function openTest(key) {
   const rows = [...t.results].reverse();
   openSheet(t.title, `
     <div class="card"><table>${rows.map((r) => `<tr><td>${esc(formatDate(r.date))}</td><td>
-      <strong>${esc(testValue(t, r))}</strong>${r.rel != null ? ` · ${r.rel} % av kroppsvekt` : ""}
-      ${r.bodyweight_kg ? `<div class="meta">kroppsvekt ${String(r.bodyweight_kg).replace(".", ",")} kg${r.typical ? ` · typisk for ${esc(r.typical)}` : ""}</div>` : ""}
+      <strong>${esc(testValue(t, r))}</strong>${r.right_kg != null ? ` · snitt ${num(r.result)} kg` : ""}
+      ${r.flat_kg ? `<div class="meta">≈ ${num(r.flat_kg)} kg på flat 20 mm${r.rel != null ? ` · ${r.rel} % av kroppsvekt` : ""}</div>`
+        : r.rel != null ? `<div class="meta">${r.rel} % av kroppsvekt</div>` : ""}
+      ${r.asym ? `<div class="meta">forskjell mellom hendene ${r.asym} %</div>` : ""}
+      ${r.bodyweight_kg ? `<div class="meta">kroppsvekt ${num(r.bodyweight_kg)} kg${r.typical ? ` · typisk for ${esc(r.typical)}` : ""}</div>` : ""}
       ${r.notes ? `<div class="ex-note">${esc(r.notes)}</div>` : ""}</td></tr>`).join("")}</table></div>
-    <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p></div>`);
+    <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p>
+      ${t.flat ? `<p class="meta">MX22-kanten er avrundet og formet etter fingrene, og gir høyere tall enn en flat list.
+        Før sammenligning med andre klatrere regnes resultatet om til flat 20 mm (× ${num(t.flat)}, et anslag).</p>` : ""}</div>`);
 }
 
 // ---------- Mine øvelser ----------
