@@ -264,9 +264,10 @@ men behold intensiteten med korte, kvalitetsrike økter. Ikke prøv å bli mye s
 **Lettere uke** ca. hver 3.–4. uke, og etter et stort mål (overgang: 1–3 uker med variert,
 lystbetont aktivitet før neste oppbygging).
 
-**Ukestruktur:** sett de viktigste økta(e)ne først (den viktigste klatreøkta, tung fingerøkt), og
-fordel resten rundt dem med restitusjon i tankene (kap. 2 og 3). Minst én hviledag. Lette økter
-(mobilitet, rolig kondisjon, no hangs) kan fylle hull. Unngå at hver uke blir en kopi av den forrige.
+**Ukestruktur:** ukelista er prioritert, uten faste dager. Øverst de viktigste økta(e)ne for målet
+(den viktigste klatreøkta, tung fingerøkt), nederst det som kan droppes hvis uka blir travel. Ikke
+flere økter enn at det blir plass til restitusjon (kap. 2 og 3) og minst én hviledag. Lette økter
+(mobilitet, rolig kondisjon, no hangs) fyller hull. Unngå at hver uke blir en kopi av den forrige.
 
 **Flere mål:** nærmeste mål styrer. Mål langt fram påvirker bare grunntreningen (f.eks. én rolig
 lang tur i uka for et alpint mål neste år), uten å konkurrere med det nærmeste målets nøkkeløkter.

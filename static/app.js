@@ -433,35 +433,40 @@ async function loadPlan() {
 }
 
 async function loadWeek() {
-  // Planen framover: i dag og resten av uka (fortiden står i Logg). Ingen avkrysning – du forteller
-  // treneren hva du gjorde, og punkter treneren har koblet til en logget økt vises som "gjort".
-  const todayIso = isoDate(new Date());
+  // Ukelista i prioritert rekkefølge, uten faste dager. For denne uka viser appen hva som passer i dag
+  // (regnet ut fra loggen): det øverste klare punktet er dagens forslag, resten står med «tidligst …».
   const thisMonday = mondayOf(new Date());
   if (currentMonday < thisMonday) currentMonday = thisMonday;
   const isThisWeek = isoDate(currentMonday) === isoDate(thisMonday);
   $("#prev-week").style.visibility = isThisWeek ? "hidden" : "visible";
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
   const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
+  const ready = week.readiness?.items || {};
 
-  const itemRow = (p) => `<div class="plan-item ${p.session_id ? "done" : ""}">
-      <div><div class="title">${esc(p.title)}${p.session_id ? ` <span class="meta">· gjort</span>` : ""}</div>
-        ${p.details && !p.session_id ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
+  const open = week.plan.filter((p) => !p.done);
+  const done = week.plan.filter((p) => p.done);
+  const firstReady = open.find((p) => ready[p.id]?.ready);
+  const fixedDay = (iso) => new Date(iso + "T12:00").toLocaleDateString("no-NO", { weekday: "short", day: "numeric", month: "numeric" });
 
-  let days = "";
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(currentMonday, i), iso = isoDate(d);
-    if (iso < todayIso) continue;
-    const items = week.plan.filter((p) => p.date === iso);
-    const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
-    days += `<div class="diary-day ${iso === todayIso ? "today" : ""}">
-      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${items.map(itemRow).join("") || `<span class="diary-title">Hvile</span>`}</div></div>`;
-  }
+  const itemRow = (p, n) => {
+    const st = ready[p.id];
+    const waiting = st && !st.ready;
+    let badge = "";
+    if (p === firstReady) badge = `<span class="tag today-tag">i dag</span>`;
+    else if (p.date && !st) badge = `<span class="meta">${esc(fixedDay(p.date))}</span>`;
+    return `<div class="plan-item ${waiting ? "waiting" : ""}">
+      <span class="prio">${n}</span>
+      <div class="plan-main"><div class="title">${esc(p.title)} ${badge}</div>
+        ${waiting ? `<div class="wait-note">${p.date ? "Fast dag:" : "Tidligst"} ${esc(st.note)}</div>` : ""}
+        ${p.details ? `<div class="details">${esc(p.details)}</div>` : ""}</div></div>`;
+  };
 
-  let html = `<div class="card diary plan-days">${days}</div>`;
-  const anytime = week.plan.filter((p) => !p.date && !p.session_id);
-  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map(itemRow).join("")}</div>`;
+  let html = week.readiness?.rest_hint ? `<div class="card rest-hint">${esc(week.readiness.rest_hint)}</div>` : "";
+  if (open.length) html += `<div class="card">${open.map((p, i) => itemRow(p, i + 1)).join("")}</div>`;
+  if (done.length) html += `<p class="hint">Gjort denne uka: ${done.map((p) => esc(p.title)).join(" · ")}</p>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
+  else if (open.length) html += `<p class="hint">Viktigst øverst. Gjør dem i den rekkefølgen som passer deg – det som må vente på restitusjon, står med «tidligst».</p>`;
+  else html += `<p class="hint">Alt på lista er gjort denne uka.</p>`;
   $("#week-list").innerHTML = html;
 }
 

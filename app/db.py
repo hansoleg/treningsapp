@@ -377,13 +377,13 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
 
 
 def plan_for_week(week_start: str) -> list[dict]:
-    """Ukelisten med status: done og (hvis koblet) økta som fullførte punktet."""
+    """Ukelisten i prioritert rekkefølge, med status: done og (hvis koblet) økta som fullførte punktet."""
     with connect() as conn:
         return [dict(r) for r in conn.execute(
             """SELECT p.*, (p.session_id IS NOT NULL OR p.done_manual = 1) AS done,
                       s.date AS session_date, s.title AS session_title
                FROM plan_items p LEFT JOIN sessions s ON s.id = p.session_id
-               WHERE p.week_start = ? ORDER BY p.date IS NULL, p.date, p.sort, p.id""", (week_start,))]
+               WHERE p.week_start = ? ORDER BY p.sort, p.id""", (week_start,))]
 
 
 def link_plan_item(item_id: int, session_id: int) -> bool:

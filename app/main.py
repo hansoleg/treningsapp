@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, benchmarks, chat, climbing, db, endurance, load, profile, progression, report  # noqa: E402
+from . import ai, benchmarks, chat, climbing, db, endurance, load, planning, profile, progression, report  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -321,10 +321,12 @@ def goal_delete(goal_id: int) -> dict:
 
 @app.get("/api/week")
 def week(start: str) -> dict:
-    """Uka: planen (med dag, hvis satt) og alle loggede økter. Frontend setter det sammen dag for dag."""
+    """Uka: lista i prioritert rekkefølge. For denne uka også hva som passer i dag."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
+    today = datetime.now(chat.TZ).date()
+    this_week = start == chat.week_start(today).isoformat()
     return {"start": start, "end": end, "plan": db.plan_for_week(start),
-            "sessions": db.sessions_between(start, end)}
+            "readiness": planning.readiness(today) if this_week else None}
 
 
 # ---------- Ukesrapport ----------

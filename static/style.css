@@ -166,6 +166,14 @@ body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 .plan-item .details { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
 .plan-item.done .title { color: var(--muted); }  /* treneren har koblet punktet til en logget økt */
 /* Planen: dagene bruker dagbok-stilen, med punktene for dagen til høyre */
+.plan-item .prio { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 0.78rem; font-weight: 600; background: var(--accent-soft); color: var(--accent); margin-top: 1px; }
+.plan-item .plan-main { flex: 1; min-width: 0; }
+.plan-item.waiting .title, .plan-item.waiting .details { color: var(--muted); }
+.plan-item.waiting .prio { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+.plan-item .wait-note { font-size: 0.85rem; color: var(--muted); margin-top: 2px; font-style: italic; }
+.today-tag { background: var(--accent); color: var(--accent-text); }
+.rest-hint { color: var(--accent); font-weight: 500; }
 .plan-days .plan-item { padding: 4px 0; border-top: none; }
 .plan-days .diary-entries { gap: 6px; }
 .diary-day.today .diary-num, .diary-day.today .diary-wd { color: var(--accent); }

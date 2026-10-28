@@ -13,7 +13,7 @@ Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 | Fane | Innhold |
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
-| **Gjøremål** | Planen framover, dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Under: *Mine øvelser*, favorittene planen bygges av. |
+| **Gjøremål** | Ukelista i prioritert rekkefølge, uten faste dager (bortsett fra faste avtaler). Appen viser hva som passer i dag ut fra loggen (fingre ~48 t, bein etter lang tur) og foreslår hviledag etter mange dager på rad. Under: *Mine øvelser*, favorittene lista bygges av. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
 | **Profil** (ikon øverst) | Mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser), bli-kjent-samtale og «Send ukesbrev nå». Alt kan redigeres. |
@@ -53,7 +53,7 @@ http://localhost:8000/docs.
 | `app/progression.py` | Vektprogresjon: toppsett per dag, forslag til neste vekt, visning av vekttype. |
 | `app/climbing.py` | Klatring per økt: tid per type og hardeste grad (fransk skala / fargegrader). |
 | `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter), mobilitet og no hangs. |
-| `app/planning.py` | Kontroll av planen (hviledag, tunge fingerøkter tett, bein dagen etter lang tur – også over ukeskifter) og oversikt over planen framover. |
+| `app/planning.py` | Ukelista: kontroll når den lagres (plass til hviledag, maks tunge fingerøkter) og hva som passer i dag ut fra loggen. |
 | `app/benchmarks.py` | Testbatteriet (max hang, lift, pull-up, kritisk kraft, mølletest): protokoller, % av kroppsvekt og referanser for styrke mot grad. |
 | `app/profile.py` | Utøverprofilen: faste seksjoner som treneren holder oppdatert og du kan redigere. |
 | `app/trenerhandbok.md` | Trenerhåndboka: generelle prinsipper for alle typer klatremål. Ligger i treneren sin systemprompt. |
