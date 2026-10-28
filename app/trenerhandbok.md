@@ -362,10 +362,10 @@ gjentas, og ærlighet om hva tallene ikke kan si.
 Protokollene står i verktøyet log_test. Testes hver 6.–8. uke, og ellers ved behov (etter en
 treningsblokk, før en ny fase).
 - **Fingerstyrke per hånd på Lattice MXEdge Lift, kant MX22:** half crimp og drag, høyre og venstre.
-  Dette er hovedtesten for fingerstyrke når brukeren har den. I tillegg eller alternativt: max hang
-  20 mm (to hender, f.eks. Beastmaker).
+  Følges over tid. Ikke sammenlignbar med datasettene (avrundet kant).
+- **Max hang 20 mm** (to hender, Beastmaker): testen som sammenlignes med grad (9.2).
 - **Pull-up 1RM** (trekkstyrke).
-- **Kritisk kraft (CF)** (utholdenhet i fingrene, krever Tindeq).
+- **Kritisk kraft (CF)** (utholdenhet i fingrene, Tindeq på MX22, half crimp).
 - **Mølletest** (aerob form: samme fart og stigning, lavere puls = bedre).
 
 Regler for at testene skal kunne sammenlignes:
@@ -385,27 +385,25 @@ grovt anslag, ikke en fasit. Spredningen er stor: mange klatrer langt over eller
 
 **Fingerstyrke i % av kroppsvekt (20 mm, half crimp), menn:**
 
-| Buldregrad | To hender, 7 s (kroppsvekt + ekstra) | Én hånd, drag |
-|---|---|---|
-| V4 (6B) | ca. 128 % | ca. 49 % |
-| V5 (6C) | ca. 134 % | ca. 55 % |
-| V6 (7A) | ca. 140 % | ca. 61 % |
-| V7 (7A+) | ca. 146 % | ca. 67 % |
-| V8 (7B) | ca. 152 % | ca. 73 % |
-| V9 (7C) | ca. 158 % | ca. 79 % |
-| V10 (7C+) | ca. 164 % | ca. 85 % |
-| V11 (8A) | ca. 170 % | ca. 91 % |
+| Buldregrad | Max hang to hender, 7 s (kroppsvekt + ekstra) |
+|---|---|
+| V4 (6B) | ca. 128 % |
+| V5 (6C) | ca. 134 % |
+| V6 (7A) | ca. 140 % |
+| V7 (7A+) | ca. 146 % |
+| V8 (7B) | ca. 152 % |
+| V9 (7C) | ca. 158 % |
+| V10 (7C+) | ca. 164 % |
+| V11 (8A) | ca. 170 % |
 
-- **MX22 er ikke en flat list.** Kanten er avrundet og formet etter fingrene og gir høyere tall. Appen
-  regner om til flat 20 mm med faktorer kalibrert på brukeren (half crimp ca. ×0,90, drag ca. ×0,69)
-  før den sammenligner med tabellen. Følg utviklingen i rå kg, og bruk sammenligningen grovt.
-- **Drag** har ingen referanse. Se på utviklingen og forholdet drag/half crimp, helst omregnet til flat
-  list: på MX22 ser drag sterkere ut enn det er på flate, skarpe tak. Lavt forhold = drag er en
-  svakhet, og det åpne grepet er viktig ute (avrundede tak, slopers, lommer).
+- **MX22-testene** (half crimp og drag per hånd) sammenlignes ikke med tabellen: kanten er avrundet og
+  gir høyere tall enn en flat list. Bruk dem til utvikling over tid og forskjell mellom hendene.
+- **Drag** har ingen referanse. Se på utviklingen og forholdet drag/half crimp. Den avrundede MX22-kanten
+  hjelper drag mer enn half crimp, så på flate, skarpe tak er drag svakere enn forholdet tilsier.
+  Det åpne grepet er viktig ute (avrundede tak, slopers, lommer).
 - **Forskjell mellom hendene** over ca. 10 % er verdt å følge med på (skade, ensidig belastning).
 
-Kilde: Lattice Trainings data (6 000+ testede klatrere), slik de er tilnærmet av andre. Ett-hånds
-dragene er beregnet ut fra to-hånds tallene, så de er mer usikre. Appen regner selv ut %
+Kilde: Lattice Trainings data (6 000+ testede klatrere), slik de er tilnærmet av andre. Appen regner selv ut %
 av kroppsvekt og «typisk for» per test, så bruk de tallene i stedet for å regne på nytt.
 
 - **Kvinner:** lavere absolutte tall for samme grad (i Lattice-dataene f.eks. ca. +7 kg ekstra på V1–V4

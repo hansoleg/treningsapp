@@ -726,7 +726,7 @@ function testsCard(tests) {
   const askBtn = `<button class="secondary" id="assess-btn">Be treneren om en formvurdering</button>`;
   if (!done.length) {
     return `<div class="card"><span class="tag">tester</span>
-      <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, lift, pull-up, kritisk kraft og mølletest
+      <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, half crimp og drag på MX22, pull-up, kritisk kraft og mølletest
       hver 6.–8. uke gjør at treneren kan si hva du er sterk og svak på for graden din.
       Si f.eks. «sett opp en testdag» i chatten.</p></div>${askBtn}`;
   }
@@ -745,8 +745,7 @@ function testsCard(tests) {
       <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
         ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
   }).join("")}</div>${askBtn}
-  <p class="hint">% = av kroppsvekt. «Typisk for» er snittet blant klatrere (menn) med samme styrke – et grovt anslag.
-  MX22 regnes om til flat 20 mm først.</p>`;
+  <p class="hint">% = av kroppsvekt. «Typisk for» (max hang 20 mm) er snittet blant klatrere (menn) med samme styrke – et grovt anslag.</p>`;
 }
 
 function openTest(key) {
@@ -756,14 +755,11 @@ function openTest(key) {
   openSheet(t.title, `
     <div class="card"><table>${rows.map((r) => `<tr><td>${esc(formatDate(r.date))}</td><td>
       <strong>${esc(testValue(t, r))}</strong>${r.right_kg != null ? ` · snitt ${num(r.result)} kg` : ""}
-      ${r.flat_kg ? `<div class="meta">≈ ${num(r.flat_kg)} kg på flat 20 mm${r.rel != null ? ` · ${r.rel} % av kroppsvekt` : ""}</div>`
-        : r.rel != null ? `<div class="meta">${r.rel} % av kroppsvekt</div>` : ""}
+      ${r.rel != null ? `<div class="meta">${r.rel} % av kroppsvekt</div>` : ""}
       ${r.asym ? `<div class="meta">forskjell mellom hendene ${r.asym} %</div>` : ""}
       ${r.bodyweight_kg ? `<div class="meta">kroppsvekt ${num(r.bodyweight_kg)} kg${r.typical ? ` · typisk for ${esc(r.typical)}` : ""}</div>` : ""}
       ${r.notes ? `<div class="ex-note">${esc(r.notes)}</div>` : ""}</td></tr>`).join("")}</table></div>
-    <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p>
-      ${t.flat ? `<p class="meta">MX22-kanten er avrundet og formet etter fingrene, og gir høyere tall enn en flat list.
-        Resultatet regnes om til flat 20 mm (× ${num(t.flat)}), kalibrert på dine egne tester på begge lister.</p>` : ""}</div>`);
+    <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p></div>`);
 }
 
 // ---------- Mine øvelser ----------
