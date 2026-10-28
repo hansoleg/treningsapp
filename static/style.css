@@ -7,6 +7,7 @@
   --muted: #6e716a;       /* skifer */
   --border: #e4e2db;
   --accent: #2e6b57;      /* alpin grønn */
+  --alt: #c47a2c;         /* andre linje i grafer (venstre hånd) */
   --accent-soft: rgba(46, 107, 87, 0.1);
   --accent-text: #ffffff;
   --danger: #b3412e;
@@ -22,6 +23,7 @@
     --muted: #9a9d95;
     --border: #2c302d;
     --accent: #5fb596;
+    --alt: #e0a35c;
     --accent-soft: rgba(95, 181, 150, 0.14);
     --accent-text: #0d1a15;
     --danger: #e0715c;
@@ -323,6 +325,10 @@ td:first-child { white-space: nowrap; color: var(--muted); padding-right: 12px; 
 svg.chart { width: 100%; height: auto; display: block; margin-top: 6px; stroke-width: 1; }
 svg.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 svg.chart .dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+svg.chart .line.alt { stroke: var(--alt); }
+svg.chart .dot.alt { fill: var(--alt); }
+.c-main { background: var(--accent); }
+.c-alt { background: var(--alt); }
 svg.chart text { fill: var(--muted); stroke: none; font-size: 11px; }
 svg.chart .grid { stroke: var(--border); }
 

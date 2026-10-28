@@ -99,6 +99,11 @@ def overview(names: list[str], history_for) -> list[dict]:
             continue  # no hangs telles i vedlikeholdskortet, ikke som egne øvelser
         row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
                "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
+        sides = {h["side"] for h in history if h.get("side")}
+        if sides:  # øvelser per hånd: tyngste sett siste dag for hver hånd
+            row["sides"] = {side: top_sets_by_day([h for h in history if h.get("side") == side])[-1]["weight_kg"]
+                            for side in sides if any(h.get("weight_kg") is not None
+                                                     for h in history if h.get("side") == side)}
         if tops:
             top = tops[-1]
             row["last"] = {"weight_kg": top["weight_kg"], "reps": top.get("reps"),

@@ -68,6 +68,7 @@ function monthYear(iso) {
 // Settene i én øvelse som tekst: "6×10s · +12 kg"
 function setsText(e, type = e.type, withNotes = true) {
   const parts = [];
+  if (e.side) parts.push(e.side);
   if (e.sets && e.reps) parts.push(`${e.sets}×${e.reps}`);
   else if (e.sets && e.duration_s) parts.push(`${e.sets}×${e.duration_s}s`);
   else if (e.sets) parts.push(`${e.sets} sett`);
@@ -506,7 +507,9 @@ async function loadProgressList() {
     if (r.last) {
       const l = r.last;
       const reps = l.duration_s ? `${l.sets ? `${l.sets}×` : ""}${l.duration_s}s` : l.reps ? `× ${l.reps}` : "";
-      latest = `${weightText(l.weight_kg, r.name, r.type, r.weight_mode)} ${reps} · ${formatDate(r.last_date)}`;
+      latest = r.sides
+        ? `H ${r.sides["høyre"] ?? "–"} · V ${r.sides["venstre"] ?? "–"} kg${r.weight_mode === "trukket" ? " trukket" : ""} · ${formatDate(r.last_date)}`
+        : `${weightText(l.weight_kg, r.name, r.type, r.weight_mode)} ${reps} · ${formatDate(r.last_date)}`;
       if (r.change_4w != null) {
         const c = r.change_4w;
         delta = c > 0 ? `<span class="delta up">▲ ${c} kg</span>`
@@ -1030,8 +1033,14 @@ async function openProgress(name) {
       <div class="suggestion">${esc(data.suggestion.text)}</div></div>`;
   }
   const tops = topSetsByDay(h);
-  if (tops.length >= 2) {
-    html += `<div class="card"><div class="meta">Tyngste sett per økt</div>${chart(tops)}</div>`;
+  const bySide = ["høyre", "venstre"].map((side) => ({ side, points: topSetsByDay(h.filter((e) => e.side === side)) }))
+    .filter((s) => s.points.length);
+  if (bySide.length && tops.length >= 2) {
+    html += `<div class="card"><div class="meta">Tyngste sett per økt, per hånd</div>
+      ${chart(bySide.map((s, i) => ({ points: s.points, cls: i ? "alt" : "" })))}
+      <div class="legend">${bySide.map((s, i) => `<span><i class="sw ${i ? "c-alt" : "c-main"}"></i>${s.side[0].toUpperCase() + s.side.slice(1)}</span>`).join("")}</div></div>`;
+  } else if (tops.length >= 2) {
+    html += `<div class="card"><div class="meta">Tyngste sett per økt</div>${chart([{ points: tops, cls: "" }])}</div>`;
   } else if (tops.length === 1) {
     html += `<p class="hint">Grafen vises når du har logget øvelsen på minst to dager.</p>`;
   }
@@ -1050,26 +1059,28 @@ async function openProgress(name) {
 }
 
 // Linjegraf i SVG: tyngste sett per økt, med ekte tidsakse (avstand = tid mellom øktene).
-function chart(points) {
+// series: én eller flere linjer [{ points, cls }], f.eks. høyre og venstre hånd.
+function chart(series) {
   const W = 320, H = 170, pad = { l: 44, r: 12, t: 12, b: 26 };
-  const added = isAddedWeight(points[0].name, points[0].type);
-  const ys = points.map((p) => p.weight_kg);
+  const all = series.flatMap((s) => s.points).sort((a, b) => a.date.localeCompare(b.date));
+  const added = isAddedWeight(all[0].name, all[0].type) && all[0].weight_mode !== "trukket";
+  const ys = all.map((p) => p.weight_kg);
   let min = Math.min(...ys), max = Math.max(...ys);
   if (min === max) { min -= 1; max += 1; }
   const t = (p) => new Date(p.date + "T12:00").getTime();
-  const t0 = t(points[0]), t1 = t(points.at(-1));
-  const x = (p) => pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
+  const t0 = t(all[0]), t1 = t(all.at(-1));
+  const x = (p) => t1 === t0 ? (pad.l + W - pad.r) / 2 : pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p)},${y(p.weight_kg)}`).join(" ");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tyngste sett per økt over tid">
     <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(max)}" y2="${y(max)}"/>
     <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(min)}" y2="${y(min)}"/>
     <text x="0" y="${y(max) + 4}">${esc(kg(max, added))}</text>
     <text x="0" y="${y(min) + 4}">${esc(kg(min, added))}</text>
-    <path class="line" d="${path}"/>
-    ${points.map((p) => `<circle class="dot" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4.5"><title>${esc(formatDate(p.date))}: ${esc(kg(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}
-    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
-    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
+    ${series.map(({ points, cls }) => `
+      <path class="line ${cls}" d="${points.map((p, i) => `${i ? "L" : "M"}${x(p)},${y(p.weight_kg)}`).join(" ")}"/>
+      ${points.map((p) => `<circle class="dot ${cls}" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4.5"><title>${esc(formatDate(p.date))}${p.side ? ` (${p.side})` : ""}: ${esc(kg(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}`).join("")}
+    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(all[0].date))}</text>
+    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(all.at(-1).date))}</text>
   </svg>`;
 }
 

@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 """
 
 EXERCISE_FIELDS = [
-    "name", "sets", "reps", "weight_kg", "weight_mode", "duration_s",
+    "name", "side", "sets", "reps", "weight_kg", "weight_mode", "duration_s",
     "edge_mm", "grip", "distance_km", "grade", "notes",
 ]
 
@@ -168,7 +168,7 @@ def init_db() -> None:
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
-        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT"})
+        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT"})
         add_missing_columns(conn, "plan_items", {"date": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)

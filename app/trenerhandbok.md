@@ -362,8 +362,8 @@ gjentas, og ærlighet om hva tallene ikke kan si.
 Protokollene står i verktøyet log_test. Testes hver 6.–8. uke, og ellers ved behov (etter en
 treningsblokk, før en ny fase).
 - **Fingerstyrke per hånd på Lattice MXEdge Lift, kant MX22:** half crimp og drag, høyre og venstre.
-  Dette er hovedtesten for fingerstyrke når brukeren har den. Alternativt max hang 20 mm (to hender)
-  eller lift på flat 20 mm.
+  Dette er hovedtesten for fingerstyrke når brukeren har den. I tillegg eller alternativt: max hang
+  20 mm (to hender, f.eks. Beastmaker).
 - **Pull-up 1RM** (trekkstyrke).
 - **Kritisk kraft (CF)** (utholdenhet i fingrene, krever Tindeq).
 - **Mølletest** (aerob form: samme fart og stigning, lavere puls = bedre).

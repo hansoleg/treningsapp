@@ -67,7 +67,9 @@ tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit
 - No hangs er fingervedlikehold: type "vedlikehold", tittel "No hangs", typisk ca. 10 min, rolig. Øvelsene kan logges for dagboka, \
 men det som følges opp er hvor ofte det gjøres per uke, ikke vekten.
 - Lifts på Lattice/Tindeq er fingerstyrketrening, ikke vedlikehold: type "fingerbrett", tittel "Lifts", \
-øvelser med weight_mode "trukket", så progresjonen i kg følges.
+øvelser med weight_mode "trukket", så progresjonen i kg følges. Brukeren løfter på Lattice MXEdge Lift, kant MX22: \
+øvelsene heter "Half crimp MX22" og "Drag MX22", med side = høyre/venstre (samme navn for begge hender, \
+ikke hånda i navnet). Maks-tester logges med log_test, ikke som egne øvelser.
 - Brukerens senter: fransk grad på tau (6a … 8a), fargegrader på buldring, fra lett til tungt: \
 hvit, grønn, blå, gul, rød, svart. Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
@@ -248,9 +250,9 @@ def tool_exercise_history(args: ExerciseHistoryInput):
 
 class LogTestInput(BaseModel):
     date: str = Field(description="YYYY-MM-DD")
-    test: Literal["maxhang", "mx22_hc", "mx22_drag", "lift", "pullup", "cf", "molle"]
+    test: Literal["maxhang", "mx22_hc", "mx22_drag", "pullup", "cf", "molle"]
     result: Optional[float] = Field(None, description="maxhang/pullup: ekstravekt i kg (negativ ved trinse); "
-                                    "lift/cf: kg trukket; molle: snittpuls. Utelates for tester per hånd")
+                                    "cf: kg trukket; molle: snittpuls. Utelates for tester per hånd")
     right_kg: Optional[float] = Field(None, description="mx22_hc/mx22_drag: beste drag høyre hånd (kg)")
     left_kg: Optional[float] = Field(None, description="mx22_hc/mx22_drag: beste drag venstre hånd (kg)")
     bodyweight_kg: Optional[float] = Field(None, description="Kroppsvekt den dagen. Utelatt = siste kjente")
@@ -468,7 +470,7 @@ def execute_tool(name: str, raw_input: dict) -> tuple[str, list, bool]:
 # ---------- Formatering (kompakt tekst sparer tokens) ----------
 
 def fmt_exercise(e: dict) -> str:
-    parts = [e["name"]]
+    parts = [e["name"] + (f" ({e['side']})" if e.get("side") else "")]
     if e.get("sets") and e.get("reps"):
         parts.append(f"{e['sets']}x{e['reps']}")
     elif e.get("sets") and e.get("duration_s"):

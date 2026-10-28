@@ -27,6 +27,8 @@ class Exercise(BaseModel):
         None, description="ekstra = ekstravekt på kroppsvekt (hang, pull-ups), total = vekt på stang/manual "
                           "(benkpress), trukket = kg trukket på måleverktøy (Lattice, Tindeq)")
     duration_s: Optional[int] = Field(None, description="Varighet per sett i sekunder, f.eks. hengetid")
+    side: Optional[Literal["høyre", "venstre"]] = Field(
+        None, description="Hånd, for øvelser per hånd (lifts). Samme øvelsesnavn for begge hender.")
     edge_mm: Optional[int] = None
     grip: Optional[str] = None
     distance_km: Optional[float] = None

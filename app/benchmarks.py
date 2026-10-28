@@ -21,7 +21,7 @@ MX22_TO_FLAT20 = {"hc": 0.90, "drag": 0.69}
 TESTS = {
     "maxhang": {
         "title": "Max hang 20 mm", "kind": "added", "unit": "kg ekstra",
-        "protocol": "20 mm list, half crimp, to hender, 7 s. Øk vekta til du så vidt klarer 7 s; "
+        "protocol": "20 mm list (Beastmaker), half crimp, to hender, 7 s. Øk vekta til du så vidt klarer 7 s; "
                     "beste av 2–3 forsøk med 3 min pause. Resultat = ekstravekt (negativ ved trinse).",
     },
     "mx22_hc": {
@@ -34,11 +34,6 @@ TESTS = {
         "title": "Drag MX22", "kind": "pulled", "unit": "kg", "hands": True, "flat": MX22_TO_FLAT20["drag"],
         "protocol": "Lattice MXEdge Lift, kant MX22, drag (samme fingre hver gang, noter 3 eller 4), én hånd, "
                     "maks drag i 5–7 s. Beste av 2–3 forsøk per hånd. Resultat = beste for høyre og venstre.",
-    },
-    "lift": {
-        "title": "Lift flat 20 mm", "kind": "pulled", "unit": "kg",
-        "protocol": "Flat 20 mm list (Tindeq e.l.), half crimp, én hånd, maks drag i 5–7 s. "
-                    "Beste av 2–3 forsøk per hånd. Resultat = svakeste hånd (begge i notat).",
     },
     "pullup": {
         "title": "Pull-up 1RM", "kind": "added", "unit": "kg ekstra",
@@ -63,7 +58,7 @@ FONT = {3: "6A", 4: "6B", 5: "6C", 6: "7A", 7: "7A+", 8: "7B", 9: "7C", 10: "7C+
         11: "8A", 12: "8A+", 13: "8B", 14: "8B+", 15: "8C", 16: "8C+", 17: "9A"}
 
 # Typisk styrke (% av kroppsvekt) per buldregrad, menn. Kilde: Lattice Trainings data slik de er
-# tilnærmet av wmgclimbing (2024): to-hånds heng 20 mm 7 s, og én-hånds drag 20 mm.
+# tilnærmet av wmgclimbing (2024): to-hånds heng 20 mm 7 s, og én-hånds drag 20 mm ("lift").
 # Kvinner ligger lavere i absolutte tall; se håndboka.
 REFERENCE = {
     "maxhang": {4: 128, 5: 134, 6: 140, 7: 146, 8: 152, 9: 158, 10: 164, 11: 170},
@@ -141,15 +136,14 @@ def summary_text(today: date) -> str:
             lines.append(f"- {t['title']}: ikke testet")
             continue
         lines.append(f"- {t['title']}: " + "; ".join(fmt_result(t, r) for r in t["results"][-3:]))
-    # Utholdenhet mot maks: CF som andel av maks drag (samme hånd/list), hvis begge finnes
-    lift = next((t["results"][-1] for t in tests if t["key"] == "lift" and t["results"]), None)
     hc = next((t["results"][-1] for t in tests if t["key"] == "mx22_hc" and t["results"]), None)
     drag = next((t["results"][-1] for t in tests if t["key"] == "mx22_drag" and t["results"]), None)
     if hc and drag:
         lines.append(f"- Drag / half crimp: {round(drag['result'] / hc['result'] * 100)} % på MX22, men "
                      f"{round(drag['flat_kg'] / hc['flat_kg'] * 100)} % omregnet til flat 20 mm (der er drag svakere)")
     cf = next((t["results"][-1] for t in tests if t["key"] == "cf" and t["results"]), None)
-    if lift and cf and lift["result"]:
-        lines.append(f"- CF / maks drag: {round(cf['result'] / lift['result'] * 100)} % "
-                     f"(lift {lift['date']}, CF {cf['date']})")
+    # Utholdenhet mot maks: CF (flat 20 mm) som andel av maks half crimp omregnet til flat 20 mm
+    if hc and cf:
+        lines.append(f"- CF / maks half crimp (flat 20 mm): {round(cf['result'] / hc['flat_kg'] * 100)} % "
+                     f"(half crimp {hc['date']}, CF {cf['date']})")
     return "\n".join(lines)
