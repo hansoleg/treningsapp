@@ -10,11 +10,11 @@ from datetime import date
 from . import db
 
 # Lattice MXEdge Lift, kanten MX22, er avrundet og formet etter fingrene, og gir høyere tall enn en
-# flat 20 mm list (referansene under er for flat 20 mm). Lattice sier selv at MX18 ofte gir samme
-# tall som en flat 20–22 mm list, og dypere list gir mer kraft (Amca m.fl. 2012). Anslag: MX22 gir
-# ca. 10 % mer enn flat 20 mm. Brukerens egne tester (flat 20 mm 23.10 mot MX22 27.10, half crimp)
-# ga ca. 12 %, men med dagsform inni. Bytt tallet når vi har en ren sammenligning samme dag.
-MX22_TO_FLAT20 = 0.91
+# flat 20 mm list (referansene under er for flat 20 mm). Faktorene er kalibrert på brukeren selv:
+# samme grep på flat 20 mm (23.10.2026) og MX22 (27.10.2026). Half crimp 45,7 → 51,0 kg (0,90),
+# drag 29,9 → 43,5 kg (0,69): det åpne grepet får mye mer hjelp av den avrundede kanten.
+# Fire dager mellom testene, så dagsform er med. Kalibrer på nytt med begge lister samme dag.
+MX22_TO_FLAT20 = {"hc": 0.90, "drag": 0.69}
 
 # kind: added = ekstravekt på kroppsvekt, pulled = kg målt på Lattice/Tindeq, hr = puls (lavere er bedre)
 # hands: resultat per hånd (høyre/venstre); result = snittet. ref: referansetabell, flat: omregning til flat 20 mm
@@ -26,12 +26,12 @@ TESTS = {
     },
     "mx22_hc": {
         "title": "Half crimp MX22", "kind": "pulled", "unit": "kg", "hands": True,
-        "ref": "lift", "flat": MX22_TO_FLAT20,
+        "ref": "lift", "flat": MX22_TO_FLAT20["hc"],
         "protocol": "Lattice MXEdge Lift, kant MX22, half crimp, én hånd, maks drag i 5–7 s. "
                     "Beste av 2–3 forsøk per hånd, 3 min pause. Resultat = beste for høyre og venstre.",
     },
     "mx22_drag": {
-        "title": "Drag MX22", "kind": "pulled", "unit": "kg", "hands": True,
+        "title": "Drag MX22", "kind": "pulled", "unit": "kg", "hands": True, "flat": MX22_TO_FLAT20["drag"],
         "protocol": "Lattice MXEdge Lift, kant MX22, drag (samme fingre hver gang, noter 3 eller 4), én hånd, "
                     "maks drag i 5–7 s. Beste av 2–3 forsøk per hånd. Resultat = beste for høyre og venstre.",
     },
@@ -146,7 +146,8 @@ def summary_text(today: date) -> str:
     hc = next((t["results"][-1] for t in tests if t["key"] == "mx22_hc" and t["results"]), None)
     drag = next((t["results"][-1] for t in tests if t["key"] == "mx22_drag" and t["results"]), None)
     if hc and drag:
-        lines.append(f"- Drag / half crimp på MX22: {round(drag['result'] / hc['result'] * 100)} %")
+        lines.append(f"- Drag / half crimp: {round(drag['result'] / hc['result'] * 100)} % på MX22, men "
+                     f"{round(drag['flat_kg'] / hc['flat_kg'] * 100)} % omregnet til flat 20 mm (der er drag svakere)")
     cf = next((t["results"][-1] for t in tests if t["key"] == "cf" and t["results"]), None)
     if lift and cf and lift["result"]:
         lines.append(f"- CF / maks drag: {round(cf['result'] / lift['result'] * 100)} % "

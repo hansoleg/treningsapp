@@ -760,7 +760,7 @@ function openTest(key) {
       ${r.notes ? `<div class="ex-note">${esc(r.notes)}</div>` : ""}</td></tr>`).join("")}</table></div>
     <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p>
       ${t.flat ? `<p class="meta">MX22-kanten er avrundet og formet etter fingrene, og gir høyere tall enn en flat list.
-        Før sammenligning med andre klatrere regnes resultatet om til flat 20 mm (× ${num(t.flat)}, et anslag).</p>` : ""}</div>`);
+        Resultatet regnes om til flat 20 mm (× ${num(t.flat)}), kalibrert på dine egne tester på begge lister.</p>` : ""}</div>`);
 }
 
 // ---------- Mine øvelser ----------

@@ -397,10 +397,11 @@ grovt anslag, ikke en fasit. Spredningen er stor: mange klatrer langt over eller
 | V11 (8A) | ca. 170 % | ca. 91 % |
 
 - **MX22 er ikke en flat list.** Kanten er avrundet og formet etter fingrene og gir høyere tall. Appen
-  regner half crimp på MX22 om til flat 20 mm (et anslag på ca. 10 %) før den sammenligner med
-  tabellen. Følg utviklingen i rå kg, og bruk sammenligningen med tabellen grovt.
-- **Drag** har ingen referanse. Se på utviklingen, og forholdet drag/half crimp (lavt forhold = drag er
-  en svakhet, og drag er ofte viktigere ute på avrundede tak og lommer).
+  regner om til flat 20 mm med faktorer kalibrert på brukeren (half crimp ca. ×0,90, drag ca. ×0,69)
+  før den sammenligner med tabellen. Følg utviklingen i rå kg, og bruk sammenligningen grovt.
+- **Drag** har ingen referanse. Se på utviklingen og forholdet drag/half crimp, helst omregnet til flat
+  list: på MX22 ser drag sterkere ut enn det er på flate, skarpe tak. Lavt forhold = drag er en
+  svakhet, og det åpne grepet er viktig ute (avrundede tak, slopers, lommer).
 - **Forskjell mellom hendene** over ca. 10 % er verdt å følge med på (skade, ensidig belastning).
 
 Kilde: Lattice Trainings data (6 000+ testede klatrere), slik de er tilnærmet av andre. Ett-hånds
