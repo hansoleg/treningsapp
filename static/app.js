@@ -1028,9 +1028,9 @@ async function openProgress(name) {
   const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
   const h = data.history;
   let html = "";
-  if (data.suggestion) {
+  if (data.suggestions.length) {
     html += `<div class="card"><div class="meta">Neste gang</div>
-      <div class="suggestion">${esc(data.suggestion.text)}</div></div>`;
+      ${data.suggestions.map((s) => `<div class="suggestion">${esc(s.text)}</div>`).join("")}</div>`;
   }
   const tops = topSetsByDay(h);
   const bySide = ["høyre", "venstre"].map((side) => ({ side, points: topSetsByDay(h.filter((e) => e.side === side)) }))

@@ -242,8 +242,7 @@ def tool_exercise_history(args: ExerciseHistoryInput):
         raise ToolError(f"Fant ingen øvelse med navnet '{args.name}'. Kjente navn: {names}")
     lines = [f"{h['date']}: {fmt_exercise(h)}" + (f" (RPE {h['rpe']})" if h.get("rpe") else "")
              for h in history[-20:]]
-    suggestion = progression.suggest_next(history)
-    if suggestion:
+    for suggestion in progression.suggestions(history):
         lines.append(f"Regelbasert forslag: {suggestion['text']}")
     return "\n".join(lines), []
 

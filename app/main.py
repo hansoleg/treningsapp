@@ -272,7 +272,7 @@ def progress_overview() -> list[dict]:
 @app.get("/api/progress")
 def progress(name: str) -> dict:
     history = db.exercise_history(name)
-    return {"name": name, "history": history, "suggestion": progression.suggest_next(history)}
+    return {"name": name, "history": history, "suggestions": progression.suggestions(history)}
 
 
 # ---------- Mål og plan ----------

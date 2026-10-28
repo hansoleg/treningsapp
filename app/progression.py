@@ -79,6 +79,20 @@ def suggest_next(history: list[dict]) -> dict | None:
     return {"text": f"Sist: {wt(weight)}. Prøv {wt(nxt)} neste gang.", "weight_kg": nxt}
 
 
+def suggestions(history: list[dict]) -> list[dict]:
+    """Forslag til neste økt. Øvelser per hånd får ett forslag per hånd (høyre først)."""
+    sides = [s for s in ("høyre", "venstre") if any(h.get("side") == s for h in history)]
+    if not sides:
+        s = suggest_next(history)
+        return [s] if s else []
+    result = []
+    for side in sides:
+        s = suggest_next([h for h in history if h.get("side") == side])
+        if s:
+            result.append({**s, "side": side, "text": f"{side.capitalize()}: " + s["text"].replace("Sist: ", "sist ").replace("Sist ", "sist ")})
+    return result
+
+
 CARD_TYPES = ("klatring", "løping", "fjelltur", "ski", "mobilitet")
 
 
