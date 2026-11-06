@@ -26,10 +26,10 @@ REPORT_PROMPT = """Det er mandag morgen. Lag ukesbrevet mitt.
 1. Oppsummer forrige uke ({prev_from} til {prev_to}): hva jeg gjorde mot planen \
 (get_plan med week_start {prev_from}, og get_sessions), belastning, og progresjon eller høydepunkter.
 2. Kort status mot målene mine.
-3. Lag ukelista for denne uka (week_start {week_from}) med set_plan, i prioritert rekkefølge, tilpasset \
-forrige uke, belastningen, målene og det du vet om meg. Finnes det allerede en god liste, behold den.
-4. Svar med selve brevet: korte avsnitt med overskrift i **fet** skrift, lista som nummerert liste i \
-prioritert rekkefølge (faste dager i parentes), maks ca. 300 ord, og avslutt med én ting jeg skal fokusere på."""
+3. Lag planen for denne uka (week_start {week_from}) dag for dag med set_plan, tilpasset forrige uke, \
+belastningen, målene og det du vet om meg. Finnes det allerede en god plan, behold den.
+4. Svar med selve brevet: korte avsnitt med overskrift i **fet** skrift, planen som punktliste per dag \
+(«- Man: Max hangs …», hviledager med), maks ca. 300 ord, og avslutt med én ting jeg skal fokusere på."""
 
 
 def generate_and_send(force: bool = False) -> dict:

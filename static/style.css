@@ -166,12 +166,18 @@ body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 .plan-item .details { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
 .plan-item.done .title { color: var(--muted); }  /* treneren har koblet punktet til en logget økt */
 /* Planen: dagene bruker dagbok-stilen, med punktene for dagen til høyre */
-.plan-item .prio { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 0.78rem; font-weight: 600; background: var(--accent-soft); color: var(--accent); margin-top: 1px; }
 .plan-item .plan-main { flex: 1; min-width: 0; }
 button.plan-item { width: 100%; text-align: left; font: inherit; color: inherit; background: none; }
 .plan-item .details.preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-item .chev { flex-shrink: 0; color: var(--muted); font-size: 1.3rem; line-height: 1; align-self: center; }
+.plan-days .plan-main { min-width: 0; }
+.menu-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit;
+  background: none; padding: 14px 0; border-top: 1px solid var(--border); }
+.menu-row:first-child { border-top: none; }
+.menu-row .plan-main { flex: 1; min-width: 0; }
+.menu-row .title { font-weight: 600; }
+.menu-row .details { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
+.menu-row .chev { flex-shrink: 0; color: var(--muted); font-size: 1.3rem; line-height: 1; }
 .plan-facts { display: flex; gap: 8px; margin: 12px 0 4px; }
 .plan-facts span { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px;
   font-size: 0.9rem; font-weight: 500; }
@@ -185,11 +191,6 @@ button.plan-item { width: 100%; text-align: left; font: inherit; color: inherit;
 .pex-note { color: var(--muted); font-size: 0.85rem; font-style: italic; margin-top: 2px; }
 .plan-tips { margin: 4px 0; padding-left: 18px; }
 .plan-tips li { margin: 6px 0; }
-.plan-item.waiting .title, .plan-item.waiting .details { color: var(--muted); }
-.plan-item.waiting .prio { background: transparent; color: var(--muted); border: 1px solid var(--border); }
-.plan-item .wait-note { font-size: 0.85rem; color: var(--muted); margin-top: 2px; font-style: italic; }
-.today-tag { background: var(--accent); color: var(--accent-text); }
-.rest-hint { color: var(--accent); font-weight: 500; }
 .plan-days .plan-item { padding: 4px 0; border-top: none; }
 .plan-days .diary-entries { gap: 6px; }
 .diary-day.today .diary-num, .diary-day.today .diary-wd { color: var(--accent); }
@@ -339,6 +340,8 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 @keyframes slide-up { from { transform: translateY(100%); } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   position: sticky; top: -8px; background: var(--bg); padding: 12px 0 8px; }
+#sheet-back[hidden] { display: none; }
+.sheet-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .sheet-head h2 { margin: 0; font-size: 1.25rem; letter-spacing: -0.01em; }
 .suggestion { font-size: 1.15rem; font-weight: 600; margin-top: 2px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }

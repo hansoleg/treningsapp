@@ -429,62 +429,54 @@ $("#next-week").addEventListener("click", () => { currentMonday = addDays(curren
 
 async function loadPlan() {
   loadWeek();
-  loadFavorites();
 }
 
 async function loadWeek() {
-  // Ukelista i prioritert rekkefølge, uten faste dager. For denne uka viser appen hva som passer i dag
-  // (regnet ut fra loggen): det øverste klare punktet er dagens forslag, resten står med «tidligst …».
+  // Planen framover: i dag og resten av uka (fortiden står i Logg). Ingen avkrysning – du forteller
+  // treneren hva du gjorde, og punkter treneren har koblet til en logget økt vises som "gjort".
+  const todayIso = isoDate(new Date());
   const thisMonday = mondayOf(new Date());
   if (currentMonday < thisMonday) currentMonday = thisMonday;
   const isThisWeek = isoDate(currentMonday) === isoDate(thisMonday);
   $("#prev-week").style.visibility = isThisWeek ? "hidden" : "visible";
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
   const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
-  const ready = week.readiness?.items || {};
+  planItems = Object.fromEntries(week.plan.map((p) => [p.id, p]));
 
-  const open = week.plan.filter((p) => !p.done);
-  const done = week.plan.filter((p) => p.done);
-  const firstReady = open.find((p) => ready[p.id]?.ready);
-  const fixedDay = (iso) => new Date(iso + "T12:00").toLocaleDateString("no-NO", { weekday: "short", day: "numeric", month: "numeric" });
-
-  const waitText = (p) => {
-    const st = ready[p.id];
-    return st && !st.ready ? `${p.date ? "Fast dag:" : "Tidligst"} ${st.note}` : "";
-  };
-  const itemRow = (p, n) => {
-    const st = ready[p.id];
-    const waiting = st && !st.ready;
-    let badge = "";
-    if (p === firstReady) badge = `<span class="tag today-tag">i dag</span>`;
-    else if (p.date && !st) badge = `<span class="meta">${esc(fixedDay(p.date))}</span>`;
-    const preview = planPreview(p);
-    return `<button class="plan-item ${waiting ? "waiting" : ""}" data-plan-item="${p.id}">
-      <span class="prio">${n}</span>
-      <div class="plan-main"><div class="title">${esc(p.title)} ${badge}</div>
-        ${waiting ? `<div class="wait-note">${esc(waitText(p))}</div>` : ""}
+  const itemRow = (p) => {
+    const preview = p.done ? "" : planPreview(p);
+    return `<button class="plan-item ${p.done ? "done" : ""}" data-plan-item="${p.id}">
+      <div class="plan-main"><div class="title">${esc(p.title)}${p.done ? ` <span class="meta">· gjort</span>` : ""}</div>
         ${preview ? `<div class="details preview">${esc(preview)}</div>` : ""}</div>
       <span class="chev">›</span></button>`;
   };
-  planItems = Object.fromEntries(week.plan.map((p) => [p.id, { ...p, wait: waitText(p), today: p === firstReady }]));
 
-  let html = week.readiness?.rest_hint ? `<div class="card rest-hint">${esc(week.readiness.rest_hint)}</div>` : "";
-  if (open.length) html += `<div class="card">${open.map((p, i) => itemRow(p, i + 1)).join("")}</div>`;
-  if (done.length) html += `<p class="hint">Gjort denne uka: ${done.map((p) => esc(p.title)).join(" · ")}</p>`;
+  let days = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(currentMonday, i), iso = isoDate(d);
+    if (iso < todayIso) continue;
+    const items = week.plan.filter((p) => p.date === iso);
+    const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
+    days += `<div class="diary-day ${iso === todayIso ? "today" : ""}">
+      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
+      <div class="diary-entries">${items.map(itemRow).join("") || `<span class="diary-title">Hvile</span>`}</div></div>`;
+  }
+
+  let html = `<div class="card diary plan-days">${days}</div>`;
+  const anytime = week.plan.filter((p) => !p.date && !p.done);
+  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map(itemRow).join("")}</div>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
-  else if (open.length) html += `<p class="hint">Viktigst øverst. Gjør dem i den rekkefølgen som passer deg – det som må vente på restitusjon, står med «tidligst».</p>`;
-  else html += `<p class="hint">Alt på lista er gjort denne uka.</p>`;
   $("#week-list").innerHTML = html;
 }
 
-// Én økt i lista som et ark. Treneren fyller ut økta strukturert (varighet, intensitet, øvelser
+// Én økt i planen som et ark. Treneren fyller ut økta strukturert (varighet, intensitet, øvelser
 // del for del, tips), så arket blir likt bygd opp hver gang. Eldre punkter har bare fritekst.
 let planItems = {};
 const SECTIONS = [["oppvarming", "Oppvarming"], ["hoveddel", "Hoveddel"], ["avslutning", "Avslutning"]];
 
 const tipLines = (text) => (text || "").split("\n").map((l) => l.replace(/^[-•]\s*/, "").trim()).filter(Boolean);
 
-// Forhåndsvisning i lista: øvelsene i hoveddelen, ellers varighet/intensitet, ellers første tips.
+// Forhåndsvisning i planen: øvelsene i hoveddelen, ellers varighet/intensitet, ellers første tips.
 function planPreview(p) {
   const main = p.exercises.filter((e) => e.section !== "oppvarming" && e.section !== "avslutning");
   if (main.length) return main.map((e) => e.name).join(" · ");
@@ -493,7 +485,7 @@ function planPreview(p) {
 }
 
 function planSheetHtml(p) {
-  const status = p.today ? `<span class="tag today-tag">i dag</span>` : p.wait ? `<span class="meta">${esc(p.wait)}</span>` : "";
+  const status = `<span class="meta">${esc(p.done ? "Gjort" : p.date ? formatDate(p.date) : "Når som helst denne uka")}</span>`;
   let html = `<div class="session-head"><span class="tag">${esc(p.type)}</span>${status}</div>`;
   const facts = [p.duration_min ? `≈ ${p.duration_min} min` : "", p.intensity || ""].filter(Boolean);
   if (facts.length) html += `<div class="plan-facts">${facts.map((f) => `<span>${esc(f)}</span>`).join("")}</div>`;
@@ -526,8 +518,11 @@ function openPlanItem(id) {
 
 // ---------- Ark (glir opp fra bunnen) ----------
 
-function openSheet(title, html) {
+// onBack: gir arket en tilbakeknapp (undersider i profilen).
+function openSheet(title, html, onBack = null) {
   $("#sheet-title").textContent = title;
+  $("#sheet-back").hidden = !onBack;
+  $("#sheet-back").onclick = onBack;
   $("#sheet-body").innerHTML = html;
   $("#sheet").hidden = false;
   $(".sheet-panel").scrollTop = 0;
@@ -834,7 +829,7 @@ async function loadFavorites() {
         <input id="fav-input" placeholder="Legg til øvelse …" autocomplete="off">
         <button class="icon-btn" type="submit" aria-label="Legg til"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </form></div>
-    <p class="hint">Treneren plukker fra denne lista når den lager ukelister. Du kan også si «legg til ARC-trening i mine øvelser».</p>`;
+    <p class="hint">Treneren plukker fra denne lista når den lager planen. Du kan også si «legg til ARC-trening i mine øvelser».</p>`;
   $("#favorites").querySelectorAll("[data-unfav]").forEach((b) => b.addEventListener("click", async () => {
     await api(`/api/favorites/${b.dataset.unfav}`, { method: "DELETE" });
     loadFavorites();
@@ -1145,14 +1140,34 @@ function chart(series) {
 
 $("#profile-btn").addEventListener("click", openProfile);
 
+// Profilen er en meny, med én underside per del.
 async function openProfile() {
   openSheet("Profil", `<p class="hint">Laster …</p>`);
-  const [sections, allGoals] = await Promise.all([api("/api/profile"), api("/api/goals")]);
-  const goals = allGoals.filter((g) => g.status === "aktiv");
-  const missing = sections.filter((s) => !s.content.trim()).length;
-  $("#sheet-body").innerHTML = `
-    <h2 class="section-title">Mål</h2>
-    <div class="card">
+  const [sections, goals, favs] = await Promise.all([api("/api/profile"), api("/api/goals"), api("/api/favorites")]);
+  const activeGoals = goals.filter((g) => g.status === "aktiv").length;
+  const filled = sections.filter((s) => s.content.trim()).length;
+  const rows = [
+    ["goals", "Mål", activeGoals === 1 ? "1 aktivt mål" : `${activeGoals} aktive mål`],
+    ["athlete", "Utøverprofil", `${filled} av ${sections.length} deler fylt ut`],
+    ["favorites", "Mine øvelser", favs.length === 1 ? "1 øvelse" : `${favs.length} øvelser`],
+    ["report", "Ukesbrev", "Kommer på e-post mandag morgen"],
+  ];
+  $("#sheet-body").innerHTML = `<div class="card">${rows.map(([key, title, sub]) =>
+    `<button class="menu-row" data-profile-page="${key}">
+      <div class="plan-main"><div class="title">${title}</div><div class="details">${esc(sub)}</div></div>
+      <span class="chev">›</span></button>`).join("")}</div>`;
+  const pages = { goals: openGoals, athlete: openAthlete, favorites: openFavorites, report: openReport };
+  $("#sheet-body").querySelectorAll("[data-profile-page]").forEach((b) =>
+    b.addEventListener("click", () => pages[b.dataset.profilePage]()));
+}
+
+const fitTextarea = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+
+async function openGoals() {
+  openSheet("Mål", `<p class="hint">Laster …</p>`, openProfile);
+  const goals = (await api("/api/goals")).filter((g) => g.status === "aktiv");
+  const body = $("#sheet-body");
+  body.innerHTML = `<div class="card">
       ${goals.map((g) => `<button class="memory plan-item edit-row" data-edit-goal="${g.id}">
           <span>${esc(g.title)}${g.target_date ? ` <span class="meta">· ${esc(monthYear(g.target_date))}</span>` : ""}
             ${g.notes ? `<span class="meta goal-has-profile">målprofil</span>` : ""}</span>
@@ -1161,44 +1176,17 @@ async function openProfile() {
         <input id="add-goal-input" placeholder="Nytt mål …" autocomplete="off">
         <button class="icon-btn" type="submit" aria-label="Legg til mål"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </form>
-    </div>
-
-    <h2 class="section-title">Utøverprofil</h2>
-    <div class="card">
-      ${sections.map((s) => `<button class="profile-section edit-row" data-edit-section="${s.key}">
-          <div class="profile-head"><strong>${esc(s.title)}</strong><span class="meta">Endre</span></div>
-          ${s.content.trim() ? `<div class="profile-content">${esc(s.content)}</div>`
-                             : `<div class="meta">Ikke fylt ut ennå</div>`}</button>`).join("")}
-    </div>
-    ${missing ? `<button class="secondary" id="intake-btn">Bli-kjent-samtale med treneren</button>
-      <p class="hint">Treneren stiller noen spørsmål om gangen og fyller ut profilen (${missing} av ${sections.length} deler mangler).</p>`
-      : `<p class="hint">Treneren holder profilen oppdatert når du forteller noe nytt. Du kan også endre den selv.</p>`}
-
-    <h2 class="section-title">Ukesbrev</h2>
-    <div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
-      <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
-      <p id="report-status" class="meta"></p></div>`;
-
-  const body = $("#sheet-body");
-  const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+    </div>`;
 
   $("#add-goal-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = $("#add-goal-input").value.trim();
     if (!title) return;
     await api("/api/goals", { method: "POST", body: JSON.stringify({ title }) });
-    openProfile();
+    openGoals();
   });
 
-  // Bli-kjent-samtale: gå til chatten og be treneren starte
-  $("#intake-btn")?.addEventListener("click", () => {
-    closeSheet();
-    showView("chat");
-    input.value = "Kan vi ta en bli-kjent-samtale så du kan fylle ut utøverprofilen min? Still noen få spørsmål om gangen.";
-    sendMessage();
-  });
-
-  // Mål: tittel, dato og målprofil
+  // Tittel, dato og målprofil
   body.querySelectorAll("[data-edit-goal]").forEach((row) => row.addEventListener("click", () => {
     const g = goals.find((x) => x.id === Number(row.dataset.editGoal));
     row.outerHTML = `<form class="edit-form plan-item" id="edit-goal-form">
@@ -1209,24 +1197,48 @@ async function openProfile() {
         <div class="edit-actions"><button class="link-btn danger" type="button" id="del-goal">Slett</button>
           <button class="link-btn" type="button" id="cancel-goal">Avbryt</button>
           <button class="secondary small-btn" type="submit">Lagre</button></div></form>`;
-    fit($("#edit-goal-notes"));
-    $("#edit-goal-notes").addEventListener("input", (e) => fit(e.target));
-    $("#cancel-goal").addEventListener("click", openProfile);
+    fitTextarea($("#edit-goal-notes"));
+    $("#edit-goal-notes").addEventListener("input", (e) => fitTextarea(e.target));
+    $("#cancel-goal").addEventListener("click", openGoals);
     $("#del-goal").addEventListener("click", async () => {
       if (!confirm("Slette dette målet?")) return;
       await api(`/api/goals/${g.id}`, { method: "DELETE" });
-      openProfile();
+      openGoals();
     });
     $("#edit-goal-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       await api(`/api/goals/${g.id}`, { method: "PATCH", body: JSON.stringify({
         title: $("#edit-goal-title").value, target_date: $("#edit-goal-date").value,
         notes: $("#edit-goal-notes").value }) });
-      openProfile();
+      openGoals();
     });
   }, { once: true }));
+}
 
-  // Utøverprofil: rediger én seksjon
+async function openAthlete() {
+  openSheet("Utøverprofil", `<p class="hint">Laster …</p>`, openProfile);
+  const sections = await api("/api/profile");
+  const missing = sections.filter((s) => !s.content.trim()).length;
+  const body = $("#sheet-body");
+  body.innerHTML = `<div class="card">
+      ${sections.map((s) => `<button class="profile-section edit-row" data-edit-section="${s.key}">
+          <div class="profile-head"><strong>${esc(s.title)}</strong><span class="meta">Endre</span></div>
+          ${s.content.trim() ? `<div class="profile-content">${esc(s.content)}</div>`
+                             : `<div class="meta">Ikke fylt ut ennå</div>`}</button>`).join("")}
+    </div>
+    ${missing ? `<button class="secondary" id="intake-btn">Bli-kjent-samtale med treneren</button>
+      <p class="hint">Treneren stiller noen spørsmål om gangen og fyller ut profilen (${missing} av ${sections.length} deler mangler).</p>`
+      : `<p class="hint">Treneren holder profilen oppdatert når du forteller noe nytt. Du kan også endre den selv.</p>`}`;
+
+  // Bli-kjent-samtale: gå til chatten og be treneren starte
+  $("#intake-btn")?.addEventListener("click", () => {
+    closeSheet();
+    showView("chat");
+    input.value = "Kan vi ta en bli-kjent-samtale så du kan fylle ut utøverprofilen min? Still noen få spørsmål om gangen.";
+    sendMessage();
+  });
+
+  // Rediger én seksjon
   body.querySelectorAll("[data-edit-section]").forEach((row) => row.addEventListener("click", () => {
     const sec = sections.find((x) => x.key === row.dataset.editSection);
     row.outerHTML = `<form class="edit-form profile-section" id="edit-section-form">
@@ -1237,17 +1249,27 @@ async function openProfile() {
           <button class="link-btn" type="button" id="cancel-section">Avbryt</button>
           <button class="secondary small-btn" type="submit">Lagre</button></div></form>`;
     const ta = $("#edit-section-text");
-    fit(ta);
-    ta.addEventListener("input", () => fit(ta));
+    fitTextarea(ta);
+    ta.addEventListener("input", () => fitTextarea(ta));
     ta.focus();
-    $("#cancel-section").addEventListener("click", openProfile);
+    $("#cancel-section").addEventListener("click", openAthlete);
     $("#edit-section-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       await api(`/api/profile/${sec.key}`, { method: "PUT", body: JSON.stringify({ content: ta.value }) });
-      openProfile();
+      openAthlete();
     });
   }, { once: true }));
+}
 
+function openFavorites() {
+  openSheet("Mine øvelser", `<div id="favorites"></div>`, openProfile);
+  loadFavorites();
+}
+
+function openReport() {
+  openSheet("Ukesbrev", `<div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
+      <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
+      <p id="report-status" class="meta"></p></div>`, openProfile);
   $("#send-report-btn").addEventListener("click", async () => {
     const btn = $("#send-report-btn");
     btn.disabled = true;
