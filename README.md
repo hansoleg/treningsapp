@@ -3,7 +3,7 @@
 En personlig treningsapp for klatring, fingerbrett, styrke, løping og fjell.
 Du chatter med en AI-trener (Claude) som logger øktene dine, holder en
 ukentlig gjøremålsliste, husker mål og skader, og slår opp i historikken
-før den gir råd. Hver mandag kommer et ukesbrev på e-post.
+før den gir råd. Hver mandag kommer et ukesbrev på e-post med en oppsummering av uka som var.
 
 Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 [Fly.io](https://fly.io): https://treningslogg-1b1f.fly.dev
@@ -63,7 +63,7 @@ http://localhost:8000/docs.
 | `app/profile.py` | Utøverprofilen: faste seksjoner som treneren holder oppdatert og du kan redigere. |
 | `app/trenerhandbok.md` | Trenerhåndboka: generelle prinsipper for alle typer klatremål. Ligger i treneren sin systemprompt. |
 | `app/load.py` | Belastning (RPE × min) per uke, og forholdet siste 7 dager mot 4-ukers snitt – totalt og for fingrene. |
-| `app/report.py` | Ukesbrevet: kjører treneren med en fast bestilling og sender e-post. |
+| `app/report.py` | Ukesbrevet: kjører treneren med en fast bestilling (bare oppsummering, endrer ikke planen) og sender e-post. |
 | `static/` | Frontend: vanlig HTML/CSS/JS, ingen rammeverk eller byggesteg. |
 | `scripts/test_smtp.py` | Tester e-postinnlogging lokalt. |
 

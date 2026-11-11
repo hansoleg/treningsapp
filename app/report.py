@@ -1,9 +1,9 @@
-"""Ukesrapporten: oppsummering av forrige uke + plan for denne, sendt på e-post.
+"""Ukesbrevet: en oppsummering av forrige uke, sendt på e-post mandag morgen.
 
-Rapporten lages ved å kjøre den samme agent-løkka som chatten, med en fast
-bestilling som melding. Da kan AI-en slå opp data og lagre ukeplanen med de
-samme verktøyene. Rapporten starter også en ny samtale i appen, så du kan
-svare på den direkte ("flytt fingerbrett til onsdag").
+Brevet lages ved å kjøre den samme agent-løkka som chatten, med en fast bestilling
+som melding, så AI-en kan slå opp data med verktøyene. Det endrer ikke planen – det
+gjør den ukentlige oppfølgingen i chatten (chat.CHECKIN_PROMPT). Brevet lagres i en
+egen samtale som ikke vises i chatten, så en pågående samtale ikke blir avbrutt.
 
 E-post sendes via SMTP. Med iCloud: SMTP_USER = iCloud-adressen din,
 SMTP_PASSWORD = et app-spesifikt passord fra account.apple.com.
@@ -22,14 +22,17 @@ from . import chat, db
 
 log = logging.getLogger("uvicorn.error")
 
-REPORT_PROMPT = """Det er mandag morgen. Lag ukesbrevet mitt.
-1. Oppsummer forrige uke ({prev_from} til {prev_to}): hva jeg gjorde mot planen \
-(get_plan med week_start {prev_from}, og get_sessions), belastning, og progresjon eller høydepunkter.
-2. Kort status mot målene mine.
-3. Lag planen for denne uka (week_start {week_from}) dag for dag med set_plan, tilpasset forrige uke, \
-belastningen, målene og det du vet om meg. Finnes det allerede en god plan, behold den.
-4. Svar med selve brevet: korte avsnitt med overskrift i **fet** skrift, planen som punktliste per dag \
-(«- Man: Max hangs …», hviledager med), maks ca. 300 ord, og avslutt med én ting jeg skal fokusere på."""
+REPORT_PROMPT = """Det er mandag morgen. Lag ukesbrevet mitt: en oppsummering av forrige uke \
+({prev_from} til {prev_to}). Ikke endre planen og ikke lagre noe – bare les (get_plan med week_start \
+{prev_from}, get_sessions, get_exercise_history ved behov).
+1. Hva jeg gjorde mot planen: økter, tid, og hva som ble hoppet over eller endret.
+2. Belastning (totalt og fingre) og progresjon eller høydepunkter (nye pers, tester, grader).
+3. Kort status mot målene mine.
+Svar med selve brevet: korte avsnitt med overskrift i **fet** skrift, maks ca. 250 ord, og avslutt \
+med én ting jeg skal ta med meg inn i uka."""
+
+# Samtaler med denne "versjonen" er ukesbrev: de vises ikke i chatten (se db.latest_conversation).
+REPORT_CONVERSATION = "ukesbrev"
 
 
 def generate_and_send(force: bool = False) -> dict:
@@ -46,9 +49,8 @@ def generate_and_send(force: bool = False) -> dict:
     prompt = REPORT_PROMPT.format(
         prev_from=(monday - timedelta(days=7)).isoformat(),
         prev_to=(monday - timedelta(days=1)).isoformat(),
-        week_from=key,
     )
-    result = chat.run_agent(chat.start_conversation(), prompt, show_user=False)
+    result = chat.run_agent(db.new_conversation(REPORT_CONVERSATION), prompt, show_user=False)
     body = "\n\n".join(i["text"] for i in result["items"] if i["kind"] == "assistant").strip()
     if not body:
         raise RuntimeError("AI-en ga ingen rapporttekst")

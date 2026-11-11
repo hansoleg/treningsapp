@@ -392,7 +392,8 @@ def latest_conversation() -> dict | None:
         row = conn.execute(
             """SELECT c.id, c.prompt_version, COALESCE(MAX(m.created_at), c.created_at) AS last_activity
                FROM conversations c LEFT JOIN chat_messages m ON m.conversation_id = c.id
-               WHERE c.user_id = ? GROUP BY c.id ORDER BY c.id DESC LIMIT 1""", (uid(),)).fetchone()
+               WHERE c.user_id = ? AND c.prompt_version IS NOT 'ukesbrev'
+               GROUP BY c.id ORDER BY c.id DESC LIMIT 1""", (uid(),)).fetchone()
         return dict(row) if row else None
 
 
@@ -605,7 +606,8 @@ def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
         return [dict(r) for r in conn.execute(
             """SELECT c.id, c.summary, MIN(m.created_at) AS started, MAX(m.created_at) AS last_activity
                FROM conversations c JOIN chat_messages m ON m.conversation_id = c.id
-               WHERE c.user_id = ? AND c.id < ? GROUP BY c.id HAVING MAX(m.created_at) >= ?
+               WHERE c.user_id = ? AND c.id < ? AND c.prompt_version IS NOT 'ukesbrev'
+               GROUP BY c.id HAVING MAX(m.created_at) >= ?
                ORDER BY c.id""", (uid(), before_id, since_utc))]
 
 
