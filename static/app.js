@@ -314,14 +314,24 @@ function renderPending() {
 }
 
 $("#attach-btn").addEventListener("click", () => $("#chat-file").click());
-$("#chat-file").addEventListener("change", async (e) => {
-  const files = [...e.target.files];
-  e.target.value = "";
+async function addImages(files) {
   if (pendingImages.length + files.length > MAX_IMAGES) alert(`Maks ${MAX_IMAGES} bilder per melding.`);
   for (const f of files.slice(0, MAX_IMAGES - pendingImages.length)) {
     try { pendingImages.push(await shrinkImage(f)); } catch (err) { alert(err.message); }
   }
   renderPending();
+}
+$("#chat-file").addEventListener("change", (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  addImages(files);
+});
+// Lim inn bilder rett i tekstfeltet (f.eks. et skjermbilde du har kopiert). Tekst limes inn som vanlig.
+input.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  addImages(files);
 });
 $("#chat-pending").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-remove-img]");
