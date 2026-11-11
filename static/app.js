@@ -181,8 +181,12 @@ function scrollToBottom() {
 // Lager HTML for ett element i chatten (melding, lagret økt, notis, ukeliste).
 function renderItem(item) {
   switch (item.kind) {
-    case "user":
-      return `<div class="bubble user">${esc(item.text)}</div>`;
+    case "user": {
+      const pics = (item.images || []).map((f) =>
+        `<img src="${esc(imageSrc(f))}" alt="Bilde" data-photo="${esc(imageSrc(f))}">`).join("");
+      return (pics ? `<div class="user-images">${pics}</div>` : "") +
+        (item.text ? `<div class="bubble user">${esc(item.text)}</div>` : "");
+    }
     case "assistant":
       return `<div class="bubble assistant">${markdown(item.text)}</div>`;
     case "session_saved":
@@ -227,6 +231,11 @@ async function loadChat() {
 }
 
 chatLog.addEventListener("click", async (e) => {
+  const photo = e.target.closest("[data-photo]");
+  if (photo) {
+    openSheet("Bilde", `<img class="photo-full" src="${esc(photo.dataset.photo)}" alt="Bilde">`);
+    return;
+  }
   const rpeBtn = e.target.closest("[data-rpe]");
   if (rpeBtn) {
     const row = rpeBtn.closest("[data-rpe-session]");
@@ -257,11 +266,69 @@ chatLog.addEventListener("click", async (e) => {
 // serveren sender "data: {...}"-linjer etter hvert som Claude skriver.
 async function sendMessage() {
   const text = input.value.trim();
-  if (!text || sending) return;
+  if ((!text && !pendingImages.length) || sending) return;
+  const pics = pendingImages;
   input.value = "";
+  pendingImages = [];
+  renderPending();
   autosize();
-  await streamChat({ text }, text);
+  await streamChat({ text, images: pics.map((p) => p.split(",")[1]) },
+    { kind: "user", text, images: pics });
 }
+
+// ---------- Bilder i chatten ----------
+// Bildene gjøres mindre her (JPEG, maks 1568 px på lengste side, det Claude uansett skalerer til),
+// så de går raskt å sende og koster mindre.
+const MAX_IMAGES = 6;
+let pendingImages = []; // data-URL-er som venter på å bli sendt
+
+function imageSrc(f) { return f.startsWith("data:") ? f : `/api/images/${encodeURIComponent(f)}`; }
+
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1568 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; // gjennomsiktige PNG-er får hvit bakgrunn
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Kunne ikke lese bildet")); };
+    img.src = url;
+  });
+}
+
+function renderPending() {
+  const box = $("#chat-pending");
+  box.hidden = !pendingImages.length;
+  box.innerHTML = pendingImages.map((src, i) =>
+    `<div class="pending-img"><img src="${src}" alt="Bilde ${i + 1}">
+      <button type="button" data-remove-img="${i}" aria-label="Fjern bildet">×</button></div>`).join("");
+}
+
+$("#attach-btn").addEventListener("click", () => $("#chat-file").click());
+$("#chat-file").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (pendingImages.length + files.length > MAX_IMAGES) alert(`Maks ${MAX_IMAGES} bilder per melding.`);
+  for (const f of files.slice(0, MAX_IMAGES - pendingImages.length)) {
+    try { pendingImages.push(await shrinkImage(f)); } catch (err) { alert(err.message); }
+  }
+  renderPending();
+});
+$("#chat-pending").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-remove-img]");
+  if (!btn) return;
+  pendingImages.splice(Number(btn.dataset.removeImg), 1);
+  renderPending();
+});
 
 // Ukentlig oppfølging: første gang appen åpnes fra søndag av, stiller treneren noen spørsmål
 // om uka (meldingen til treneren lages på serveren og vises ikke).
@@ -273,12 +340,11 @@ async function maybeCheckin() {
   } catch { /* prøver igjen neste gang */ }
 }
 
-// Sender en melding og viser svaret mens det strømmer inn. userText = null: ingen brukerboble.
-async function streamChat(body, userText) {
+// Sender en melding og viser svaret mens det strømmer inn. userItem = null: ingen brukerboble.
+async function streamChat(body, userItem) {
   if (sending) return;
   sending = true;
-  const text = userText;
-  if (text) appendItems([{ kind: "user", text }]);
+  if (userItem) appendItems([userItem]);
   showDots();
 
   let bubble = null; // boblen som fylles med tekst akkurat nå
@@ -288,7 +354,7 @@ async function streamChat(body, userText) {
       if (currentConvId !== null && ev.conversation_id !== currentConvId) {
         // Serveren startet en ny samtale (f.eks. etter en oppdatering av appen).
         chatLog.innerHTML = `<div class="chat-note">Ny samtale startet</div>`;
-        if (text) appendItems([{ kind: "user", text }]);
+        if (userItem) appendItems([userItem]);
         showDots();
       }
       currentConvId = ev.conversation_id;
@@ -339,7 +405,9 @@ async function streamChat(body, userText) {
     }
   } catch (err) {
     chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);
-    if (text && !input.value) { input.value = text; autosize(); } // så du slipper å skrive på nytt
+    if (userItem && !input.value && !pendingImages.length) { // så du slipper å skrive på nytt
+      input.value = userItem.text; pendingImages = userItem.images || []; renderPending(); autosize();
+    }
   } finally {
     hideDots();
     sending = false;

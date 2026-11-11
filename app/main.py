@@ -21,7 +21,7 @@ from pathlib import Path
 import anthropic
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, benchmarks, chat, climbing, db, endurance, load, profile, progression, report, users  # noqa: E402
+from . import ai, benchmarks, chat, climbing, db, endurance, images, load, profile, progression, report, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -186,6 +186,7 @@ def user_delete(user_id: int) -> dict:
     if user_id == db.uid():
         raise HTTPException(400, "Du kan ikke slette deg selv")
     db.delete_user(user_id)
+    images.delete_user_images(user_id)
     return {"ok": True}
 
 
@@ -220,6 +221,7 @@ def invite_accept(token: str, req: InviteAccept, request: Request, response: Res
 class ChatRequest(BaseModel):
     text: str = ""
     checkin: bool = False  # appen ber om den ukentlige oppfølgingen (teksten lages på serveren)
+    images: list[str] = Field(default_factory=list, max_length=images.MAX_IMAGES)  # base64-JPEG
 
 
 @app.get("/api/checkin")
@@ -278,13 +280,17 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
         if not db.claim_checkin(checkin_key):
             raise HTTPException(409, "Ukas oppfølging er allerede gjort")
         text, show_user = chat.checkin_text(today), False
-    if not text:
+    if not text and not req.images:
         raise HTTPException(400, "Tom melding")
+    try:
+        files = [images.save(b) for b in req.images] if not req.checkin else []
+    except images.ImageError as e:
+        raise HTTPException(400, str(e))
     events: queue.Queue = queue.Queue()
 
     def worker():
         try:
-            for ev in chat.run_turn_stream(text, show_user):
+            for ev in chat.run_turn_stream(text, show_user, files):
                 events.put(ev)
         except Exception as e:
             if checkin_key:
@@ -302,6 +308,15 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
 
     return StreamingResponse(sse(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/images/{name}")
+def image_get(name: str) -> FileResponse:
+    """Et av dine egne bilder fra chatten."""
+    p = images.path(name)
+    if not p:
+        raise HTTPException(404, "Fant ikke bildet")
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 @app.get("/api/profile")

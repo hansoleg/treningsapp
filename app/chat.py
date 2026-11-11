@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, benchmarks, climbing, db, endurance, load, planning, profile, progression
+from . import ai, benchmarks, climbing, db, endurance, images, load, planning, profile, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -53,6 +53,9 @@ ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
 - Ikke finn på tall. Felt du ikke vet, utelates.
+- Bilder: brukeren kan sende bilder (skjermbilder fra Tindeq, klokke eller Strava, bilde av et problem, \
+notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
+enn å gjette.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
 - Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline, climb_focus, outdoor, \
 max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
@@ -571,7 +574,8 @@ def summarize_conversation(conversation_id: int) -> str:
     lines = []
     for item in ui_items(conversation_id):
         if item["kind"] == "user":
-            lines.append(f"Bruker: {item['text']}")
+            pics = f" (+{len(item['images'])} bilde(r))" if item.get("images") else ""
+            lines.append(f"Bruker: {item['text']}{pics}")
         elif item["kind"] == "assistant":
             lines.append(f"Assistent: {item['text']}")
         elif item["kind"] == "note":
@@ -669,11 +673,11 @@ def ui_items(conversation_id: int) -> list[dict]:
     return items
 
 
-def run_turn_stream(text: str, show_user: bool = True):
+def run_turn_stream(text: str, show_user: bool = True, image_files: list[str] = ()):
     """Én melding i den pågående samtalen, som en strøm av hendelser. show_user=False for
-    meldinger appen selv sender (den ukentlige oppfølgingen)."""
+    meldinger appen selv sender (den ukentlige oppfølgingen). image_files: lagrede bilder."""
     conv_id = active_conversation_id() or start_conversation()
-    yield from run_agent_stream(conv_id, text, show_user)
+    yield from run_agent_stream(conv_id, text, show_user, image_files)
 
 
 # ---------- Ukentlig oppfølging ----------
@@ -709,6 +713,10 @@ def checkin_text(today: date) -> str:
     return CHECKIN_PROMPT.format(week_from=monday.isoformat(), week_to=(monday + timedelta(days=6)).isoformat())
 
 
+def _for_api(role: str, content):
+    return images.to_api(content) if role == "user" and isinstance(content, list) else content
+
+
 def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
     """Som run_agent_stream, men venter til alt er ferdig (brukes av ukesbrevet)."""
     items = []
@@ -720,7 +728,7 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
     return {"conversation_id": conv_id, "items": items}
 
 
-def run_agent_stream(conv_id: int, text: str, show_user: bool = True):
+def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_files: list[str] = ()):
     """Agent-løkka som en *generator*: den gir fra seg hendelser underveis, så appen
     kan vise teksten mens Claude skriver. Hendelsene er dicts med "type":
 
@@ -735,18 +743,21 @@ def run_agent_stream(conv_id: int, text: str, show_user: bool = True):
     """
     yield {"type": "start", "conversation_id": conv_id}
     rows = db.chat_messages(conv_id)
-    messages = [{"role": r["role"], "content": json.loads(r["content_json"])} for r in rows]
+    messages = [{"role": r["role"], "content": _for_api(r["role"], json.loads(r["content_json"]))} for r in rows]
 
     now = datetime.now(TZ)
     user_content = []
     if not rows:  # første melding i samtalen: legg ved sammendraget (+ notater fra tidligere samtaler)
         user_content.append({"type": "text", "text": context_snapshot(now.date(), previous_summaries(conv_id))})
-    user_content.append({"type": "text", "text": f"{timestamp(now)} {text}"})
-    messages.append({"role": "user", "content": user_content})
+    # Bildene først, så teksten. I databasen lagres bare filnavnet (se images.py).
+    user_content += [{"type": "app_image", "file": f} for f in image_files]
+    user_content.append({"type": "text", "text": f"{timestamp(now)} {text or '(bilde)'}"})
+    messages.append({"role": "user", "content": _for_api("user", user_content)})
 
     # Nye rader lagres først når hele turen er ferdig, så en feil midt i
     # ikke etterlater en halv samtale i databasen.
-    user_ui = json.dumps([{"kind": "user", "text": text}]) if show_user else None
+    user_item = {"kind": "user", "text": text, **({"images": list(image_files)} if image_files else {})}
+    user_ui = json.dumps([user_item]) if show_user else None
     new_rows = [("user", json.dumps(user_content), user_ui)]
     usage = {"in": 0, "cache_write": 0, "cache_read": 0, "out": 0}
 

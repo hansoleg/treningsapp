@@ -16,7 +16,7 @@ under Profil → Brukere (engangslenke der den nye lager passord og legger inn n
 
 | Fane | Innhold |
 |---|---|
-| **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. Første gang du åpner appen fra søndag av, stiller treneren noen spørsmål om uka og justerer planen framover ut fra svarene. |
+| **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Legg ved bilder (opptil 6 per melding, f.eks. skjermbilde fra Tindeq eller klokka) med bildeknappen; de gjøres mindre i appen før de sendes. Svaret strømmes mens det skrives. Første gang du åpner appen fra søndag av, stiller treneren noen spørsmål om uka og justerer planen framover ut fra svarene. |
 | **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
@@ -100,6 +100,10 @@ utover. Serverloggen viser tokens og pris per melding (`fly logs`).
 (`db.CURRENT_USER`), og alle spørringer filtrerer på den. Nye kolonner legges til med migreringer i `db.init_db()`
 ved oppstart, så eksisterende data beholdes.
 
+Bilder fra chatten ligger som filer i `DATA_DIR/images/<bruker-id>/`. I `chat_messages` lagres bare
+filnavnet (`app_image`), og bildet legges inn igjen hver gang samtalen sendes til Claude (prompt caching gjør
+det billig etter første gang).
+
 ## API
 
 | Metode | Sti | Hva |
@@ -109,7 +113,8 @@ ved oppstart, så eksisterende data beholdes.
 | GET / POST / DELETE | `/api/users` | Eieren: list, inviter (gir lenke), slett |
 | GET / POST | `/api/invite/{kode}` | Invitasjon: se e-post / lag passord + legg inn nøkkel |
 | GET | `/api/chat` | Pågående samtale |
-| POST | `/api/chat/stream` | Send melding, svar som SSE |
+| POST | `/api/chat/stream` | Send melding (tekst + ev. bilder som base64-JPEG), svar som SSE |
+| GET | `/api/images/{navn}` | Et av dine bilder fra chatten |
 | GET | `/api/sessions` | Økter (nyeste først) |
 | PATCH / DELETE | `/api/sessions/{id}` | Notat på økt / slett økt |
 | PATCH | `/api/exercises/{id}` | Kommentar på øvelse |
