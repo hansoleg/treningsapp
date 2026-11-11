@@ -1,7 +1,8 @@
-"""Kondisjon (løping, fjelltur, ski) og mobilitet, registrert grovt per økt.
+"""Kondisjon (løping, fjelltur, ski), styrke og mobilitet, registrert grovt per økt.
 
 Kondisjon måles i tid fordelt på rolig/hardt pluss høydemeter – km gir lite mening
-for intervaller og motbakke på mølle. Mobilitet måles bare i tid.
+for intervaller og motbakke på mølle. Styrke (vanlig styrketrening, ikke fingerbrett) og
+mobilitet måles bare i antall økter og tid.
 """
 
 from datetime import date, timedelta
@@ -9,7 +10,7 @@ from datetime import date, timedelta
 from . import db
 
 ENDURANCE_TYPES = ("løping", "fjelltur", "ski")
-DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15}
+DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15, "styrke": 60}
 
 
 def _minutes(s: dict) -> int:
@@ -32,6 +33,7 @@ def overview(today: date, weeks: int = 8) -> dict:
     endurance = _sessions(first, today, ENDURANCE_TYPES)
     mobility = _sessions(first, today, ("mobilitet",))
     maintenance = _sessions(first, today, ("vedlikehold",))
+    strength = _sessions(first, today, ("styrke",))
 
     week_rows = []
     for i in range(weeks):
@@ -48,6 +50,7 @@ def overview(today: date, weeks: int = 8) -> dict:
             "km": round(sum(s["distance_km"] or 0 for s in in_week), 1),
             "mobility_min": sum(_minutes(s) for s in mobility if start.isoformat() <= s["date"] <= end),
             "maintenance_count": sum(1 for s in maintenance if start.isoformat() <= s["date"] <= end),
+            "strength_min": sum(_minutes(s) for s in strength if start.isoformat() <= s["date"] <= end),
         })
     return {"weeks": week_rows, "summary": summary(today)}
 
@@ -57,6 +60,7 @@ def summary(today: date, days: int = 28) -> dict:
     endurance = _sessions(start, today, ENDURANCE_TYPES)
     mobility = _sessions(start, today, ("mobilitet",))
     maintenance = _sessions(start, today, ("vedlikehold",))
+    strength = _sessions(start, today, ("styrke",))
     minutes = {"rolig": 0, "moderat": 0, "hard": 0}
     for s in endurance:
         minutes[_intensity(s)] += _minutes(s)
@@ -64,7 +68,8 @@ def summary(today: date, days: int = 28) -> dict:
             "elevation_m": sum(s["elevation_m"] or 0 for s in endurance),
             "km": round(sum(s["distance_km"] or 0 for s in endurance), 1),
             "mobility_min": sum(_minutes(s) for s in mobility), "mobility_sessions": len(mobility),
-            "maintenance_count": len(maintenance)}
+            "maintenance_count": len(maintenance),
+            "strength_sessions": len(strength), "strength_min": sum(_minutes(s) for s in strength)}
 
 
 def summary_text(today: date) -> str:
@@ -76,4 +81,4 @@ def summary_text(today: date) -> str:
                  f"hard {hours(s['minutes']['hard'])}), "
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
-    return endurance + f" Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} ganger."
+    return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} ganger."

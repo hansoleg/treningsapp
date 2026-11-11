@@ -828,6 +828,15 @@ function enduranceCards(e) {
       ${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}
     </button>`;
   }
+  // Styrke: vanlig styrketrening (ikke fingerbrett), bare antall økter og tid
+  if (s.strength_sessions || e.weeks.some((w) => w.strength_min)) {
+    const n = s.strength_sessions;
+    html += `<div class="card">
+      <div class="session-head"><span class="tag">styrke</span><span class="meta">siste 4 uker</span></div>
+      <div class="climb-total">${n} økt${n === 1 ? "" : "er"} · ${hours(s.strength_min)}</div>
+      ${stackedBars(e.weeks, (w) => ({ st: w.strength_min }), ["st"], () => "c-strength", " min", 56)}
+    </div>`;
+  }
   if (s.mobility_sessions || e.weeks.some((w) => w.mobility_min)) {
     html += `<div class="card">
       <div class="session-head"><span class="tag">mobilitet</span><span class="meta">siste 4 uker</span></div>
