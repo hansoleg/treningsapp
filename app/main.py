@@ -218,7 +218,27 @@ def invite_accept(token: str, req: InviteAccept, request: Request, response: Res
 
 
 class ChatRequest(BaseModel):
-    text: str
+    text: str = ""
+    checkin: bool = False  # appen ber om den ukentlige oppfølgingen (teksten lages på serveren)
+
+
+@app.get("/api/checkin")
+def checkin_status() -> dict:
+    return {"due": chat.checkin_due(datetime.now(chat.TZ).date())}
+
+
+class PasswordCheck(BaseModel):
+    password: str
+
+
+@app.post("/api/me/verify")
+async def verify_password(req: PasswordCheck) -> dict:
+    """Profilen er låst bak passordet (sensitiv info hvis man viser appen til andre)."""
+    user = db.get_user(db.uid())
+    if users.AUTH_ENABLED and not users.check_password(req.password, user["password_hash"]):
+        await asyncio.sleep(1)
+        raise HTTPException(400, "Feil passord")
+    return {"ok": True}
 
 
 @app.get("/api/chat")
@@ -251,16 +271,24 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
     Selve jobben kjører i en egen tråd og legger hendelser i en kø. Mister telefonen
     forbindelsen (f.eks. skjermen låses), jobber tråden videre og lagrer samtalen.
     """
-    text = req.text.strip()
+    text, show_user, checkin_key = req.text.strip(), True, None
+    if req.checkin:
+        today = datetime.now(chat.TZ).date()
+        checkin_key = chat.checkin_week(today).isoformat()
+        if not db.claim_checkin(checkin_key):
+            raise HTTPException(409, "Ukas oppfølging er allerede gjort")
+        text, show_user = chat.checkin_text(today), False
     if not text:
         raise HTTPException(400, "Tom melding")
     events: queue.Queue = queue.Queue()
 
     def worker():
         try:
-            for ev in chat.run_turn_stream(text):
+            for ev in chat.run_turn_stream(text, show_user):
                 events.put(ev)
         except Exception as e:
+            if checkin_key:
+                db.release_checkin(checkin_key)  # prøv igjen neste gang appen åpnes
             events.put({"type": "error", "message": friendly_error(e)})
         finally:
             events.put(None)  # signal: ferdig

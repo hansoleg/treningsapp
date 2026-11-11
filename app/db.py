@@ -172,6 +172,14 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
     UNIQUE (user_id, week_start)
 );
 
+-- Ukentlig oppfølging: treneren spør om uka én gang per uke (se chat.CHECKIN_PROMPT)
+CREATE TABLE IF NOT EXISTS weekly_checkins (
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    week_start  TEXT NOT NULL,             -- mandagen i uka oppfølgingen gjelder
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, week_start)
+);
+
 -- Chat: én samtale har mange meldinger
 CREATE TABLE IF NOT EXISTS conversations (
     user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
@@ -648,6 +656,26 @@ def delete_test(test_id: int) -> bool:
         return conn.execute("DELETE FROM tests WHERE id = ? AND user_id = ?", (test_id, uid())).rowcount > 0
 
 
+# ---------- Ukentlig oppfølging ----------
+
+def checkin_done(week_start: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM weekly_checkins WHERE user_id = ? AND week_start = ?",
+                            (uid(), week_start)).fetchone() is not None
+
+
+def claim_checkin(week_start: str) -> bool:
+    """Merker uka som fulgt opp. False hvis den allerede var det (f.eks. åpnet på to enheter samtidig)."""
+    with connect() as conn:
+        return conn.execute("INSERT OR IGNORE INTO weekly_checkins (user_id, week_start) VALUES (?, ?)",
+                            (uid(), week_start)).rowcount > 0
+
+
+def release_checkin(week_start: str) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM weekly_checkins WHERE user_id = ? AND week_start = ?", (uid(), week_start))
+
+
 # ---------- Brukere ----------
 # Disse er ikke knyttet til innlogget bruker (de brukes for å finne ut hvem det er).
 
@@ -693,7 +721,8 @@ def update_user(user_id: int, fields: dict) -> None:
 def delete_user(user_id: int) -> None:
     """Sletter en bruker og alle dataene deres (ikke eieren)."""
     with connect() as conn:
-        for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports"]:
+        for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
+                      "weekly_checkins"]:
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))        # øvelser følger med
         conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))   # meldinger følger med

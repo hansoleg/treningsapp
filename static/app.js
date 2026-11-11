@@ -258,10 +258,27 @@ chatLog.addEventListener("click", async (e) => {
 async function sendMessage() {
   const text = input.value.trim();
   if (!text || sending) return;
-  sending = true;
   input.value = "";
   autosize();
-  appendItems([{ kind: "user", text }]);
+  await streamChat({ text }, text);
+}
+
+// Ukentlig oppfølging: første gang appen åpnes fra søndag av, stiller treneren noen spørsmål
+// om uka (meldingen til treneren lages på serveren og vises ikke).
+async function maybeCheckin() {
+  if (sending) return;
+  try {
+    const { due } = await api("/api/checkin");
+    if (due) await streamChat({ checkin: true }, null);
+  } catch { /* prøver igjen neste gang */ }
+}
+
+// Sender en melding og viser svaret mens det strømmer inn. userText = null: ingen brukerboble.
+async function streamChat(body, userText) {
+  if (sending) return;
+  sending = true;
+  const text = userText;
+  if (text) appendItems([{ kind: "user", text }]);
   showDots();
 
   let bubble = null; // boblen som fylles med tekst akkurat nå
@@ -271,7 +288,7 @@ async function sendMessage() {
       if (currentConvId !== null && ev.conversation_id !== currentConvId) {
         // Serveren startet en ny samtale (f.eks. etter en oppdatering av appen).
         chatLog.innerHTML = `<div class="chat-note">Ny samtale startet</div>`;
-        appendItems([{ kind: "user", text }]);
+        if (text) appendItems([{ kind: "user", text }]);
         showDots();
       }
       currentConvId = ev.conversation_id;
@@ -302,7 +319,7 @@ async function sendMessage() {
 
   try {
     const res = await fetch("/api/chat/stream", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     if (res.status === 401) { showLogin(); throw new Error("Ikke innlogget"); }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Feil ${res.status}`);
@@ -322,7 +339,7 @@ async function sendMessage() {
     }
   } catch (err) {
     chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);
-    if (!input.value) { input.value = text; autosize(); } // så du slipper å skrive på nytt
+    if (text && !input.value) { input.value = text; autosize(); } // så du slipper å skrive på nytt
   } finally {
     hideDots();
     sending = false;
@@ -528,7 +545,10 @@ function openSheet(title, html, onBack = null) {
   $(".sheet-panel").scrollTop = 0;
 }
 
-function closeSheet() { $("#sheet").hidden = true; }
+function closeSheet() {
+  $("#sheet").hidden = true;
+  profileUnlocked = false;
+}
 
 // ---------- Progresjon ----------
 
@@ -1138,7 +1158,27 @@ function chart(series) {
 
 // ---------- Profil (ark fra ikonet øverst til høyre) ----------
 
-$("#profile-btn").addEventListener("click", openProfile);
+// Profilen er låst bak passordet, siden den inneholder sensitiv info (skader, mål, notater).
+// Den er åpen så lenge arket er oppe, og låses igjen når arket lukkes.
+let profileUnlocked = false;
+
+$("#profile-btn").addEventListener("click", () => {
+  if (profileUnlocked) return openProfile();
+  openSheet("Profil", `<form class="card edit-form" id="unlock-form">
+      <div class="meta">Profilen er låst. Skriv passordet ditt.</div>
+      <input id="unlock-password" type="password" placeholder="Passord" autocomplete="current-password" required>
+      <div class="edit-actions"><span></span><button class="secondary small-btn" type="submit">Lås opp</button></div>
+      <p class="meta error" id="unlock-error"></p></form>`);
+  $("#unlock-password").focus();
+  $("#unlock-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/me/verify", { method: "POST", body: JSON.stringify({ password: $("#unlock-password").value }) });
+      profileUnlocked = true;
+      openProfile();
+    } catch (err) { $("#unlock-error").textContent = err.message; }
+  });
+});
 
 // Profilen er en meny, med én underside per del.
 async function openProfile() {
@@ -1417,7 +1457,9 @@ $("#invite-form").addEventListener("submit", async (e) => {
 
 // Fane fra adressen (#plan, #log …) eller chatten som standard
 showView(titles[location.hash.slice(1)] ? location.hash.slice(1) : "chat");
-loadChat().catch(() => {}); // ved 401 vises innloggingen
+loadChat().then(maybeCheckin).catch(() => {}); // ved 401 vises innloggingen
+// Appen ligger ofte åpen i bakgrunnen på telefonen: sjekk oppfølgingen når den vises igjen.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !inviteToken) maybeCheckin(); });
 
 // PWA: registrer service worker
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");

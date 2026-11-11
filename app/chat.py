@@ -128,6 +128,10 @@ fram eller droppes.
 - "Hva skal jeg gjøre i dag?": dagens punkt(er) i planen, justert for hvordan brukeren har det og \
 belastningen siste dager.
 
+Ukentlig oppfølging:
+- Meldinger som starter med [Ukentlig oppfølging] kommer fra appen, ikke fra brukeren. Følg instruksjonene \
+der: still spørsmålene først, og vurder og juster planen når brukeren har svart.
+
 Råd:
 - Kondisjon: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
 Mobilitet jevnlig er bra for klatring.
@@ -665,10 +669,44 @@ def ui_items(conversation_id: int) -> list[dict]:
     return items
 
 
-def run_turn_stream(text: str):
-    """Én melding fra brukeren i den pågående samtalen, som en strøm av hendelser."""
+def run_turn_stream(text: str, show_user: bool = True):
+    """Én melding i den pågående samtalen, som en strøm av hendelser. show_user=False for
+    meldinger appen selv sender (den ukentlige oppfølgingen)."""
     conv_id = active_conversation_id() or start_conversation()
-    yield from run_agent_stream(conv_id, text)
+    yield from run_agent_stream(conv_id, text, show_user)
+
+
+# ---------- Ukentlig oppfølging ----------
+# Første gang brukeren åpner appen fra søndag av, sender appen denne meldingen (skjult) til
+# treneren, som stiller noen spørsmål om uka. Svarene brukes til å justere planen framover.
+
+CHECKIN_PROMPT = """[Ukentlig oppfølging – automatisk melding fra appen, ikke skrevet av brukeren]
+Det er tid for den ukentlige oppfølgingen for uka {week_from} til {week_to}. Se på planen for uka mot det \
+som faktisk er logget, belastningen, kommentarer og notater, og hvor langt det er til nærmeste mål.
+
+Skriv 1–2 setninger om hvordan uka ser ut fra loggen, og still så 2–4 korte, nummererte spørsmål du \
+trenger svar på for å vurdere planen framover. Typisk: økter som ble hoppet over eller endret og hvorfor, \
+hvordan kroppen og fingrene kjennes, søvn og overskudd, skader eller vondter, og om noe endrer seg de neste \
+ukene (reise, jobb, eksamen). Ikke spør om det loggen allerede svarer på. Ikke endre planen ennå.
+
+Når brukeren svarer: vurder planen for resten av denne uka og de neste 2–4 ukene, og endre den med \
+set_plan der det er lurt (la den stå hvis den er god). Oppdater utøverprofilen hvis du lærer noe varig. \
+Oppsummer kort hva du endret og hvorfor."""
+
+
+def checkin_week(today: date) -> date:
+    """Uka oppfølgingen gjelder: denne uka på søndag, ellers forrige uke."""
+    monday = week_start(today)
+    return monday if today.weekday() == 6 else monday - timedelta(days=7)
+
+
+def checkin_due(today: date) -> bool:
+    return not db.checkin_done(checkin_week(today).isoformat())
+
+
+def checkin_text(today: date) -> str:
+    monday = checkin_week(today)
+    return CHECKIN_PROMPT.format(week_from=monday.isoformat(), week_to=(monday + timedelta(days=6)).isoformat())
 
 
 def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:

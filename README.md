@@ -16,11 +16,11 @@ under Profil → Brukere (engangslenke der den nye lager passord og legger inn n
 
 | Fane | Innhold |
 |---|---|
-| **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. |
+| **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Svaret strømmes mens det skrives. Første gang du åpner appen fra søndag av, stiller treneren noen spørsmål om uka og justerer planen framover ut fra svarene. |
 | **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
-| **Profil** (ikon øverst) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
+| **Profil** (ikon øverst, låst bak passordet) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
 
 ## Kjøre lokalt
 
