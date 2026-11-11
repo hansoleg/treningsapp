@@ -8,6 +8,10 @@ før den gir råd. Hver mandag kommer et ukesbrev på e-post.
 Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 [Fly.io](https://fly.io): https://treningslogg-1b1f.fly.dev
 
+**Flere brukere:** hver bruker logger inn med e-post og passord, har sine egne data og
+sin egen trener, og bruker sin egen Claude API-nøkkel. Eieren inviterer nye brukere
+under Profil → Brukere (engangslenke der den nye lager passord og legger inn nøkkelen).
+
 ## Hva appen gjør
 
 | Fane | Innhold |
@@ -16,7 +20,7 @@ Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
 | **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
-| **Profil** (ikon øverst) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av) og ukesbrev. Alt kan redigeres. |
+| **Profil** (ikon øverst) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
 
 ## Kjøre lokalt
 
@@ -27,8 +31,8 @@ cp .env.example .env                                                 # legg inn 
 .venv/bin/uvicorn app.main:app --reload
 ```
 
-Åpne http://localhost:8000. Lokalt er innlogging av (ingen `APP_PASSWORD`),
-og data ligger i `data/trening.db`. FastAPI lager API-dokumentasjon på
+Åpne http://localhost:8000. Lokalt er innlogging av (ingen `SESSION_SECRET`),
+alt går som bruker 1, og data ligger i `data/trening.db`. FastAPI lager API-dokumentasjon på
 http://localhost:8000/docs.
 
 ## Arkitektur
@@ -55,6 +59,7 @@ http://localhost:8000/docs.
 | `app/endurance.py` | Kondisjon (rolig/moderat/hard, høydemeter), mobilitet og no hangs. |
 | `app/planning.py` | Kontroll av planen (hviledag, tunge fingerøkter tett, bein dagen etter lang tur – også over ukeskifter) og oversikt over planen framover. |
 | `app/benchmarks.py` | Testbatteriet (max hang, lift, pull-up, kritisk kraft, mølletest): protokoller, % av kroppsvekt og referanser for styrke mot grad. |
+| `app/users.py` | Brukere: passord (scrypt), signert innloggings-cookie, eier og invitasjoner. |
 | `app/profile.py` | Utøverprofilen: faste seksjoner som treneren holder oppdatert og du kan redigere. |
 | `app/trenerhandbok.md` | Trenerhåndboka: generelle prinsipper for alle typer klatremål. Ligger i treneren sin systemprompt. |
 | `app/load.py` | Belastning (RPE × min) per uke, og forholdet siste 7 dager mot 4-ukers snitt – totalt og for fingrene. |
@@ -91,14 +96,18 @@ utover. Serverloggen viser tokens og pris per melding (`fly logs`).
 `sessions` (økter, med klatre- og kondisjonsfelt, RPE) → `exercises` (øvelser/sett) ·
 `plan_items` (planen: dag eller «når som helst», koblet til økta som fullførte dem) · `goals` ·
 `athlete_profile` · `tests` (testbatteriet) · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
-`weekly_reports`. Nye kolonner legges til med migreringer i `db.init_db()`
+`weekly_reports`, alle med `user_id` → `users`. Innlogget bruker settes per forespørsel
+(`db.CURRENT_USER`), og alle spørringer filtrerer på den. Nye kolonner legges til med migreringer i `db.init_db()`
 ved oppstart, så eksisterende data beholdes.
 
 ## API
 
 | Metode | Sti | Hva |
 |---|---|---|
-| POST | `/api/login` | Innlogging (setter signert cookie) |
+| POST | `/api/login` · `/api/logout` | Inn-/utlogging (e-post + passord, signert cookie) |
+| GET / PATCH | `/api/me` | Innlogget bruker; bytt passord eller API-nøkkel |
+| GET / POST / DELETE | `/api/users` | Eieren: list, inviter (gir lenke), slett |
+| GET / POST | `/api/invite/{kode}` | Invitasjon: se e-post / lag passord + legg inn nøkkel |
 | GET | `/api/chat` | Pågående samtale |
 | POST | `/api/chat/stream` | Send melding, svar som SSE |
 | GET | `/api/sessions` | Økter (nyeste først) |
@@ -127,9 +136,9 @@ Hemmeligheter settes med `fly secrets set NAVN=verdi` (hold hele kommandoen på
 
 | Navn | Hva |
 |---|---|
-| `ANTHROPIC_API_KEY` | Claude API-nøkkel |
-| `APP_PASSWORD` / `SESSION_SECRET` | Innlogging. Appen nekter å starte på Fly uten disse. |
-| `SMTP_USER` / `SMTP_PASSWORD` | iCloud-adresse + app-spesifikt passord for ukesbrevet |
+| `ANTHROPIC_API_KEY` | Eierens Claude-nøkkel (andre brukere legger inn sin egen i appen) |
+| `APP_PASSWORD` / `SESSION_SECRET` | Eierens første passord (byttes i appen) og nøkkelen som signerer cookies. Appen nekter å starte på Fly uten disse. |
+| `SMTP_USER` / `SMTP_PASSWORD` | iCloud-adresse + app-spesifikt passord. Ukesbrevene sendes herfra til hver brukers e-post, og dette er også eierens innloggings-e-post. |
 | `CRON_SECRET` | Nøkkelen cron-job.org sender i `Authorization: Bearer …` |
 
 Databasen ligger på en fast disk (`/data`) med daglige snapshots hos Fly.

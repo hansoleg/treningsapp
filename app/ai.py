@@ -68,14 +68,17 @@ class AIError(Exception):
     pass
 
 
-_client: anthropic.Anthropic | None = None
+_clients: dict[str, anthropic.Anthropic] = {}
 
 
 def client() -> anthropic.Anthropic:
-    # Opprettes først når den trengs, så appen kan starte uten API-nøkkel.
-    global _client
-    if _client is None:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise AIError("Mangler API-nøkkel. Kopier .env.example til .env og legg inn nøkkelen.")
-        _client = anthropic.Anthropic()  # leser ANTHROPIC_API_KEY fra miljøet
-    return _client
+    """API-klienten for innlogget bruker. Hver bruker bruker sin egen nøkkel; eieren kan
+    bruke serverens (ANTHROPIC_API_KEY). Klientene lages først når de trengs."""
+    from . import db  # her, for å unngå sirkulær import
+    user = db.get_user(db.uid()) or {}
+    key = user.get("api_key") or (os.environ.get("ANTHROPIC_API_KEY") if user.get("is_admin") else None)
+    if not key:
+        raise AIError("Mangler API-nøkkel. Legg inn din egen under Profil → Konto.")
+    if key not in _clients:
+        _clients[key] = anthropic.Anthropic(api_key=key)
+    return _clients[key]

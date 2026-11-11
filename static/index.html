@@ -21,9 +21,22 @@
     <form id="login-form">
       <img src="icon-192.png" alt="" class="login-icon">
       <h1>Treningslogg</h1>
+      <input id="login-email" type="email" placeholder="E-post" autocomplete="username" required>
       <input id="login-password" type="password" placeholder="Passord" autocomplete="current-password" required>
       <button class="primary" type="submit">Logg inn</button>
       <p id="login-error" class="error"></p>
+    </form>
+    <!-- Invitasjon: lenke fra eieren (?invite=…). Ny bruker lager passord og legger inn sin API-nøkkel. -->
+    <form id="invite-form" hidden>
+      <img src="icon-192.png" alt="" class="login-icon">
+      <h1>Velkommen</h1>
+      <p class="meta" id="invite-email"></p>
+      <input id="invite-password" type="password" placeholder="Velg passord (minst 8 tegn)" autocomplete="new-password" minlength="8" required>
+      <input id="invite-key" type="password" placeholder="Din Claude API-nøkkel (sk-ant-…)" autocomplete="off" required>
+      <p class="hint invite-hint">Treneren bruker Claude fra Anthropic, og hver bruker betaler for sin egen bruk (typisk 20–40 kr i måneden).
+        Lag en nøkkel på <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
+      <button class="primary" type="submit">Kom i gang</button>
+      <p id="invite-error" class="error"></p>
     </form>
   </div>
 

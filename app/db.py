@@ -8,6 +8,8 @@ nøyaktig hva som skjer – ingen ORM-magi.
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -15,9 +17,41 @@ from pathlib import Path
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 DB_PATH = DATA_DIR / "trening.db"
 
+# ---------- Hvem er brukeren? ----------
+# Appen har flere brukere, og alle data tilhører én av dem. Hvem som er "innlogget" i
+# denne forespørselen (eller tråden) ligger i en ContextVar, som settes ved innlogging
+# (main.py) og for hver bruker i ukesbrev-jobben. Alle spørringer under filtrerer på den.
+# Er den ikke satt, feiler uid() – heller en feil enn å vise feil persons data.
+CURRENT_USER: ContextVar[int] = ContextVar("current_user")
+
+
+def uid() -> int:
+    return CURRENT_USER.get()
+
+
+@contextmanager
+def as_user(user_id: int):
+    token = CURRENT_USER.set(user_id)
+    try:
+        yield
+    finally:
+        CURRENT_USER.reset(token)
+
 SCHEMA = """
+-- Brukerne. Logger inn med e-post + passord. Eieren (is_admin) kan invitere andre.
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- innlogging og ukesbrev
+    password_hash TEXT,                    -- NULL til invitasjonen er tatt i bruk
+    api_key       TEXT,                    -- brukerens egen Claude-nøkkel (eieren kan bruke serverens)
+    is_admin      INTEGER NOT NULL DEFAULT 0,
+    invite_token  TEXT UNIQUE,             -- engangslenke for å lage passord
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Én rad per treningsøkt
 CREATE TABLE IF NOT EXISTS sessions (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     date         TEXT NOT NULL,            -- ISO-dato, f.eks. 2026-10-13
     type         TEXT NOT NULL,            -- klatring, fingerbrett, styrke, løping, ...
@@ -58,13 +92,16 @@ CREATE INDEX IF NOT EXISTS idx_sessions_date ON sessions(date);
 
 -- Utøverprofilen: én rad per seksjon (se profile.py)
 CREATE TABLE IF NOT EXISTS athlete_profile (
-    key         TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
+    key         TEXT NOT NULL,
     content     TEXT NOT NULL,
-    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, key)
 );
 
 -- Mine øvelser: favoritter treneren plukker fra når den lager ukelister
 CREATE TABLE IF NOT EXISTS favorites (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT NOT NULL,             -- f.eks. "Max hangs 20mm"
     type        TEXT,                      -- klatring, fingerbrett, styrke, løping, mobilitet …
@@ -81,6 +118,7 @@ CREATE TABLE IF NOT EXISTS memories (
 
 -- Mål: det treningen sikter mot
 CREATE TABLE IF NOT EXISTS goals (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT NOT NULL,             -- f.eks. "Klatre 8a på tau"
     category    TEXT NOT NULL,             -- klatregrad, fjell, fingerstyrke, form, annet
@@ -93,6 +131,7 @@ CREATE TABLE IF NOT EXISTS goals (
 -- Ukelisten: økter som skal gjøres i løpet av uka, i valgfri rekkefølge.
 -- Et punkt er fullført når det er koblet til en logget økt, eller krysset av for hånd.
 CREATE TABLE IF NOT EXISTS plan_items (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     week_start  TEXT NOT NULL,             -- mandagen i uka
     date        TEXT,                      -- planlagt dag (YYYY-MM-DD), eller NULL = når som helst i uka
@@ -111,6 +150,7 @@ CREATE INDEX IF NOT EXISTS idx_plan_week ON plan_items(week_start);
 
 -- Testbatteriet (se benchmarks.py): ett resultat per test og dato
 CREATE TABLE IF NOT EXISTS tests (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     date          TEXT NOT NULL,
     test          TEXT NOT NULL,           -- maxhang, lift, pullup, cf, molle
@@ -125,13 +165,16 @@ CREATE TABLE IF NOT EXISTS tests (
 -- Ukesrapporter (e-postene), så vi ikke sender samme uke to ganger
 CREATE TABLE IF NOT EXISTS weekly_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    week_start  TEXT NOT NULL UNIQUE,      -- mandagen i uken rapporten planlegger
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
+    week_start  TEXT NOT NULL,             -- mandagen i uken rapporten planlegger
     body        TEXT NOT NULL,
-    sent_at     TEXT
+    sent_at     TEXT,
+    UNIQUE (user_id, week_start)
 );
 
 -- Chat: én samtale har mange meldinger
 CREATE TABLE IF NOT EXISTS conversations (
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_version TEXT,                  -- fingeravtrykk av instruksjoner + verktøy (se chat.py)
     summary        TEXT,                  -- kort sammendrag, lages når samtalen er ferdig
@@ -164,6 +207,7 @@ def connect() -> sqlite3.Connection:
 def init_db() -> None:
     DB_PATH.parent.mkdir(exist_ok=True)
     with connect() as conn:
+        migrate_multi_user(conn)
         conn.executescript(SCHEMA)
         migrate_day_plan(conn)
         # Migreringer: legg til kolonner som eldre databaser mangler
@@ -176,6 +220,8 @@ def init_db() -> None:
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_plan_user ON plan_items(user_id, week_start)")
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
@@ -186,6 +232,38 @@ def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str,
     for name, sql_type in columns.items():
         if name not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+
+
+def migrate_multi_user(conn: sqlite3.Connection) -> None:
+    """Engangs-migrering til flere brukere: alt som finnes fra før tilhører bruker 1 (eieren).
+
+    De fleste tabellene får bare en user_id-kolonne. To tabeller må bygges på nytt, fordi
+    nøkkelen deres skal gjelde per bruker (SQLite kan ikke endre en primærnøkkel på stedet).
+    """
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "sessions" not in tables:
+        return  # ny, tom database: SCHEMA lager alt riktig
+    for table in ["sessions", "goals", "plan_items", "tests", "conversations", "favorites"]:
+        if table in tables:
+            add_missing_columns(conn, table, {"user_id": "INTEGER NOT NULL DEFAULT 1"})
+    rebuilds = {
+        "athlete_profile": """CREATE TABLE athlete_profile_new (
+            user_id INTEGER NOT NULL DEFAULT 1, key TEXT NOT NULL, content TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (user_id, key))""",
+        "weekly_reports": """CREATE TABLE weekly_reports_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 1,
+            week_start TEXT NOT NULL, body TEXT NOT NULL, sent_at TEXT, UNIQUE (user_id, week_start))""",
+    }
+    for table, create in rebuilds.items():
+        if table not in tables:
+            continue
+        cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+        if "user_id" in cols:
+            continue
+        conn.execute(create)
+        conn.execute(f"INSERT INTO {table}_new ({', '.join(cols)}) SELECT {', '.join(cols)} FROM {table}")
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
 
 
 def migrate_day_plan(conn: sqlite3.Connection) -> None:
@@ -223,11 +301,11 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
-            """INSERT INTO sessions (date, type, title, duration_min, rpe, notes, raw_text,
+            """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
                                      discipline, climb_focus, outdoor, max_grade,
                                      intensity, distance_km, elevation_m)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (session["date"], session["type"], session["title"],
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (uid(), session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
              session.get("discipline"), session.get("climb_focus"),
@@ -248,7 +326,7 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
 def list_sessions(limit: int = 50) -> list[dict]:
     with connect() as conn:
         sessions = [dict(r) for r in conn.execute(
-            "SELECT * FROM sessions ORDER BY date DESC, id DESC LIMIT ?", (limit,))]
+            "SELECT * FROM sessions WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT ?", (uid(), limit))]
         for s in sessions:
             s["exercises"] = [dict(r) for r in conn.execute(
                 "SELECT * FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
@@ -257,14 +335,15 @@ def list_sessions(limit: int = 50) -> list[dict]:
 
 def delete_session(session_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,)).rowcount > 0
+        return conn.execute("DELETE FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).rowcount > 0
 
 
 def exercise_names() -> list[str]:
     """Alle øvelsesnavn brukt før – sendes til AI-en så den gjenbruker samme navn."""
     with connect() as conn:
         return [r["name"] for r in conn.execute(
-            "SELECT name, COUNT(*) AS n FROM exercises GROUP BY name ORDER BY n DESC")]
+            """SELECT e.name, COUNT(*) AS n FROM exercises e JOIN sessions s ON s.id = e.session_id
+               WHERE s.user_id = ? GROUP BY e.name ORDER BY n DESC""", (uid(),))]
 
 
 def exercise_history(name: str) -> list[dict]:
@@ -273,14 +352,14 @@ def exercise_history(name: str) -> list[dict]:
         return [dict(r) for r in conn.execute(
             """SELECT s.date, s.type, s.rpe, s.notes AS session_notes, e.*
                FROM exercises e JOIN sessions s ON s.id = e.session_id
-               WHERE e.name = ?
-               ORDER BY s.date, e.id""", (name,))]
+               WHERE e.name = ? AND s.user_id = ?
+               ORDER BY s.date, e.id""", (name, uid()))]
 
 
 def sessions_between(from_date: str, to_date: str, type_: str | None = None) -> list[dict]:
     with connect() as conn:
-        sql = "SELECT * FROM sessions WHERE date BETWEEN ? AND ?"
-        params: list = [from_date, to_date]
+        sql = "SELECT * FROM sessions WHERE user_id = ? AND date BETWEEN ? AND ?"
+        params: list = [uid(), from_date, to_date]
         if type_:
             sql += " AND type = ?"
             params.append(type_)
@@ -295,8 +374,8 @@ def sessions_between(from_date: str, to_date: str, type_: str | None = None) -> 
 
 def new_conversation(prompt_version: str | None = None) -> int:
     with connect() as conn:
-        return conn.execute("INSERT INTO conversations (prompt_version) VALUES (?)",
-                            (prompt_version,)).lastrowid
+        return conn.execute("INSERT INTO conversations (user_id, prompt_version) VALUES (?, ?)",
+                            (uid(), prompt_version)).lastrowid
 
 
 def latest_conversation() -> dict | None:
@@ -305,13 +384,16 @@ def latest_conversation() -> dict | None:
         row = conn.execute(
             """SELECT c.id, c.prompt_version, COALESCE(MAX(m.created_at), c.created_at) AS last_activity
                FROM conversations c LEFT JOIN chat_messages m ON m.conversation_id = c.id
-               GROUP BY c.id ORDER BY c.id DESC LIMIT 1""").fetchone()
+               WHERE c.user_id = ? GROUP BY c.id ORDER BY c.id DESC LIMIT 1""", (uid(),)).fetchone()
         return dict(row) if row else None
 
 
 def add_chat_messages(conversation_id: int, messages: list[tuple[str, str, str | None]]) -> None:
     """messages: liste av (role, content_json, ui_json). Lagres i én transaksjon."""
     with connect() as conn:
+        if not conn.execute("SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
+                            (conversation_id, uid())).fetchone():
+            raise PermissionError("Samtalen tilhører en annen bruker")
         conn.executemany(
             "INSERT INTO chat_messages (conversation_id, role, content_json, ui_json) VALUES (?, ?, ?, ?)",
             [(conversation_id, *m) for m in messages])
@@ -320,12 +402,13 @@ def add_chat_messages(conversation_id: int, messages: list[tuple[str, str, str |
 def chat_messages(conversation_id: int) -> list[dict]:
     with connect() as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT * FROM chat_messages WHERE conversation_id = ? ORDER BY id", (conversation_id,))]
+            """SELECT m.* FROM chat_messages m JOIN conversations c ON c.id = m.conversation_id
+               WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.id""", (conversation_id, uid()))]
 
 
 def get_session(session_id: int) -> dict | None:
     with connect() as conn:
-        row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        row = conn.execute("SELECT * FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).fetchone()
         return dict(row) if row else None
 
 
@@ -334,8 +417,8 @@ def get_session(session_id: int) -> dict | None:
 def add_goal(goal: dict) -> int:
     with connect() as conn:
         return conn.execute(
-            "INSERT INTO goals (title, category, target_date, notes) VALUES (?, ?, ?, ?)",
-            (goal["title"], goal["category"], goal.get("target_date"), goal.get("notes"))).lastrowid
+            "INSERT INTO goals (user_id, title, category, target_date, notes) VALUES (?, ?, ?, ?, ?)",
+            (uid(), goal["title"], goal["category"], goal.get("target_date"), goal.get("notes"))).lastrowid
 
 
 def update_goal(goal_id: int, fields: dict) -> bool:
@@ -344,19 +427,19 @@ def update_goal(goal_id: int, fields: dict) -> bool:
         return False
     with connect() as conn:
         sets = ", ".join(f"{k} = ?" for k in fields)
-        return conn.execute(f"UPDATE goals SET {sets} WHERE id = ?",
-                            (*fields.values(), goal_id)).rowcount > 0
+        return conn.execute(f"UPDATE goals SET {sets} WHERE id = ? AND user_id = ?",
+                            (*fields.values(), goal_id, uid())).rowcount > 0
 
 
 def list_goals(active_only: bool = False) -> list[dict]:
     with connect() as conn:
-        sql = "SELECT * FROM goals" + (" WHERE status = 'aktiv'" if active_only else "")
-        return [dict(r) for r in conn.execute(sql + " ORDER BY target_date IS NULL, target_date, id")]
+        sql = "SELECT * FROM goals WHERE user_id = ?" + (" AND status = 'aktiv'" if active_only else "")
+        return [dict(r) for r in conn.execute(sql + " ORDER BY target_date IS NULL, target_date, id", (uid(),))]
 
 
 def delete_goal(goal_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,)).rowcount > 0
+        return conn.execute("DELETE FROM goals WHERE id = ? AND user_id = ?", (goal_id, uid())).rowcount > 0
 
 
 # ---------- Plan (ukelister) ----------
@@ -371,13 +454,14 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
     """Erstatter de åpne punktene i uka. Fullførte punkter beholdes.
     Returnerer (nye id-er, antall fullførte som ble beholdt)."""
     with connect() as conn:
-        conn.execute("""DELETE FROM plan_items
-                        WHERE week_start = ? AND session_id IS NULL AND done_manual = 0""", (week_start,))
-        kept = conn.execute("SELECT COUNT(*) FROM plan_items WHERE week_start = ?", (week_start,)).fetchone()[0]
+        conn.execute("""DELETE FROM plan_items WHERE user_id = ? AND week_start = ?
+                        AND session_id IS NULL AND done_manual = 0""", (uid(), week_start))
+        kept = conn.execute("SELECT COUNT(*) FROM plan_items WHERE user_id = ? AND week_start = ?",
+                            (uid(), week_start)).fetchone()[0]
         ids = [conn.execute(
-            """INSERT INTO plan_items (week_start, date, type, title, details, duration_min, intensity,
-                                       exercises_json, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (week_start, i.get("date"), i["type"], i["title"], i.get("details"), i.get("duration_min"),
+            """INSERT INTO plan_items (user_id, week_start, date, type, title, details, duration_min, intensity,
+                                       exercises_json, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (uid(), week_start, i.get("date"), i["type"], i["title"], i.get("details"), i.get("duration_min"),
              i.get("intensity"), json.dumps(i["exercises"], ensure_ascii=False) if i.get("exercises") else None,
              kept + n)).lastrowid
             for n, i in enumerate(items)]
@@ -391,7 +475,8 @@ def plan_for_week(week_start: str) -> list[dict]:
             """SELECT p.*, (p.session_id IS NOT NULL OR p.done_manual = 1) AS done,
                       s.date AS session_date, s.title AS session_title
                FROM plan_items p LEFT JOIN sessions s ON s.id = p.session_id
-               WHERE p.week_start = ? ORDER BY p.date IS NULL, p.date, p.sort, p.id""", (week_start,))]
+               WHERE p.user_id = ? AND p.week_start = ? ORDER BY p.date IS NULL, p.date, p.sort, p.id""",
+            (uid(), week_start))]
     for r in rows:
         r["exercises"] = json.loads(r.pop("exercises_json") or "[]")
     return rows
@@ -399,8 +484,9 @@ def plan_for_week(week_start: str) -> list[dict]:
 
 def link_plan_item(item_id: int, session_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("UPDATE plan_items SET session_id = ? WHERE id = ?",
-                            (session_id, item_id)).rowcount > 0
+        return conn.execute("""UPDATE plan_items SET session_id = ? WHERE id = ? AND user_id = ?
+                               AND ? IN (SELECT id FROM sessions WHERE user_id = ?)""",
+                            (session_id, item_id, uid(), session_id, uid())).rowcount > 0
 
 
 def autolink(conn: sqlite3.Connection, session_id: int, session_date: str, session_type: str) -> int | None:
@@ -419,20 +505,22 @@ def autolink(conn: sqlite3.Connection, session_id: int, session_date: str, sessi
 
 def get_report(week_start: str) -> dict | None:
     with connect() as conn:
-        row = conn.execute("SELECT * FROM weekly_reports WHERE week_start = ?", (week_start,)).fetchone()
+        row = conn.execute("SELECT * FROM weekly_reports WHERE user_id = ? AND week_start = ?",
+                           (uid(), week_start)).fetchone()
         return dict(row) if row else None
 
 
 def save_report(week_start: str, body: str) -> None:
     with connect() as conn:
-        conn.execute("""INSERT INTO weekly_reports (week_start, body) VALUES (?, ?)
-                        ON CONFLICT(week_start) DO UPDATE SET body = excluded.body, sent_at = NULL""",
-                     (week_start, body))
+        conn.execute("""INSERT INTO weekly_reports (user_id, week_start, body) VALUES (?, ?, ?)
+                        ON CONFLICT(user_id, week_start) DO UPDATE SET body = excluded.body, sent_at = NULL""",
+                     (uid(), week_start, body))
 
 
 def mark_report_sent(week_start: str) -> None:
     with connect() as conn:
-        conn.execute("UPDATE weekly_reports SET sent_at = datetime('now') WHERE week_start = ?", (week_start,))
+        conn.execute("UPDATE weekly_reports SET sent_at = datetime('now') WHERE user_id = ? AND week_start = ?",
+                     (uid(), week_start))
 
 
 # ---------- Kommentarer ----------
@@ -444,30 +532,33 @@ def update_session(session_id: int, fields: dict) -> bool:
         return False
     with connect() as conn:
         if "rpe" in fields:  # ny RPE gir ny hardhet (ikke for klatring, der klatretypen brukes)
-            row = conn.execute("SELECT type FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            row = conn.execute("SELECT type FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).fetchone()
             if row and row["type"] != "klatring":
                 fields["intensity"] = intensity_from_rpe(fields["rpe"])
         sets = ", ".join(f"{k} = ?" for k in fields)
-        return conn.execute(f"UPDATE sessions SET {sets} WHERE id = ?", (*fields.values(), session_id)).rowcount > 0
+        return conn.execute(f"UPDATE sessions SET {sets} WHERE id = ? AND user_id = ?",
+                            (*fields.values(), session_id, uid())).rowcount > 0
 
 
 def set_session_notes(session_id: int, notes: str | None) -> bool:
     with connect() as conn:
-        return conn.execute("UPDATE sessions SET notes = ? WHERE id = ?",
-                            (notes or None, session_id)).rowcount > 0
+        return conn.execute("UPDATE sessions SET notes = ? WHERE id = ? AND user_id = ?",
+                            (notes or None, session_id, uid())).rowcount > 0
 
 
 def set_exercise_notes(exercise_id: int, notes: str | None) -> bool:
     with connect() as conn:
-        return conn.execute("UPDATE exercises SET notes = ? WHERE id = ?",
-                            (notes or None, exercise_id)).rowcount > 0
+        return conn.execute("""UPDATE exercises SET notes = ? WHERE id = ?
+                               AND session_id IN (SELECT id FROM sessions WHERE user_id = ?)""",
+                            (notes or None, exercise_id, uid())).rowcount > 0
 
 
 def first_exercise_id(session_id: int, name: str) -> int | None:
     """Første rad med dette øvelsesnavnet i økta (ignorerer store/små bokstaver)."""
     with connect() as conn:
-        row = conn.execute("""SELECT id FROM exercises WHERE session_id = ? AND lower(name) = lower(?)
-                              ORDER BY id LIMIT 1""", (session_id, name)).fetchone()
+        row = conn.execute("""SELECT e.id FROM exercises e JOIN sessions s ON s.id = e.session_id
+                              WHERE e.session_id = ? AND s.user_id = ? AND lower(e.name) = lower(?)
+                              ORDER BY e.id LIMIT 1""", (session_id, uid(), name)).fetchone()
         return row["id"] if row else None
 
 
@@ -475,13 +566,14 @@ def first_exercise_id(session_id: int, name: str) -> int | None:
 
 def list_favorites() -> list[dict]:
     with connect() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM favorites ORDER BY type IS NULL, type, title")]
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM favorites WHERE user_id = ? ORDER BY type IS NULL, type, title", (uid(),))]
 
 
 def add_favorite(title: str, type_: str | None = None, details: str | None = None) -> int:
     with connect() as conn:
-        return conn.execute("INSERT INTO favorites (title, type, details) VALUES (?, ?, ?)",
-                            (title, type_, details)).lastrowid
+        return conn.execute("INSERT INTO favorites (user_id, title, type, details) VALUES (?, ?, ?, ?)",
+                            (uid(), title, type_, details)).lastrowid
 
 
 def update_favorite(fav_id: int, fields: dict) -> bool:
@@ -490,12 +582,13 @@ def update_favorite(fav_id: int, fields: dict) -> bool:
         return False
     with connect() as conn:
         sets = ", ".join(f"{k} = ?" for k in fields)
-        return conn.execute(f"UPDATE favorites SET {sets} WHERE id = ?", (*fields.values(), fav_id)).rowcount > 0
+        return conn.execute(f"UPDATE favorites SET {sets} WHERE id = ? AND user_id = ?",
+                            (*fields.values(), fav_id, uid())).rowcount > 0
 
 
 def delete_favorite(fav_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM favorites WHERE id = ?", (fav_id,)).rowcount > 0
+        return conn.execute("DELETE FROM favorites WHERE id = ? AND user_id = ?", (fav_id, uid())).rowcount > 0
 
 
 def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
@@ -504,49 +597,104 @@ def recent_conversations(since_utc: str, before_id: int) -> list[dict]:
         return [dict(r) for r in conn.execute(
             """SELECT c.id, c.summary, MIN(m.created_at) AS started, MAX(m.created_at) AS last_activity
                FROM conversations c JOIN chat_messages m ON m.conversation_id = c.id
-               WHERE c.id < ? GROUP BY c.id HAVING MAX(m.created_at) >= ?
-               ORDER BY c.id""", (before_id, since_utc))]
+               WHERE c.user_id = ? AND c.id < ? GROUP BY c.id HAVING MAX(m.created_at) >= ?
+               ORDER BY c.id""", (uid(), before_id, since_utc))]
 
 
 def set_conversation_summary(conversation_id: int, summary: str) -> None:
     with connect() as conn:
-        conn.execute("UPDATE conversations SET summary = ? WHERE id = ?", (summary, conversation_id))
+        conn.execute("UPDATE conversations SET summary = ? WHERE id = ? AND user_id = ?",
+                     (summary, conversation_id, uid()))
 
 
 def profile_rows() -> list[dict]:
     with connect() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM athlete_profile")]
+        return [dict(r) for r in conn.execute("SELECT * FROM athlete_profile WHERE user_id = ?", (uid(),))]
 
 
 def set_profile_section(key: str, content: str) -> None:
     with connect() as conn:
-        conn.execute("""INSERT INTO athlete_profile (key, content, updated_at) VALUES (?, ?, datetime('now'))
-                        ON CONFLICT(key) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at""",
-                     (key, content))
+        conn.execute("""INSERT INTO athlete_profile (user_id, key, content, updated_at)
+                        VALUES (?, ?, ?, datetime('now'))
+                        ON CONFLICT(user_id, key) DO UPDATE SET content = excluded.content,
+                                                                updated_at = excluded.updated_at""",
+                     (uid(), key, content))
 
 
 # ---------- Testbatteriet ----------
 
 def list_tests() -> list[dict]:
     with connect() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM tests ORDER BY date, id")]
+        return [dict(r) for r in conn.execute("SELECT * FROM tests WHERE user_id = ? ORDER BY date, id", (uid(),))]
 
 
 def add_test(row: dict) -> int:
     with connect() as conn:
-        return conn.execute("""INSERT INTO tests (date, test, result, bodyweight_kg, right_kg, left_kg, notes)
-                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                            (row["date"], row["test"], row["result"], row.get("bodyweight_kg"),
+        return conn.execute("""INSERT INTO tests (user_id, date, test, result, bodyweight_kg, right_kg, left_kg,
+                                                  notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (uid(), row["date"], row["test"], row["result"], row.get("bodyweight_kg"),
                              row.get("right_kg"), row.get("left_kg"), row.get("notes"))).lastrowid
 
 
 def latest_bodyweight() -> float | None:
     with connect() as conn:
-        row = conn.execute("""SELECT bodyweight_kg FROM tests WHERE bodyweight_kg IS NOT NULL
-                              ORDER BY date DESC, id DESC LIMIT 1""").fetchone()
+        row = conn.execute("""SELECT bodyweight_kg FROM tests WHERE user_id = ? AND bodyweight_kg IS NOT NULL
+                              ORDER BY date DESC, id DESC LIMIT 1""", (uid(),)).fetchone()
         return row["bodyweight_kg"] if row else None
 
 
 def delete_test(test_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM tests WHERE id = ?", (test_id,)).rowcount > 0
+        return conn.execute("DELETE FROM tests WHERE id = ? AND user_id = ?", (test_id, uid())).rowcount > 0
+
+
+# ---------- Brukere ----------
+# Disse er ikke knyttet til innlogget bruker (de brukes for å finne ut hvem det er).
+
+def get_user(user_id: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def user_by_email(email: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip(),)).fetchone()
+        return dict(row) if row else None
+
+
+def user_by_invite(token: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE invite_token = ?", (token,)).fetchone()
+        return dict(row) if row else None
+
+
+def list_users() -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM users ORDER BY id")]
+
+
+def add_user(email: str, password_hash: str | None = None, is_admin: bool = False,
+             invite_token: str | None = None) -> int:
+    with connect() as conn:
+        return conn.execute("""INSERT INTO users (email, password_hash, is_admin, invite_token)
+                               VALUES (?, ?, ?, ?)""",
+                            (email.strip(), password_hash, int(is_admin), invite_token)).lastrowid
+
+
+def update_user(user_id: int, fields: dict) -> None:
+    fields = {k: v for k, v in fields.items() if k in ("password_hash", "api_key", "invite_token", "email")}
+    if fields:
+        with connect() as conn:
+            sets = ", ".join(f"{k} = ?" for k in fields)
+            conn.execute(f"UPDATE users SET {sets} WHERE id = ?", (*fields.values(), user_id))
+
+
+def delete_user(user_id: int) -> None:
+    """Sletter en bruker og alle dataene deres (ikke eieren)."""
+    with connect() as conn:
+        for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports"]:
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))        # øvelser følger med
+        conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))   # meldinger følger med
+        conn.execute("DELETE FROM users WHERE id = ? AND is_admin = 0", (user_id,))

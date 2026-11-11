@@ -8,7 +8,7 @@ Start med:  .venv/bin/uvicorn app.main:app --reload
 """
 
 import asyncio
-import hashlib
+import contextvars
 import hmac
 import json
 import logging
@@ -31,30 +31,26 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, benchmarks, chat, climbing, db, endurance, load, profile, progression, report  # noqa: E402
+from . import ai, benchmarks, chat, climbing, db, endurance, load, profile, progression, report, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
 
 
 # ---------- Innlogging ----------
-# Ett passord (APP_PASSWORD). Er det ikke satt, er innlogging slått av – praktisk lokalt.
-# Etter innlogging får nettleseren en cookie med en HMAC-signatur: et "fingeravtrykk"
-# av passordet laget med en hemmelig nøkkel. Serveren kan sjekke det, men ingen
-# kan lage det uten å kjenne både passordet og nøkkelen.
+# Hver bruker logger inn med e-post + passord (se users.py). Etter innlogging får nettleseren
+# en signert cookie. For hver forespørsel finner middleware-en brukeren fra cookien og setter
+# db.CURRENT_USER, så alle spørringer bare ser denne brukerens data.
+# Lokalt uten SESSION_SECRET er innlogging slått av, og alt går som bruker 1.
 
-APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
-SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
 CRON_SECRET = os.environ.get("CRON_SECRET", "")  # nøkkelen vekketjenesten bruker
 AUTH_COOKIE = "treningsapp_auth"
+OPEN_PATHS = ("/api/login", "/api/invite/")      # krever ikke innlogging
 
-# Sikkerhetssperre: på Fly (der FLY_APP_NAME alltid er satt) skal appen aldri kjøre uten passord.
-if os.environ.get("FLY_APP_NAME") and not (APP_PASSWORD and SESSION_SECRET):
+# Sikkerhetssperre: på Fly (der FLY_APP_NAME alltid er satt) skal appen aldri kjøre uten innlogging.
+if os.environ.get("FLY_APP_NAME") and not (os.environ.get("APP_PASSWORD") and users.SESSION_SECRET):
     raise RuntimeError("APP_PASSWORD og SESSION_SECRET må være satt på serveren")
-
-
-def auth_token() -> str:
-    return hmac.new(SESSION_SECRET.encode(), APP_PASSWORD.encode(), hashlib.sha256).hexdigest()
+users.ensure_owner()
 
 
 @app.middleware("http")
@@ -69,28 +65,155 @@ async def no_stale_files(request: Request, call_next):
 
 @app.middleware("http")
 async def require_login(request: Request, call_next):
-    """Kjøres før hver forespørsel: alle /api/-kall krever innlogging."""
+    """Kjøres før hver forespørsel: alle /api/-kall krever innlogging, og brukeren settes."""
     path = request.url.path
     # /api/cron/ har sin egen nøkkel (se under), siden vekketjenesten ikke kan logge inn.
-    if APP_PASSWORD and path.startswith("/api/") and path != "/api/login" and not path.startswith("/api/cron/"):
-        if not hmac.compare_digest(request.cookies.get(AUTH_COOKIE, ""), auth_token()):
-            return JSONResponse({"detail": "Ikke innlogget"}, status_code=401)
-    return await call_next(request)
+    if not path.startswith("/api/") or path.startswith(OPEN_PATHS) or path.startswith("/api/cron/"):
+        return await call_next(request)
+    user = users.user_from_token(request.cookies.get(AUTH_COOKIE, "")) if users.AUTH_ENABLED else db.get_user(1)
+    if not user:
+        return JSONResponse({"detail": "Ikke innlogget"}, status_code=401)
+    with db.as_user(user["id"]):
+        return await call_next(request)
+
+
+def set_auth_cookie(request: Request, response: Response, user: dict) -> None:
+    # Bak Fly sin proxy kommer forespørselen inn som http; originalen står i X-Forwarded-Proto.
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(AUTH_COOKIE, users.make_token(user), max_age=365 * 24 * 3600,
+                        httponly=True, secure=https, samesite="strict")
 
 
 class LoginRequest(BaseModel):
+    email: str
     password: str
 
 
 @app.post("/api/login")
 async def login(req: LoginRequest, request: Request, response: Response) -> dict:
-    if APP_PASSWORD and not hmac.compare_digest(req.password.encode(), APP_PASSWORD.encode()):
+    user = db.user_by_email(req.email)
+    if not user or not users.check_password(req.password, user["password_hash"]):
         await asyncio.sleep(1)  # bremser forsøk på å gjette passordet
-        raise HTTPException(401, "Feil passord")
-    # Bak Fly sin proxy kommer forespørselen inn som http; originalen står i X-Forwarded-Proto.
-    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
-    response.set_cookie(AUTH_COOKIE, auth_token(), max_age=365 * 24 * 3600,
-                        httponly=True, secure=https, samesite="strict")
+        raise HTTPException(401, "Feil e-post eller passord")
+    set_auth_cookie(request, response, user)
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(AUTH_COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me() -> dict:
+    return users.public(db.get_user(db.uid()))
+
+
+def check_api_key(key: str) -> None:
+    """Sjekker at en Claude-nøkkel virker (et gratis oppslag), før den lagres."""
+    try:
+        anthropic.Anthropic(api_key=key).models.list(limit=1)
+    except anthropic.AuthenticationError:
+        raise HTTPException(400, "API-nøkkelen virker ikke. Sjekk at du kopierte hele.")
+    except anthropic.APIError as e:
+        raise HTTPException(400, f"Klarte ikke å sjekke API-nøkkelen: {e}")
+
+
+class AccountUpdate(BaseModel):
+    current_password: str | None = None
+    new_password: str | None = None
+    api_key: str | None = None
+
+
+@app.patch("/api/me")
+def account_update(req: AccountUpdate, request: Request, response: Response) -> dict:
+    user = db.get_user(db.uid())
+    fields = {}
+    if req.new_password is not None:
+        if not users.check_password(req.current_password or "", user["password_hash"]):
+            raise HTTPException(400, "Feil nåværende passord")
+        if len(req.new_password) < users.MIN_PASSWORD:
+            raise HTTPException(400, f"Passordet må ha minst {users.MIN_PASSWORD} tegn")
+        fields["password_hash"] = users.hash_password(req.new_password)
+    if req.api_key is not None:
+        key = req.api_key.strip()
+        if key:
+            check_api_key(key)
+        elif not user["is_admin"]:
+            raise HTTPException(400, "Du må ha en API-nøkkel")
+        fields["api_key"] = key or None  # tom for eieren = bruk serverens nøkkel
+    db.update_user(user["id"], fields)
+    user = db.get_user(user["id"])
+    if "password_hash" in fields:
+        set_auth_cookie(request, response, user)  # ny cookie, siden den gamle er bundet til passordet
+    return users.public(user)
+
+
+# ---------- Brukere og invitasjoner ----------
+
+def require_admin() -> None:
+    if not db.get_user(db.uid())["is_admin"]:
+        raise HTTPException(403, "Bare eieren kan administrere brukere")
+
+
+@app.get("/api/users")
+def users_list() -> list[dict]:
+    require_admin()
+    return [users.public(u) for u in db.list_users()]
+
+
+class InviteIn(BaseModel):
+    email: str
+
+
+@app.post("/api/users")
+def user_invite(req: InviteIn, request: Request) -> dict:
+    require_admin()
+    email = req.email.strip()
+    if "@" not in email:
+        raise HTTPException(400, "Ugyldig e-post")
+    if db.user_by_email(email):
+        raise HTTPException(400, "Det finnes allerede en bruker med den e-posten")
+    token = users.invite(email)
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    return {"link": f"{proto}://{request.url.netloc}/?invite={token}"}
+
+
+@app.delete("/api/users/{user_id}")
+def user_delete(user_id: int) -> dict:
+    require_admin()
+    if user_id == db.uid():
+        raise HTTPException(400, "Du kan ikke slette deg selv")
+    db.delete_user(user_id)
+    return {"ok": True}
+
+
+@app.get("/api/invite/{token}")
+def invite_get(token: str) -> dict:
+    user = db.user_by_invite(token)
+    if not user:
+        raise HTTPException(404, "Invitasjonen er ugyldig eller allerede brukt")
+    return {"email": user["email"]}
+
+
+class InviteAccept(BaseModel):
+    password: str
+    api_key: str
+
+
+@app.post("/api/invite/{token}")
+def invite_accept(token: str, req: InviteAccept, request: Request, response: Response) -> dict:
+    user = db.user_by_invite(token)
+    if not user:
+        raise HTTPException(404, "Invitasjonen er ugyldig eller allerede brukt")
+    if len(req.password) < users.MIN_PASSWORD:
+        raise HTTPException(400, f"Passordet må ha minst {users.MIN_PASSWORD} tegn")
+    key = req.api_key.strip()
+    check_api_key(key)
+    db.update_user(user["id"], {"password_hash": users.hash_password(req.password), "api_key": key,
+                                "invite_token": None})
+    set_auth_cookie(request, response, db.get_user(user["id"]))
     return {"ok": True}
 
 
@@ -142,7 +265,8 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
         finally:
             events.put(None)  # signal: ferdig
 
-    threading.Thread(target=worker, daemon=True).start()
+    # Tråden får en kopi av konteksten, så den vet hvilken bruker den jobber for.
+    threading.Thread(target=contextvars.copy_context().run, args=(worker,), daemon=True).start()
 
     def sse():
         while (ev := events.get()) is not None:
@@ -353,11 +477,17 @@ def cron_weekly(background: BackgroundTasks, authorization: str = Header("")) ->
 
 
 def run_weekly_report() -> None:
-    try:
-        result = report.generate_and_send()
-        logging.getLogger("uvicorn.error").info("Ukesrapport: %s", result["status"])
-    except Exception:
-        logging.getLogger("uvicorn.error").exception("Ukesrapporten feilet")
+    """Ukesbrev til hver bruker som er i gang (har passord og en API-nøkkel å bruke)."""
+    log = logging.getLogger("uvicorn.error")
+    for user in db.list_users():
+        if not user["password_hash"] or not (user["api_key"] or user["is_admin"]):
+            continue
+        with db.as_user(user["id"]):
+            try:
+                result = report.generate_and_send()
+                log.info("Ukesrapport for bruker %s: %s", user["id"], result["status"])
+            except Exception:
+                log.exception("Ukesrapporten feilet for bruker %s", user["id"])
 
 
 # Til slutt: alt som ikke er /api/... serveres som statiske filer (nettsiden).

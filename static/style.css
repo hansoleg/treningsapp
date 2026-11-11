@@ -404,6 +404,11 @@ nav button.active svg { stroke-width: 2.1; }
   display: flex; align-items: center; justify-content: center; padding: 16px;
 }
 #login[hidden] { display: none; }
+#login form[hidden] { display: none; }
+.invite-hint { font-size: 0.85rem; margin: 0; }
+.invite-link { width: 100%; margin: 8px 0 0; font-size: 0.85rem; }
+.card.edit-form { display: flex; }
+.edit-form .meta:empty { display: none; }
 #login form { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
 .login-icon { width: 72px; height: 72px; border-radius: 18px; margin: 0 auto; }
 #login input {

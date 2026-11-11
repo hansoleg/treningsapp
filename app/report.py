@@ -58,19 +58,20 @@ def generate_and_send(force: bool = False) -> dict:
         log.warning("SMTP er ikke satt opp – rapporten ble laget, men ikke sendt")
         return {"status": "laget, ikke sendt (mangler SMTP)", "week_start": key, "body": body}
 
-    send_email(f"Ukesbrev – uke {monday.isocalendar().week}", body)
+    send_email(f"Ukesbrev – uke {monday.isocalendar().week}", body, db.get_user(db.uid())["email"])
     db.mark_report_sent(key)
     log.info("Ukesrapport for %s sendt", key)
     return {"status": "sendt", "week_start": key, "body": body}
 
 
-def send_email(subject: str, text: str) -> None:
+def send_email(subject: str, text: str, to: str) -> None:
+    """Sendes fra eierens iCloud-konto (SMTP_USER) til brukerens e-post."""
     # .strip(): fjerner mellomrom/linjeskift som lett følger med når man limer inn i terminalen
     user = os.environ["SMTP_USER"].strip()
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = f"Treningslogg <{user}>"
-    msg["To"] = os.environ.get("REPORT_TO", user)
+    msg["To"] = to
     msg.set_content(text)  # ren tekst for e-postklienter som ikke viser HTML
     msg.add_alternative(to_html(text), subtype="html")
     host = os.environ.get("SMTP_HOST", "smtp.mail.me.com")

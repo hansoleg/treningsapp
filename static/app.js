@@ -10,7 +10,7 @@ async function api(path, options = {}) {
     ...options,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== "/api/login") showLogin();
+  if (res.status === 401 && path !== "/api/login" && !path.startsWith("/api/invite/")) showLogin();
   if (!res.ok) throw new Error(data.detail || `Feil ${res.status}`);
   return data;
 }
@@ -1143,7 +1143,8 @@ $("#profile-btn").addEventListener("click", openProfile);
 // Profilen er en meny, med én underside per del.
 async function openProfile() {
   openSheet("Profil", `<p class="hint">Laster …</p>`);
-  const [sections, goals, favs] = await Promise.all([api("/api/profile"), api("/api/goals"), api("/api/favorites")]);
+  const [sections, goals, favs, me] = await Promise.all(
+    [api("/api/profile"), api("/api/goals"), api("/api/favorites"), api("/api/me")]);
   const activeGoals = goals.filter((g) => g.status === "aktiv").length;
   const filled = sections.filter((s) => s.content.trim()).length;
   const rows = [
@@ -1151,12 +1152,15 @@ async function openProfile() {
     ["athlete", "Utøverprofil", `${filled} av ${sections.length} deler fylt ut`],
     ["favorites", "Mine øvelser", favs.length === 1 ? "1 øvelse" : `${favs.length} øvelser`],
     ["report", "Ukesbrev", "Kommer på e-post mandag morgen"],
+    ["account", "Konto", me.email],
   ];
+  if (me.is_admin) rows.push(["users", "Brukere", "Inviter og administrer"]);
   $("#sheet-body").innerHTML = `<div class="card">${rows.map(([key, title, sub]) =>
     `<button class="menu-row" data-profile-page="${key}">
       <div class="plan-main"><div class="title">${title}</div><div class="details">${esc(sub)}</div></div>
       <span class="chev">›</span></button>`).join("")}</div>`;
-  const pages = { goals: openGoals, athlete: openAthlete, favorites: openFavorites, report: openReport };
+  const pages = { goals: openGoals, athlete: openAthlete, favorites: openFavorites, report: openReport,
+                  account: openAccount, users: openUsers };
   $("#sheet-body").querySelectorAll("[data-profile-page]").forEach((b) =>
     b.addEventListener("click", () => pages[b.dataset.profilePage]()));
 }
@@ -1266,6 +1270,85 @@ function openFavorites() {
   loadFavorites();
 }
 
+async function openAccount() {
+  openSheet("Konto", `<p class="hint">Laster …</p>`, openProfile);
+  const me = await api("/api/me");
+  const keyText = me.api_key_hint ? `Din nøkkel (${esc(me.api_key_hint)})` : me.uses_server_key ? "Serverens nøkkel" : "Mangler";
+  $("#sheet-body").innerHTML = `
+    <div class="card"><div class="meta">E-post</div><div>${esc(me.email)}</div></div>
+    <h3 class="sub">Claude API-nøkkel</h3>
+    <form class="card edit-form" id="key-form">
+      <div class="meta">I bruk: ${keyText}</div>
+      <input id="key-input" type="password" placeholder="Ny nøkkel (sk-ant-…)" autocomplete="off">
+      <div class="edit-actions"><span></span>${me.is_admin && me.api_key_hint ? `<button class="link-btn" type="button" id="key-clear">Bruk serverens</button>` : ""}
+        <button class="secondary small-btn" type="submit">Lagre</button></div>
+      <p class="meta" id="key-status"></p></form>
+    <h3 class="sub">Bytt passord</h3>
+    <form class="card edit-form" id="pw-form">
+      <input id="pw-old" type="password" placeholder="Nåværende passord" autocomplete="current-password" required>
+      <input id="pw-new" type="password" placeholder="Nytt passord (minst 8 tegn)" autocomplete="new-password" minlength="8" required>
+      <div class="edit-actions"><span></span><button class="secondary small-btn" type="submit">Bytt</button></div>
+      <p class="meta" id="pw-status"></p></form>
+    <button class="secondary" id="logout-btn">Logg ut</button>`;
+  const saveKey = async (key) => {
+    $("#key-status").textContent = "Sjekker nøkkelen …";
+    try {
+      await api("/api/me", { method: "PATCH", body: JSON.stringify({ api_key: key }) });
+      openAccount();
+    } catch (err) { $("#key-status").textContent = err.message; }
+  };
+  $("#key-form").addEventListener("submit", (e) => { e.preventDefault(); if ($("#key-input").value.trim()) saveKey($("#key-input").value); });
+  $("#key-clear")?.addEventListener("click", () => saveKey(""));
+  $("#pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/me", { method: "PATCH", body: JSON.stringify({
+        current_password: $("#pw-old").value, new_password: $("#pw-new").value }) });
+      e.target.reset();
+      $("#pw-status").textContent = "Passordet er byttet.";
+    } catch (err) { $("#pw-status").textContent = err.message; }
+  });
+  $("#logout-btn").addEventListener("click", async () => {
+    await api("/api/logout", { method: "POST" });
+    location.href = "/";
+  });
+}
+
+async function openUsers() {
+  openSheet("Brukere", `<p class="hint">Laster …</p>`, openProfile);
+  const list = await api("/api/users");
+  $("#sheet-body").innerHTML = `<div class="card">
+      ${list.map((u) => `<div class="plan-item fav"><div class="fav-main"><div class="title">${esc(u.email)}</div>
+          <div class="details">${u.is_admin ? "Eier" : u.invited ? "Invitert, ikke startet ennå" : "Aktiv"}</div></div>
+          ${u.is_admin ? "" : `<button class="link-btn danger" data-del-user="${u.id}">Slett</button>`}</div>`).join("")}
+      <form class="fav-form" id="invite-user-form">
+        <input id="invite-user-email" type="email" placeholder="E-post til ny bruker …" autocomplete="off" required>
+        <button class="icon-btn" type="submit" aria-label="Inviter"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </form></div>
+    <div id="invite-result"></div>
+    <p class="hint">Den nye brukeren får en lenke der hen lager passord og legger inn sin egen API-nøkkel.
+      Dataene deres er helt adskilt fra dine. Sletting fjerner brukeren og alle dataene deres.</p>`;
+  $("#invite-user-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/users", { method: "POST", body: JSON.stringify({ email: $("#invite-user-email").value }) });
+      await openUsers();
+      $("#invite-result").innerHTML = `<div class="card"><div class="meta">Send denne lenken til hen (virker én gang):</div>
+        <input class="invite-link" readonly value="${esc(r.link)}">
+        <button class="secondary" id="copy-link">Kopier lenken</button></div>`;
+      $("#copy-link").addEventListener("click", () => {
+        navigator.clipboard.writeText(r.link).then(() => { $("#copy-link").textContent = "Kopiert!"; });
+      });
+    } catch (err) { alert(err.message); }
+  });
+  $("#sheet-body").querySelectorAll("[data-del-user]").forEach((b) => b.addEventListener("click", async () => {
+    const u = list.find((x) => x.id === Number(b.dataset.delUser));
+    if (!confirm(`Slette ${u.email} og alle dataene deres? Dette kan ikke angres.`)) return;
+    await api(`/api/users/${u.id}`, { method: "DELETE" });
+    openUsers();
+  }));
+}
+
 function openReport() {
   openSheet("Ukesbrev", `<div class="card"><p class="meta">Kommer på e-post mandag morgen.</p>
       <button id="send-report-btn" class="secondary">Send ukesbrev nå</button>
@@ -1288,19 +1371,45 @@ function openReport() {
 // ---------- Innlogging ----------
 
 function showLogin() {
+  if (!$("#invite-form").hidden) return;  // invitasjonen vises i stedet
   $("#login").hidden = false;
-  $("#login-password").focus();
+  $("#login-email").focus();
 }
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     await api("/api/login", {
-      method: "POST", body: JSON.stringify({ password: $("#login-password").value }),
+      method: "POST", body: JSON.stringify({ email: $("#login-email").value, password: $("#login-password").value }),
     });
     location.reload();
   } catch (err) {
     $("#login-error").textContent = err.message;
+  }
+});
+
+// Invitasjonslenke: /?invite=kode
+const inviteToken = new URLSearchParams(location.search).get("invite");
+if (inviteToken) {
+  $("#login-form").hidden = true;
+  $("#invite-form").hidden = false;
+  $("#login").hidden = false;
+  api(`/api/invite/${encodeURIComponent(inviteToken)}`)
+    .then((r) => { $("#invite-email").textContent = r.email; })
+    .catch((err) => { $("#invite-error").textContent = err.message; });
+}
+
+$("#invite-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button");
+  btn.disabled = true;
+  try {
+    await api(`/api/invite/${encodeURIComponent(inviteToken)}`, { method: "POST", body: JSON.stringify({
+      password: $("#invite-password").value, api_key: $("#invite-key").value }) });
+    location.href = "/";
+  } catch (err) {
+    $("#invite-error").textContent = err.message;
+    btn.disabled = false;
   }
 });
 
