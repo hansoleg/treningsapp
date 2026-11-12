@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import ai, benchmarks, chat, climbing, db, endurance, images, load, profile, progression, report, users  # noqa: E402
+from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, profile, progression, report, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -387,6 +387,11 @@ def climbing_overview() -> dict:
 @app.get("/api/load")
 def load_overview() -> dict:
     return load.overview(datetime.now(chat.TZ).date())
+
+
+@app.get("/api/activity")
+def activity_overview() -> list[dict]:
+    return activity.overview(datetime.now(chat.TZ).date())
 
 
 @app.get("/api/endurance")

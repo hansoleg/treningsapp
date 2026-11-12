@@ -644,12 +644,15 @@ function sparkline(points) {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb, endu, load, tests] = await Promise.all(
-    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load"), api("/api/tests")]);
+  const [rows, climb, endu, load, tests, act] = await Promise.all(
+    [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load"), api("/api/tests"),
+     api("/api/activity")]);
   climbData = climb;
   enduranceData = endu;
   testData = tests;
-  const climbHtml = loadCard(load) + climbingCards(climb) + enduranceCards(endu) + testsCard(tests);
+  activityData = act;
+  activityWeek = null;
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) + testsCard(tests);
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
     return;
@@ -679,6 +682,153 @@ async function loadProgressList() {
   }).join("")}</div>
   <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
 }
+
+// ---------- Aktivitet (Strava-aktig) ----------
+// Én knapp per aktivitet. Grafen viser tid per uke; trykk eller dra i grafen for å velge uke,
+// tallene for uka står over. «Statistikk» viser snitt per uke, i år og totalt.
+
+let activityData = [];
+let activityKey = null;
+let activityWeek = null; // indeks i weeks; null = denne uka
+const MONTHS = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"];
+
+const hm = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}`);
+const kmText = (km) => `${String(km).replace(".", ",")} km`;
+const hmText = (m) => `${Math.round(m).toLocaleString("no-NO")} m`;
+
+function weekRange(ws) {
+  const a = new Date(ws + "T12:00"), b = new Date(a);
+  b.setDate(a.getDate() + 6);
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()}.–${b.getDate()}. ${MONTHS[b.getMonth()]}`
+    : `${a.getDate()}. ${MONTHS[a.getMonth()]}–${b.getDate()}. ${MONTHS[b.getMonth()]}`;
+}
+
+function currentActivity() {
+  if (!activityKey) { try { activityKey = localStorage.getItem("activity"); } catch { /* privat modus */ } }
+  return activityData.find((a) => a.key === activityKey) || activityData[0];
+}
+
+// Tre tall for valgt uke, som i Strava
+function activityStats(a, w) {
+  const hasKm = a.distance && a.all.km > 0;
+  const cols = [
+    hasKm ? ["Distanse", kmText(w.km)] : ["Økter", w.sessions],
+    ["Tid", hm(w.minutes)],
+    a.distance ? ["Høydemeter", hmText(w.elevation_m)] : a.grade ? ["Hardeste", w.hardest || "–"] : null,
+  ].filter(Boolean);
+  return `<div class="act-stats">${cols.map(([l, v]) =>
+    `<div><div class="meta">${l}</div><div class="act-num">${esc(String(v))}</div></div>`).join("")}</div>`;
+}
+
+function activityChart(a, sel) {
+  const W = 340, H = 170, L = 40, R = 10, T = 26, B = 22;
+  const max = Math.max(...a.weeks.map((w) => w.minutes));
+  const top = max <= 60 ? 60 : Math.ceil(max / 60) * 60;
+  const n = a.weeks.length;
+  const x = (i) => L + (i * (W - L - R)) / (n - 1);
+  const y = (m) => T + (1 - m / top) * (H - T - B);
+  const pts = a.weeks.map((w, i) => [x(i), y(w.minutes)]);
+  const line = pts.map((p) => p.join(",")).join(" ");
+  const area = `M${x(0)},${y(0)} L${line.replace(/ /g, " L")} L${x(n - 1)},${y(0)} Z`;
+  const months = a.weeks.map((w, i) => {
+    const d = new Date(w.week_start + "T12:00");
+    return d.getDate() <= 7 ? `<text class="act-axis" x="${x(i)}" y="${H - 5}" text-anchor="middle">${MONTHS[d.getMonth()].toUpperCase()}</text>` : "";
+  }).join("");
+  const grid = a.weeks.map((_, i) => `<line class="act-grid" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${y(0)}"/>`).join("");
+  const yLabels = [0, top / 2, top].map((m) =>
+    `<text class="act-axis" x="${L - 6}" y="${y(m) + 4}" text-anchor="end">${m ? hours(m) : "0"}</text>`).join("");
+  const [sx, sy] = pts[sel];
+  const labelX = Math.min(Math.max(sx, L + 24), W - 30);
+  return `<svg class="act-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tid per uke">
+    <defs><linearGradient id="act-fill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" style="stop-color:var(--c);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--c);stop-opacity:.03"/>
+    </linearGradient></defs>
+    ${grid}<line class="act-grid base" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
+    ${yLabels}${months}
+    <path d="${area}" fill="url(#act-fill)"/>
+    <polyline class="act-line" points="${line}"/>
+    <line class="act-sel" x1="${sx}" x2="${sx}" y1="${T - 4}" y2="${y(0)}"/>
+    <text class="act-sel-label" x="${labelX}" y="${T - 10}" text-anchor="middle">${hm(a.weeks[sel].minutes)}</text>
+    ${pts.map(([px, py], i) => i === sel
+      ? `<circle class="act-halo" cx="${px}" cy="${py}" r="11"/><circle class="act-dot sel" cx="${px}" cy="${py}" r="5.5"/>`
+      : `<circle class="act-dot" cx="${px}" cy="${py}" r="4"/>`).join("")}
+  </svg>`;
+}
+
+function activityInner() {
+  const a = currentActivity();
+  const sel = activityWeek ?? a.weeks.length - 1;
+  const w = a.weeks[sel];
+  return `<div class="act-chips">${activityData.map((x) =>
+      `<button class="act-chip act-${x.key}${x.key === a.key ? " on" : ""}" data-activity="${x.key}">${esc(x.title)}</button>`).join("")}</div>
+    <div class="act-body act-${a.key}">
+      <div class="act-week">Uke ${isoWeek(new Date(w.week_start + "T12:00"))} · ${weekRange(w.week_start)}</div>
+      ${activityStats(a, w)}
+      ${activityChart(a, sel)}
+      <button class="link-btn act-more" data-activity-stats>Statistikk ›</button>
+    </div>`;
+}
+
+function activityCard() {
+  if (!activityData.length) return "";
+  return `<div class="card act-card" id="activity-card">${activityInner()}</div>`;
+}
+
+function renderActivity() {
+  const card = $("#activity-card");
+  if (card) card.innerHTML = activityInner();
+}
+
+function openActivityStats() {
+  const a = currentActivity();
+  const row = (l, v) => `<div class="stat-row"><span>${l}</span><strong>${esc(String(v))}</strong></div>`;
+  const block = (title, s, extra = "") => `<div class="stat-head">${title}</div>${row("Økter", s.sessions)
+    }${row("Tid", hm(s.minutes))}${a.distance && s.km ? row("Distanse", kmText(s.km)) : ""}${
+    a.distance ? row("Høydemeter", hmText(s.elevation_m)) : ""}${a.grade && s.hardest ? row("Hardeste toppet", s.hardest) : ""}${extra}`;
+  const avg = a.average;
+  const since = new Date(a.all.since + "T12:00");
+  openSheet(a.title, `<div class="card stat-card">
+    <div class="stat-head">Snitt per uke <span>siste ${avg.weeks} uker</span></div>
+    ${row("Økter", String(avg.sessions).replace(".", ","))}${row("Tid", hm(avg.minutes))}
+    ${a.distance && avg.km ? row("Distanse", kmText(avg.km)) : ""}${a.distance ? row("Høydemeter", hmText(avg.elevation_m)) : ""}
+    ${block(`I år <span>${new Date().getFullYear()}</span>`, a.year)}
+    ${block(`Totalt <span>siden ${MONTHS[since.getMonth()]} ${since.getFullYear()}</span>`, a.all)}
+  </div>`);
+}
+
+document.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-activity]");
+  if (chip) {
+    activityKey = chip.dataset.activity;
+    activityWeek = null;
+    try { localStorage.setItem("activity", activityKey); } catch { /* privat modus */ }
+    renderActivity();
+    chip.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  } else if (e.target.closest("[data-activity-stats]")) {
+    openActivityStats();
+  }
+});
+
+// Trykk eller dra i grafen for å velge uke
+function pickWeek(e) {
+  const svg = e.target.closest?.(".act-chart");
+  if (!svg) return;
+  const a = currentActivity();
+  const r = svg.getBoundingClientRect();
+  const vx = ((e.clientX - r.left) / r.width) * 340;
+  const i = Math.round(((vx - 40) / (340 - 50)) * (a.weeks.length - 1));
+  const sel = Math.max(0, Math.min(a.weeks.length - 1, i));
+  if (sel !== (activityWeek ?? a.weeks.length - 1)) { activityWeek = sel; renderActivity(); }
+}
+let draggingChart = false;
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest?.(".act-chart")) { draggingChart = true; pickWeek(e); }
+});
+document.addEventListener("pointermove", (e) => {
+  if (draggingChart) pickWeek({ clientX: e.clientX, target: $("#activity-card .act-chart") });
+});
+["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => { draggingChart = false; }));
 
 // ---------- Belastning (RPE × minutter) ----------
 // Siste 7 dager mot snitt per uke siste 4 uker. Over ~1,3 = brå økning, over ~1,5 = økt skaderisiko.
@@ -818,32 +968,7 @@ function gradeChart(points, discipline) {
 
 function enduranceCards(e) {
   const s = e.summary;
-  const total = Object.values(s.minutes).reduce((a, b) => a + b, 0);
   let html = "";
-  if (s.sessions || e.weeks.some((w) => Object.values(w.minutes).some(Boolean))) {
-    html += `<button class="card climb-card" id="endurance-card">
-      <div class="session-head"><span class="tag">kondisjon</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${s.sessions} økt${s.sessions === 1 ? "" : "er"} · ${hours(total)} · ${s.elevation_m} hm</div>
-      <div class="meta">${esc([minutesText(s.minutes, CATEGORIES.kondisjon.labels), s.km ? `${s.km} km` : ""].filter(Boolean).join(" · "))}</div>
-      ${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}
-    </button>`;
-  }
-  // Styrke: vanlig styrketrening (ikke fingerbrett), bare antall økter og tid
-  if (s.strength_sessions || e.weeks.some((w) => w.strength_min)) {
-    const n = s.strength_sessions;
-    html += `<div class="card">
-      <div class="session-head"><span class="tag">styrke</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${n} økt${n === 1 ? "" : "er"} · ${hours(s.strength_min)}</div>
-      ${stackedBars(e.weeks, (w) => ({ st: w.strength_min }), ["st"], () => "c-strength", " min", 56)}
-    </div>`;
-  }
-  if (s.mobility_sessions || e.weeks.some((w) => w.mobility_min)) {
-    html += `<div class="card">
-      <div class="session-head"><span class="tag">mobilitet</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${s.mobility_min} min</div>
-      ${stackedBars(e.weeks, (w) => ({ mob: w.mobility_min }), ["mob"], () => "c-mob", " min", 56)}
-    </div>`;
-  }
   // No hangs: bare hvor ofte, ikke vekt – det er vedlikehold, ikke maks-trening
   if (s.maintenance_count || e.weeks.some((w) => w.maintenance_count)) {
     const n = s.maintenance_count;
@@ -854,17 +979,6 @@ function enduranceCards(e) {
     </div>`;
   }
   return html;
-}
-
-function openEndurance() {
-  const e = enduranceData;
-  if (!e) return;
-  openSheet("Kondisjon", `
-    <div class="card"><div class="meta">Tid per uke (uke-nr.)</div>${categoryBars("kondisjon", e.weeks, (w) => w.minutes)}</div>
-    <div class="card"><div class="meta">Høydemeter per uke</div>
-      ${stackedBars(e.weeks, (w) => ({ hm: w.elevation_m }), ["hm"], () => "sh-kond-2", " hm")}
-      <p class="meta">Møllemotbakker regnes om til høydemeter: fart × tid × stigning.</p></div>
-    <p class="hint">Løping, fjellturer og ski. Økter uten oppgitt tid er anslått.</p>`);
 }
 
 // ---------- Tester (testbatteriet) ----------
@@ -1152,7 +1266,6 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
   const climbCard = e.target.closest("[data-climb]");
   if (climbCard) return openClimbing(climbCard.dataset.climb);
-  if (e.target.closest("#endurance-card")) return openEndurance();
   const planItem = e.target.closest("[data-plan-item]");
   if (planItem) return openPlanItem(Number(planItem.dataset.planItem));
   const test = e.target.closest("[data-test]");

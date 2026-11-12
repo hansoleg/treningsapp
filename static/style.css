@@ -267,6 +267,39 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .sh-kond-3 { fill: #ecd2a4; background: #ecd2a4; }
 .c-mob { fill: #9b8cc4; background: #9b8cc4; }
 .c-strength { fill: #c25b72; background: #c25b72; }
+
+/* Aktivitetsboksen (Strava-aktig). --c = aktivitetens farge */
+.act-tau { --c: #2e6b57; } .act-buldring { --c: #34598f; } .act-løping { --c: #d0702a; }
+.act-fjelltur { --c: #7a8f3a; } .act-ski { --c: #3f8fb0; } .act-styrke { --c: #c25b72; } .act-mobilitet { --c: #8a7bbd; }
+.act-chips { display: flex; gap: 8px; overflow-x: auto; margin: -2px -16px 14px; padding: 2px 16px; scrollbar-width: none; }
+.act-chips::-webkit-scrollbar { display: none; }
+.act-chip { flex-shrink: 0; padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--border);
+  background: none; color: var(--text); font: inherit; font-size: 0.9rem; font-weight: 500; }
+.act-chip.on { border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.act-week { font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
+.act-stats { display: flex; gap: 22px; margin: 10px 0 4px; }
+.act-num { font-weight: 700; font-size: 1.3rem; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.act-chart { width: 100%; height: auto; display: block; margin-top: 6px; touch-action: pan-y;
+  -webkit-user-select: none; user-select: none; cursor: pointer; stroke: none; stroke-width: 0; }
+.act-grid { stroke: var(--border); stroke-width: 1; }
+.act-grid.base { stroke: var(--muted); stroke-opacity: 0.5; }
+.act-axis { fill: var(--muted); font-size: 10px; font-weight: 500; }
+.act-line { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.act-dot { fill: var(--card); stroke: var(--c); stroke-width: 2.2; }
+.act-dot.sel { fill: var(--c); }
+.act-halo { fill: var(--c); fill-opacity: 0.2; }
+.act-sel { stroke: var(--c); stroke-width: 1.8; }
+.act-sel-label { fill: var(--text); font-size: 12px; font-weight: 700; }
+.act-more { display: block; margin: 6px 0 0 auto; }
+/* Statistikk-arket */
+.stat-card { padding: 0; overflow: hidden; }
+.stat-head { background: color-mix(in srgb, var(--muted) 10%, transparent); padding: 10px 16px; font-size: 0.78rem;
+  font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.stat-head span { font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px;
+  border-top: 1px solid var(--border); }
+.stat-head + .stat-row { border-top: none; }
+.stat-row strong { font-variant-numeric: tabular-nums; }
 .c-nohang { fill: #6fa68f; background: #6fa68f; }
 .c-load-finger { fill: #34598f; background: #34598f; }
 .c-load-other { fill: #bccfe9; background: #bccfe9; }

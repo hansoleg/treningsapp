@@ -18,7 +18,7 @@ under Profil → Brukere (engangslenke der den nye lager passord og legger inn n
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Legg ved bilder (opptil 6 per melding, f.eks. skjermbilde fra Tindeq eller klokka) med bildeknappen eller lim dem rett inn i tekstfeltet; de gjøres mindre i appen før de sendes. Svaret strømmes mens det skrives. Første gang du åpner appen fra søndag av, stiller treneren noen spørsmål om uka og justerer planen framover ut fra svarene. |
 | **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
-| **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), kort for tau, buldring, kondisjon, styrke (økter og tid, ikke fingerbrett), mobilitet og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
+| **Progresjon** | Belastning (RPE × min, med varsel ved brå økning), en Strava-aktig aktivitetsboks (velg tau, buldring, løping, fjelltur, ski, styrke eller mobilitet; tid per uke som graf du kan trykke/dra i, tall for valgt uke, og *Statistikk* med snitt per uke, i år og totalt), kort for tau, buldring og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
 | **Profil** (ikon øverst, låst bak passordet) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
 
@@ -120,6 +120,7 @@ det billig etter første gang).
 | PATCH | `/api/exercises/{id}` | Kommentar på øvelse |
 | GET | `/api/week?start=` | Uka: plan (med dag) og loggede økter |
 | GET | `/api/progress/overview` · `/api/progress?name=` | Øvelsesoversikt · én øvelse |
+| GET | `/api/activity` | Aktivitetsboksen: uker og statistikk per aktivitet |
 | GET | `/api/climbing` · `/api/endurance` · `/api/load` | Klatre-, kondisjons- og belastningskort |
 | GET / POST / PATCH / DELETE | `/api/goals` | Mål (inkl. målprofil i notes) |
 | GET / PUT | `/api/profile[/{key}]` | Utøverprofilen |
