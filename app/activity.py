@@ -45,7 +45,7 @@ def _totals(sessions: list[dict], disc: str | None) -> dict:
             "hardest": hardest[1] if hardest else None}
 
 
-def overview(today: date, weeks: int = 16, avg_weeks: int = 12) -> list[dict]:
+def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     """Aktivitetene som har minst én økt, med uker (eldste først) og statistikk."""
     rows = _all_sessions()
     monday = today - timedelta(days=today.weekday())
