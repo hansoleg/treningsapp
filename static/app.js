@@ -971,12 +971,12 @@ async function loadProgressList() {
   testData = tests;
   activityData = act;
   activityWeek = null;
-  // Oversikten øverst, så knappen for en totalvurdering, så øvelsene, og testene helt nederst
-  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) +
-    `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
+  // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu);
+  const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
-      + testsCard(tests);
+      + testsCard(tests) + assessBtn;
     return;
   }
   list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2><div class="card">${rows.map((r) => {
@@ -1003,7 +1003,7 @@ async function loadProgressList() {
       ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
   }).join("")}</div>
   <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`
-    + testsCard(tests);
+    + testsCard(tests) + assessBtn;
 }
 
 // ---------- Aktivitet (Strava-aktig) ----------
