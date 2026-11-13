@@ -833,24 +833,56 @@ function loadStatus(ratio) {
   return { cls: "ok", text: "Jevn belastning" };
 }
 
+// Totalt og fingre som to grafer du bytter mellom, med samme knapper som aktivitetsboksen.
+// Søylene er belastning per uke; den stiplede linja er snittet per uke siste 4 uker.
+let loadData = null;
+let loadKind = "total";
+const LOAD_KINDS = { total: "Totalt", finger: "Fingre" };
+
+function loadBars(weeks, valueOf, avg) {
+  const W = 320, H = 120, B = 16, T = 8;
+  const max = Math.max(1, avg || 0, ...weeks.map(valueOf));
+  const slot = W / weeks.length, bw = slot * 0.6;
+  const y = (v) => H - B - (v / max) * (H - B - T);
+  const bars = weeks.map((w, i) => {
+    const v = valueOf(w), x = i * slot + (slot - bw) / 2, last = i === weeks.length - 1;
+    const h = Math.max(v ? 2 : 0, H - B - y(v));
+    return `<rect class="load-bar${last ? " now" : ""}" x="${x}" y="${H - B - h}" width="${bw}" height="${h}" rx="4"><title>${Math.round(v)}</title></rect>
+      <text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${last ? "Nå" : isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
+  }).join("");
+  const avgLine = avg ? `<line class="load-avg" x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>
+    <text class="load-avg-label" x="${W}" y="${y(avg) - 4}" text-anchor="end">snitt</text>` : "";
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Belastning per uke">${bars}${avgLine}</svg>`;
+}
+
+function loadInner() {
+  const l = loadData, d = l[loadKind], st = loadStatus(d.ratio);
+  const valueOf = loadKind === "finger" ? (w) => w.finger : (w) => w.finger + w.other;
+  return `<div class="act-chips">${Object.entries(LOAD_KINDS).map(([k, t]) =>
+      `<button class="act-chip load-${k}${k === loadKind ? " on" : ""}" data-load-kind="${k}">${t}</button>`).join("")}</div>
+    <div class="load-${loadKind}">
+      <div class="meta">Siste 7 dager · RPE × minutter</div>
+      <div class="load-head"><span class="act-num">${Math.round(d.acute).toLocaleString("no-NO")}</span>
+        ${d.ratio != null ? `<span class="ratio ${st.cls}">×${d.ratio.toFixed(1).replace(".", ",")}</span>` : ""}</div>
+      <div class="meta load-status">${st.text}</div>
+      ${loadBars(l.weeks, valueOf, d.chronic)}
+    </div>`;
+}
+
 function loadCard(l) {
   if (!l.weeks.some((w) => w.finger || w.other)) return "";
-  const fmt = (n) => Math.round(n).toLocaleString("no-NO");
-  const row = (label, d) => {
-    const st = loadStatus(d.ratio);
-    return `<div class="load-row"><span>${label}</span>
-      <span class="load-num">${fmt(d.acute)}${d.ratio != null ? ` <span class="ratio ${st.cls}">×${d.ratio.toFixed(1).replace(".", ",")}</span>` : ""}</span></div>
-      <div class="meta load-status">${st.text}</div>`;
-  };
-  return `<div class="card">
-    <div class="session-head"><span class="tag">belastning</span><span class="meta">siste 7 dager mot 4-ukers snitt</span></div>
-    ${row("Totalt", l.total)}${row("Fingre", l.finger)}
-    ${stackedBars(l.weeks, (w) => ({ finger: w.finger, other: w.other }), ["finger", "other"],
-      (c) => `c-load-${c}`, "")}
-    <div class="legend"><span><i class="sw c-load-finger"></i>Fingre</span><span><i class="sw c-load-other"></i>Annet</span>
-      <span>· RPE × minutter</span></div>
-  </div>`;
+  loadData = l;
+  return `<div class="card" id="load-card">
+    <div class="session-head"><span class="tag">belastning</span></div>${loadInner()}</div>`;
 }
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-load-kind]");
+  if (!btn) return;
+  loadKind = btn.dataset.loadKind;
+  const card = $("#load-card");
+  if (card) card.innerHTML = `<div class="session-head"><span class="tag">belastning</span></div>${loadInner()}`;
+});
 
 // ---------- Klatring, kondisjon og mobilitet ----------
 // Hvert kort har tre kategorier fra hard til lett, vist i tre nyanser av kortets farge.

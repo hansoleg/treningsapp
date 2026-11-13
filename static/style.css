@@ -307,6 +307,13 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .load-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; font-weight: 600; }
 .load-num { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .load-status { margin-top: 0; }
+.load-total { --c: var(--accent); } .load-finger { --c: #34598f; }
+#load-card .act-chips { margin-top: 10px; margin-bottom: 10px; }
+.load-head { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.load-bar { fill: var(--c); fill-opacity: 0.45; }
+.load-bar.now { fill-opacity: 1; }
+.load-avg { stroke: var(--text); stroke-opacity: 0.55; stroke-width: 1.2; stroke-dasharray: 4 4; }
+svg.bars .load-avg-label { fill: var(--muted); font-size: 10px; font-weight: 600; }
 .ratio { font-size: 0.85rem; padding: 1px 8px; border-radius: 99px; background: var(--border); color: var(--text); }
 .ratio.ok { background: var(--accent-soft); color: var(--accent); }
 .ratio.caution { background: rgba(211, 155, 74, 0.2); color: #a3681c; }
