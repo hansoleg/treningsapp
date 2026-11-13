@@ -269,7 +269,7 @@ svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: 
 .c-strength { fill: #c25b72; background: #c25b72; }
 
 /* Aktivitetsboksen (Strava-aktig). --c = aktivitetens farge */
-.act-tau { --c: #2e6b57; } .act-buldring { --c: #34598f; } .act-løping { --c: #d0702a; }
+.act-klatring { --c: #2e6b57; } .act-løping { --c: #d0702a; }
 .act-fjelltur { --c: #7a8f3a; } .act-ski { --c: #3f8fb0; } .act-styrke { --c: #c25b72; } .act-mobilitet { --c: #8a7bbd; }
 .act-chips { display: flex; gap: 8px; overflow-x: auto; margin: -2px -16px 14px; padding: 2px 16px; scrollbar-width: none; }
 .act-chips::-webkit-scrollbar { display: none; }

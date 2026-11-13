@@ -1,6 +1,7 @@
 """Aktivitet: tid per uke for hver aktivitet (Strava-aktig graf), og statistikk for året og totalt.
 
-Hver aktivitet er en gruppe økter (tau, buldring, løping, fjelltur, ski, styrke, mobilitet).
+Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
+buldring er slått sammen til klatring; hardeste grad er fra tau.
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
 
@@ -8,15 +9,14 @@ from datetime import date, timedelta
 
 from . import climbing, db, endurance
 
-# key: (tittel, type, disiplin eller None, vis distanse/høydemeter, vis hardeste grad)
+# key: (tittel, type, vis distanse/høydemeter, disiplin for hardeste grad eller None)
 ACTIVITIES = {
-    "tau": ("Tau", "klatring", "tau", False, True),
-    "buldring": ("Buldring", "klatring", "buldring", False, True),
-    "løping": ("Løping", "løping", None, True, False),
-    "fjelltur": ("Fjelltur", "fjelltur", None, True, False),
-    "ski": ("Ski", "ski", None, True, False),
-    "styrke": ("Styrke", "styrke", None, False, False),
-    "mobilitet": ("Mobilitet", "mobilitet", None, False, False),
+    "klatring": ("Klatring", "klatring", False, "tau"),
+    "løping": ("Løping", "løping", True, None),
+    "fjelltur": ("Fjelltur", "fjelltur", True, None),
+    "ski": ("Ski", "ski", True, None),
+    "styrke": ("Styrke", "styrke", False, None),
+    "mobilitet": ("Mobilitet", "mobilitet", False, None),
 }
 
 
@@ -36,7 +36,7 @@ def _minutes(s: dict) -> int:
 def _totals(sessions: list[dict], disc: str | None) -> dict:
     hardest = None
     for s in sessions:
-        v = climbing.grade_value(s["max_grade"], disc) if disc else None
+        v = climbing.grade_value(s["max_grade"], disc) if disc and s["discipline"] == disc else None
         if v is not None and (hardest is None or v > hardest[0]):
             hardest = (v, s["max_grade"])
     return {"sessions": len(sessions), "minutes": sum(_minutes(s) for s in sessions),
@@ -53,8 +53,8 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    for key, (title, type_, disc, distance, grade) in ACTIVITIES.items():
-        sessions = [s for s in rows if s["type"] == type_ and (disc is None or s["discipline"] == disc)]
+    for key, (title, type_, distance, disc) in ACTIVITIES.items():
+        sessions = [s for s in rows if s["type"] == type_]
         if not sessions:
             continue
         week_rows = []
@@ -65,7 +65,7 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
                               **_totals([s for s in sessions if start <= s["date"] <= end], disc)})
         recent = _totals([s for s in sessions if avg_start <= s["date"] < monday.isoformat()], disc)
         result.append({
-            "key": key, "title": title, "distance": distance, "grade": grade,
+            "key": key, "title": title, "distance": distance, "grade": bool(disc),
             "weeks": week_rows,
             "average": {"weeks": avg_weeks, "sessions": round(recent["sessions"] / avg_weeks, 1),
                         "minutes": round(recent["minutes"] / avg_weeks), "km": round(recent["km"] / avg_weeks, 1),
