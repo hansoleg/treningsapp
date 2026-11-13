@@ -2,7 +2,8 @@
 
 Graderinger:
 - Tau: fransk skala (6a, 6a+, 6b … 8a)
-- Buldring inne: farger på senteret, fra lettest til tyngst: hvit, grønn, blå, gul, rød, svart
+- Buldring inne: fargene på brukerens senter, fra lettest til tyngst (users.boulder_colors, satt under
+  Profil → Senter og utstyr). Standard: hvit, grønn, blå, gul, rød, svart
 """
 
 import re
@@ -10,7 +11,17 @@ from datetime import date, timedelta
 
 from . import db
 
-BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"]
+BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"]  # standard
+
+
+def parse_colors(raw: str | None) -> list[str]:
+    """"hvit, grønn, blå …" → liste. Tom = standardskalaen."""
+    colors = [c.strip().lower() for c in (raw or "").replace("→", ",").split(",") if c.strip()]
+    return colors or BOULDER_COLORS
+
+
+def boulder_colors() -> list[str]:
+    return parse_colors((db.get_user(db.uid()) or {}).get("boulder_colors"))
 # Klatretyper per disiplin, fra mest til minst intens
 FOCUSES = {
     "tau": ["prosjekt", "utholdenhet", "volum"],
@@ -24,8 +35,9 @@ def grade_value(grade: str | None, discipline: str | None) -> float | None:
     if not grade:
         return None
     g = grade.strip().lower()
-    if discipline == "buldring" or g in BOULDER_COLORS:
-        return BOULDER_COLORS.index(g) + 1 if g in BOULDER_COLORS else None
+    if discipline == "buldring":
+        colors = boulder_colors()
+        return colors.index(g) + 1 if g in colors else None
     m = re.fullmatch(r"([3-9])([abc])(\+?)", g)
     if not m:
         return None
@@ -76,6 +88,7 @@ def overview(today: date, weeks: int = 8) -> dict:
                    for s in _sessions(date(1, 1, 1), today, disc)
                    if (v := grade_value(s["max_grade"], disc)) is not None]
         result[disc] = {"weeks": week_rows, "hardest": hardest, "summary": summary(today, disc)}
+    result["boulder_colors"] = boulder_colors()
     return result
 
 
@@ -92,4 +105,5 @@ def summary_text(today: date) -> str:
         lines.append(f"{disc.capitalize()} siste {s['days']} dager: {s['sessions']} økter, "
                      f"ca. {hours(sum(s['minutes'].values()))} ({parts}). "
                      f"Hardeste toppet: {s['hardest'] or 'ikke oppgitt'}.")
-    return "Klatring – " + " ".join(lines)
+    return ("Klatring – " + " ".join(lines)
+            + f" Buldrefarger på senteret (lett → tung): {', '.join(boulder_colors())}.")

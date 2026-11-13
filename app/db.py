@@ -228,6 +228,9 @@ def init_db() -> None:
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
+        # Senter og utstyr per bruker. Eieren hadde MX22 som fast testkant før dette ble en innstilling.
+        if "test_edge" in add_missing_columns(conn, "users", {"test_edge": "TEXT", "boulder_colors": "TEXT"}):
+            conn.execute("UPDATE users SET test_edge = 'MX22' WHERE id = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_plan_user ON plan_items(user_id, week_start)")
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
@@ -235,11 +238,14 @@ def init_db() -> None:
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
 
 
-def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> list[str]:
     existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+    added = []
     for name, sql_type in columns.items():
         if name not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+            added.append(name)
+    return added
 
 
 def migrate_multi_user(conn: sqlite3.Connection) -> None:
@@ -491,6 +497,24 @@ def plan_for_week(week_start: str) -> list[dict]:
     return rows
 
 
+def plan_item_week(item_id: int) -> str | None:
+    with connect() as conn:
+        row = conn.execute("SELECT week_start FROM plan_items WHERE id = ? AND user_id = ?",
+                           (item_id, uid())).fetchone()
+        return row["week_start"] if row else None
+
+
+def move_plan_item(item_id: int, new_date: str | None) -> str | None:
+    """Flytter et punkt til en annen dag i samme uke (None = når som helst). Gir uka, eller None."""
+    with connect() as conn:
+        row = conn.execute("SELECT week_start FROM plan_items WHERE id = ? AND user_id = ?",
+                           (item_id, uid())).fetchone()
+        if not row or (new_date and week_of(new_date) != row["week_start"]):
+            return None
+        conn.execute("UPDATE plan_items SET date = ? WHERE id = ? AND user_id = ?", (new_date, item_id, uid()))
+        return row["week_start"]
+
+
 def link_plan_item(item_id: int, session_id: int) -> bool:
     with connect() as conn:
         return conn.execute("""UPDATE plan_items SET session_id = ? WHERE id = ? AND user_id = ?
@@ -713,7 +737,8 @@ def add_user(email: str, password_hash: str | None = None, is_admin: bool = Fals
 
 
 def update_user(user_id: int, fields: dict) -> None:
-    fields = {k: v for k, v in fields.items() if k in ("password_hash", "api_key", "invite_token", "email")}
+    fields = {k: v for k, v in fields.items()
+              if k in ("password_hash", "api_key", "invite_token", "email", "test_edge", "boulder_colors")}
     if fields:
         with connect() as conn:
             sets = ", ".join(f"{k} = ?" for k in fields)

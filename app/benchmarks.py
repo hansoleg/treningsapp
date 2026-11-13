@@ -9,24 +9,26 @@ from datetime import date
 
 from . import db
 
-# kind: added = ekstravekt på kroppsvekt, pulled = kg målt på Lattice/Tindeq, hr = puls (lavere er bedre)
+# kind: added = ekstravekt på kroppsvekt, pulled = kg målt med kraftmåler (Tindeq o.l.), hr = puls
 # hands: resultat per hånd (høyre/venstre); result = snittet.
-# Bare max hang 20 mm sammenlignes med grad. MX22 er avrundet og ikke sammenlignbar med datasettene,
-# så de testene følges over tid i kg og % av kroppsvekt.
+# Én-hånds-testene (half crimp, drag, CF) tas på brukerens faste kant (users.test_edge, f.eks. "MX22"),
+# satt under Profil → Senter og utstyr. {kant} i tittel og protokoll fylles inn per bruker.
+# Bare max hang 20 mm sammenlignes med grad; de andre følges over tid i kg og % av kroppsvekt.
+# (Nøklene mx22_hc/mx22_drag er beholdt av historiske grunner.)
 TESTS = {
     "maxhang": {
         "title": "Max hang 20 mm", "kind": "added", "unit": "kg ekstra",
-        "protocol": "20 mm list (Beastmaker), half crimp, to hender, 7 s. Øk vekta til du så vidt klarer 7 s; "
+        "protocol": "20 mm list, half crimp, to hender, 7 s. Øk vekta til du så vidt klarer 7 s; "
                     "beste av 2–3 forsøk med 3 min pause. Resultat = ekstravekt (negativ ved trinse).",
     },
     "mx22_hc": {
-        "title": "Half crimp MX22", "kind": "pulled", "unit": "kg", "hands": True,
-        "protocol": "Lattice MXEdge Lift, kant MX22, half crimp, én hånd, maks drag i 5–7 s. "
+        "title": "Half crimp {kant}", "kind": "pulled", "unit": "kg", "hands": True,
+        "protocol": "Kraftmåler (f.eks. Tindeq) på {kanten}, half crimp, én hånd, maks drag i 5–7 s. "
                     "Beste av 2–3 forsøk per hånd, 3 min pause. Resultat = beste for høyre og venstre.",
     },
     "mx22_drag": {
-        "title": "Drag MX22", "kind": "pulled", "unit": "kg", "hands": True,
-        "protocol": "Lattice MXEdge Lift, kant MX22, drag (samme fingre hver gang, noter 3 eller 4), én hånd, "
+        "title": "Drag {kant}", "kind": "pulled", "unit": "kg", "hands": True,
+        "protocol": "Kraftmåler på {kanten}, drag (samme fingre hver gang, noter 3 eller 4), én hånd, "
                     "maks drag i 5–7 s. Beste av 2–3 forsøk per hånd. Resultat = beste for høyre og venstre.",
     },
     "pullup": {
@@ -36,7 +38,7 @@ TESTS = {
     },
     "cf": {
         "title": "Kritisk kraft (CF)", "kind": "pulled", "unit": "kg",
-        "protocol": "Tindeq med Lattice MXEdge Lift, kant MX22, half crimp, én hånd, 4 min all-out: 7 s drag / 3 s pause, maks hvert drag. "
+        "protocol": "Kraftmåler (Tindeq o.l.) på {kanten}, half crimp, én hånd, 4 min all-out: 7 s drag / 3 s pause, maks hvert drag. "
                     "CF = snittet av de siste drag (Tindeq regner det ut). Måler utholdenhet i fingrene.",
     },
     "molle": {
@@ -47,6 +49,21 @@ TESTS = {
     },
 }
 KEYS = list(TESTS)
+
+
+def tests(edge: str | None = None) -> dict:
+    """Testene med brukerens kant fylt inn. edge=None: generell tekst (verktøybeskrivelsen)."""
+    def fill(text: str) -> str:
+        return (text.replace("{kant}", edge or "(én hånd)")
+                .replace("{kanten}", f"kanten {edge}" if edge else "brukerens faste kant (samme hver gang)"))
+    return {k: {**t, "title": fill(t["title"]).replace("crimp (én hånd)", "crimp, én hånd")
+                .replace("Drag (én hånd)", "Drag, én hånd"), "protocol": fill(t["protocol"])}
+            for k, t in TESTS.items()}
+
+
+def user_tests() -> dict:
+    user = db.get_user(db.uid())
+    return tests((user or {}).get("test_edge"))
 
 FONT = {3: "6A", 4: "6B", 5: "6C", 6: "7A", 7: "7A+", 8: "7B", 9: "7C", 10: "7C+",
         11: "8A", 12: "8A+", 13: "8B", 14: "8B+", 15: "8C", 16: "8C+", 17: "9A"}
@@ -93,7 +110,7 @@ def enrich(r: dict) -> dict:
 def overview() -> list[dict]:
     """Alle testene i fast rekkefølge, med resultater (eldste først)."""
     rows = [enrich(r) for r in db.list_tests()]
-    return [{"key": k, **t, "results": [r for r in rows if r["test"] == k]} for k, t in TESTS.items()]
+    return [{"key": k, **t, "results": [r for r in rows if r["test"] == k]} for k, t in user_tests().items()]
 
 
 def fmt_result(t: dict, r: dict) -> str:
@@ -117,7 +134,9 @@ def summary_text(today: date) -> str:
         return ("Testbatteri: ingen tester ennå. Foreslå en testdag når det passer (se håndboka, kap. 9).")
     last = max(r["date"] for r in done)
     weeks = (today - date.fromisoformat(last)).days // 7
-    lines = [f"Testbatteri (sist testet {last}, {weeks} uker siden; anbefalt hver 6.–8. uke):"]
+    edge = (db.get_user(db.uid()) or {}).get("test_edge")
+    lines = [f"Testbatteri (sist testet {last}, {weeks} uker siden; anbefalt hver 6.–8. uke). "
+             f"Kant for én-hånds-testene: {edge or 'ikke satt (Profil → Senter og utstyr)'}:"]
     for t in tests:
         if not t["results"]:
             lines.append(f"- {t['title']}: ikke testet")
@@ -126,10 +145,10 @@ def summary_text(today: date) -> str:
     hc = next((t["results"][-1] for t in tests if t["key"] == "mx22_hc" and t["results"]), None)
     drag = next((t["results"][-1] for t in tests if t["key"] == "mx22_drag" and t["results"]), None)
     if hc and drag:
-        lines.append(f"- Drag / half crimp på MX22: {round(drag['result'] / hc['result'] * 100)} %")
+        lines.append(f"- Drag / half crimp (samme kant): {round(drag['result'] / hc['result'] * 100)} %")
     cf = next((t["results"][-1] for t in tests if t["key"] == "cf" and t["results"]), None)
-    # Utholdenhet mot maks: CF som andel av maks half crimp, begge på MX22
+    # Utholdenhet mot maks: CF som andel av maks half crimp, begge på samme kant
     if hc and cf:
-        lines.append(f"- CF / maks half crimp (MX22): {round(cf['result'] / hc['result'] * 100)} % "
+        lines.append(f"- CF / maks half crimp (samme kant): {round(cf['result'] / hc['result'] * 100)} % "
                      f"(half crimp {hc['date']}, CF {cf['date']})")
     return "\n".join(lines)

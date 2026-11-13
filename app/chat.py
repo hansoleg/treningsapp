@@ -73,9 +73,8 @@ men det som følges opp er hvor ofte det gjøres per uke, ikke vekten.
 øvelser med weight_mode "trukket", så progresjonen i kg følges. Øvelser per hånd: samme navn for begge \
 hender med side = høyre/venstre, ikke hånda i navnet. Maks-tester logges med log_test, ikke som egne øvelser. \
 Utstyr og faste øvelsesnavn står i utøverprofilen.
-- Grader: fransk grad på tau (6a … 8a). Buldring inne: appens fargeskala fra lett til tungt er hvit, grønn, \
-blå, gul, rød, svart (hvordan brukerens senter graderer, står i profilen). Ute: fransk grad på tau, Font-grad \
-på buldring.
+- Grader: fransk grad på tau (6a … 8a). Buldring inne: fargene på brukerens senter, fra lett til tungt \
+(står i sammendraget; bruk nøyaktig de fargenavnene i max_grade). Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
 Ta hensyn til kommentarer i historikken når du gir råd.
 
@@ -274,7 +273,7 @@ class DeleteTestInput(BaseModel):
 
 def tool_log_test(args: LogTestInput):
     row = args.model_dump()
-    t = benchmarks.TESTS[args.test]
+    t = benchmarks.user_tests()[args.test]
     if t.get("hands"):
         if args.right_kg is None or args.left_kg is None:
             raise ToolError(f"{t['title']} trenger både right_kg og left_kg")
@@ -441,7 +440,8 @@ TOOLS: dict[str, Tool] = {
         + "; ".join(f"{k} = {hint}" for k, _, hint in profile.SECTIONS),
         UpdateProfileInput, tool_update_profile),
     "log_test": Tool("Lagre et resultat fra testbatteriet. Protokoller: "
-                     + "; ".join(f"{k} = {t['title']}: {t['protocol']}" for k, t in benchmarks.TESTS.items()),
+                     + "; ".join(f"{k} = {t['title']}: {t['protocol']}" for k, t in benchmarks.tests().items())
+                     + ". Brukerens kant står i testsammendraget.",
                      LogTestInput, tool_log_test),
     "delete_test": Tool("Slette et testresultat (ved retting).", DeleteTestInput, tool_delete_test),
     "add_favorite": Tool("Legg til en øvelse/økt i brukerens favorittliste (Mine øvelser).",

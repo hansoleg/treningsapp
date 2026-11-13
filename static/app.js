@@ -552,17 +552,107 @@ async function loadWeek() {
     if (iso < todayIso) continue;
     const items = week.plan.filter((p) => p.date === iso);
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
-    days += `<div class="diary-day ${iso === todayIso ? "today" : ""}">
+    days += `<div class="diary-day ${iso === todayIso ? "today" : ""}" data-day="${iso}">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${items.map(itemRow).join("") || `<span class="diary-title">Hvile</span>`}</div></div>`;
   }
 
   let html = `<div class="card diary plan-days">${days}</div>`;
   const anytime = week.plan.filter((p) => !p.date && !p.done);
-  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card">${anytime.map(itemRow).join("")}</div>`;
+  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
-  $("#week-list").innerHTML = html;
+  else html += `<p class="hint">Hold inne på en økt for å flytte den til en annen dag.</p>`;
+  const warnings = planWarnings; // vises én gang, rett etter en flytting
+  planWarnings = [];
+  $("#week-list").innerHTML = (warnings.length
+    ? `<div class="card plan-warn">${warnings.map((w) => `<div>⚠︎ ${esc(w)}</div>`).join("")}</div>` : "") + html;
 }
+
+// ---------- Flytt en økt: hold inne, dra til en annen dag, slipp ----------
+// Hold ~0,35 s uten å bevege fingeren, så "løftes" økta og følger fingeren. Beveger du fingeren før det,
+// scroller siden som vanlig. Bryter flyttingen reglene for planen (f.eks. to tunge fingerdager på rad),
+// vises et varsel øverst – flyttingen gjøres uansett.
+let planWarnings = [];
+let drag = null; // { item, ghost, dx, dy, target, startX, startY, timer, active }
+let suppressClick = false;
+
+function dragTargetAt(x, y) {
+  const el = document.elementFromPoint(x, y)?.closest("[data-day]");
+  return el && $("#week-list").contains(el) ? el : null;
+}
+
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.ghost?.remove();
+  drag.item.classList.remove("drag-source");
+  drag.target?.classList.remove("drop-target");
+  document.body.classList.remove("plan-dragging");
+  drag = null;
+}
+
+$("#week-list").addEventListener("pointerdown", (e) => {
+  const item = e.target.closest(".plan-item[data-plan-item]");
+  if (!item || item.classList.contains("done") || e.button > 0) return;
+  drag = { item, startX: e.clientX, startY: e.clientY, active: false };
+  drag.timer = setTimeout(() => {
+    if (!drag) return;
+    const r = item.getBoundingClientRect();
+    const ghost = item.cloneNode(true);
+    ghost.classList.add("drag-ghost");
+    Object.assign(ghost.style, { width: `${r.width}px`, left: `${r.left}px`, top: `${r.top}px` });
+    document.body.appendChild(ghost);
+    Object.assign(drag, { active: true, ghost, dx: drag.startX - r.left, dy: drag.startY - r.top,
+                          origin: item.closest("[data-day]") });
+    item.classList.add("drag-source");
+    document.body.classList.add("plan-dragging");
+    navigator.vibrate?.(12);
+  }, 350);
+});
+
+document.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  if (!drag.active) {
+    // Fingeren beveget seg før løftet: det er scrolling, ikke flytting
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 8) endDrag();
+    return;
+  }
+  drag.ghost.style.left = `${e.clientX - drag.dx}px`;
+  drag.ghost.style.top = `${e.clientY - drag.dy}px`;
+  const target = dragTargetAt(e.clientX, e.clientY);
+  if (target !== drag.target) {
+    drag.target?.classList.remove("drop-target");
+    if (target && target !== drag.origin) target.classList.add("drop-target");
+    drag.target = target;
+  }
+  // Dra mot kanten av skjermen for å scrolle
+  if (e.clientY < 90) window.scrollBy(0, -12);
+  else if (e.clientY > window.innerHeight - 140) window.scrollBy(0, 12);
+});
+
+// Mens en økt dras, skal ikke siden scrolle med fingeren (iOS)
+document.addEventListener("touchmove", (e) => { if (drag?.active) e.preventDefault(); }, { passive: false });
+
+document.addEventListener("pointerup", async () => {
+  if (!drag) return;
+  const { active, item, target, origin } = drag;
+  endDrag();
+  if (!active) return;
+  suppressClick = true; // ikke åpne arket etter et slipp
+  setTimeout(() => { suppressClick = false; }, 400);
+  if (!target || target === origin) return;
+  try {
+    const res = await api(`/api/plan/${item.dataset.planItem}`, {
+      method: "PATCH", body: JSON.stringify({ date: target.dataset.day || null }) });
+    planWarnings = res.warnings || [];
+  } catch (err) { alert(err.message); }
+  loadWeek();
+});
+document.addEventListener("pointercancel", endDrag);
+document.addEventListener("contextmenu", (e) => { if (drag) e.preventDefault(); });
+document.addEventListener("click", (e) => {
+  if (suppressClick && e.target.closest("#week-list")) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 
 // Én økt i planen som et ark. Treneren fyller ut økta strukturert (varighet, intensitet, øvelser
 // del for del, tips), så arket blir likt bygd opp hver gang. Eldre punkter har bare fritekst.
@@ -889,7 +979,11 @@ document.addEventListener("click", (e) => {
 
 let climbData = null;
 let enduranceData = null;
-const BOULDER_COLORS = ["hvit", "grønn", "blå", "gul", "rød", "svart"];
+// Fargenavn → farge for prikkene i buldregrafen. Fargene på senteret står under Profil → Senter og utstyr.
+const COLOR_HEX = { hvit: "#ffffff", grønn: "#3f9b5a", blå: "#3a74c4", gul: "#e6c229", rød: "#d0433a",
+  svart: "#1d1f1c", oransje: "#e8833a", lilla: "#8a5cc4", rosa: "#e57fae", grå: "#9a9d95", brun: "#8a5a3a",
+  turkis: "#2fb3b3", lyseblå: "#7fb8e6", mørkeblå: "#26457a", lysegrønn: "#8fcf7a", mørkegrønn: "#2a6b3d" };
+const colorOf = (name) => COLOR_HEX[name] || "#9a9d95";
 const hours = (m) => `${(m / 60).toFixed(1).replace(/\.0$/, "").replace(".", ",")} t`;
 
 // Stablede søyler per uke. cats er sortert fra hard (mørk, nederst) til lett (lys, øverst).
@@ -959,10 +1053,13 @@ function openClimbing() {
 
 // Hardeste grad per økt over tid. Buldring vises som fargede prikker.
 function gradeChart(points, discipline) {
-  const boulderClass = (p) => discipline === "buldring" ? `boulder-${BOULDER_COLORS[p.value - 1]}` : "";
+  const colors = climbData?.boulder_colors || [];
+  const boulderStyle = (p) => discipline === "buldring"
+    ? `style="fill:${colorOf(colors[p.value - 1])};background:${colorOf(colors[p.value - 1])}"` : "";
+  const boulderClass = (p) => discipline === "buldring" ? `boulder ${["hvit", "svart"].includes(colors[p.value - 1]) ? "edge" : ""}` : "";
   if (points.length < 2) {
     // For lite data til en graf: vis gradene som tekst
-    return `<div class="grade-list">${points.map((p) => `<span><i class="grade-dot ${boulderClass(p)}"></i>
+    return `<div class="grade-list">${points.map((p) => `<span><i class="grade-dot ${boulderClass(p)}" ${boulderStyle(p)}></i>
       <strong>${esc(p.grade)}</strong> <span class="meta">${esc(formatDate(p.date))}${p.outdoor ? " · ute" : ""}</span></span>`).join("")}
       </div><p class="meta">Grafen vises når du har flere økter.</p>`;
   }
@@ -980,7 +1077,7 @@ function gradeChart(points, discipline) {
     <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(lo)}" y2="${y(lo)}"/>
     <text x="0" y="${y(hi) + 4}">${esc(label(hi))}</text>
     ${lo !== hi ? `<text x="0" y="${y(lo) + 4}">${esc(label(lo))}</text>` : ""}
-    ${points.map((p) => `<circle class="dot ${boulderClass(p)}" cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
+    ${points.map((p) => `<circle class="dot ${boulderClass(p)}" ${boulderStyle(p)} cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
     <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
     <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
   </svg>`;
@@ -1021,7 +1118,7 @@ function testsCard(tests) {
   const askBtn = `<button class="secondary" id="assess-btn">Be treneren om en formvurdering</button>`;
   if (!done.length) {
     return `<div class="card"><span class="tag">tester</span>
-      <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, half crimp og drag på MX22, pull-up, kritisk kraft og mølletest
+      <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, half crimp og drag per hånd, pull-up, kritisk kraft og mølletest
       hver 6.–8. uke gjør at treneren kan si hva du er sterk og svak på for graden din.
       Si f.eks. «sett opp en testdag» i chatten.</p></div>${askBtn}`;
   }
@@ -1411,6 +1508,7 @@ async function openProfile() {
     ["goals", "Mål", activeGoals === 1 ? "1 aktivt mål" : `${activeGoals} aktive mål`],
     ["athlete", "Utøverprofil", `${filled} av ${sections.length} deler fylt ut`],
     ["favorites", "Mine øvelser", favs.length === 1 ? "1 øvelse" : `${favs.length} øvelser`],
+    ["gear", "Senter og utstyr", [me.test_edge && `Testkant ${me.test_edge}`, `${me.boulder_colors.length} buldrefarger`].filter(Boolean).join(" · ")],
     ["report", "Ukesbrev", "Kommer på e-post mandag morgen"],
     ["account", "Konto", me.email],
   ];
@@ -1420,7 +1518,7 @@ async function openProfile() {
       <div class="plan-main"><div class="title">${title}</div><div class="details">${esc(sub)}</div></div>
       <span class="chev">›</span></button>`).join("")}</div>`;
   const pages = { goals: openGoals, athlete: openAthlete, favorites: openFavorites, report: openReport,
-                  account: openAccount, users: openUsers };
+                  account: openAccount, users: openUsers, gear: openGear };
   $("#sheet-body").querySelectorAll("[data-profile-page]").forEach((b) =>
     b.addEventListener("click", () => pages[b.dataset.profilePage]()));
 }
@@ -1571,6 +1669,38 @@ async function openAccount() {
   $("#logout-btn").addEventListener("click", async () => {
     await api("/api/logout", { method: "POST" });
     location.href = "/";
+  });
+}
+
+// Senter og utstyr: buldrefargene på senteret og kanten én-hånds-testene tas på.
+async function openGear() {
+  openSheet("Senter og utstyr", `<p class="hint">Laster …</p>`, openProfile);
+  const me = await api("/api/me");
+  $("#sheet-body").innerHTML = `
+    <form class="card edit-form" id="gear-form">
+      <label class="meta" for="gear-colors">Buldrefarger på senteret, fra lettest til tyngst</label>
+      <input id="gear-colors" value="${esc(me.boulder_colors.join(", "))}" autocomplete="off">
+      <div class="color-preview" id="gear-preview"></div>
+      <label class="meta" for="gear-edge">Kant for én-hånds-testene (half crimp, drag, CF)</label>
+      <input id="gear-edge" value="${esc(me.test_edge)}" placeholder="f.eks. MX22 eller 20 mm" autocomplete="off">
+      <div class="edit-actions"><span></span><button class="secondary small-btn" type="submit">Lagre</button></div>
+      <p class="meta" id="gear-status"></p>
+    </form>
+    <p class="hint">Fargene brukes i grafene og når treneren logger buldring. Skill dem med komma.
+      Kanten vises i navnet på testene, f.eks. «Half crimp MX22». Bruk samme kant hver gang.</p>`;
+  const preview = () => {
+    $("#gear-preview").innerHTML = $("#gear-colors").value.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean)
+      .map((c) => `<span><i class="grade-dot boulder ${["hvit", "svart"].includes(c) ? "edge" : ""}" style="background:${colorOf(c)}"></i>${esc(c)}</span>`).join("");
+  };
+  preview();
+  $("#gear-colors").addEventListener("input", preview);
+  $("#gear-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/me", { method: "PATCH", body: JSON.stringify({
+        boulder_colors: $("#gear-colors").value, test_edge: $("#gear-edge").value }) });
+      $("#gear-status").textContent = "Lagret.";
+    } catch (err) { $("#gear-status").textContent = err.message; }
   });
 }
 

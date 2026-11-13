@@ -361,11 +361,11 @@ gjentas, og ærlighet om hva tallene ikke kan si.
 ### 9.1 Testbatteriet
 Protokollene står i verktøyet log_test. Testes hver 6.–8. uke, og ellers ved behov (etter en
 treningsblokk, før en ny fase).
-- **Fingerstyrke per hånd på Lattice MXEdge Lift, kant MX22:** half crimp og drag, høyre og venstre.
-  Følges over tid. Ikke sammenlignbar med datasettene (avrundet kant).
-- **Max hang 20 mm** (to hender, Beastmaker): testen som sammenlignes med grad (9.2).
+- **Fingerstyrke per hånd** med kraftmåler på brukerens faste kant (står i testsammendraget): half crimp
+  og drag, høyre og venstre. Følges over tid. Sammenlignes ikke med datasettene (kanten varierer).
+- **Max hang 20 mm** (to hender): testen som sammenlignes med grad (9.2).
 - **Pull-up 1RM** (trekkstyrke).
-- **Kritisk kraft (CF)** (utholdenhet i fingrene, Tindeq på MX22, half crimp).
+- **Kritisk kraft (CF)** (utholdenhet i fingrene, kraftmåler på samme kant, half crimp).
 - **Mølletest** (aerob form: samme fart og stigning, lavere puls = bedre).
 
 Regler for at testene skal kunne sammenlignes:
@@ -396,9 +396,10 @@ grovt anslag, ikke en fasit. Spredningen er stor: mange klatrer langt over eller
 | V10 (7C+) | ca. 164 % |
 | V11 (8A) | ca. 170 % |
 
-- **MX22-testene** (half crimp og drag per hånd) sammenlignes ikke med tabellen: kanten er avrundet og
-  gir høyere tall enn en flat list. Bruk dem til utvikling over tid og forskjell mellom hendene.
-- **Drag** har ingen referanse. Se på utviklingen og forholdet drag/half crimp. Den avrundede MX22-kanten
+- **Én-hånds-testene** (half crimp og drag per hånd) sammenlignes ikke med tabellen: kanten er en annen
+  enn i datasettene, og en avrundet kant (f.eks. Lattice MX-kantene) gir høyere tall enn en flat list.
+  Bruk dem til utvikling over tid og forskjell mellom hendene.
+- **Drag** har ingen referanse. Se på utviklingen og forholdet drag/half crimp. En avrundet kant
   hjelper drag mer enn half crimp, så på flate, skarpe tak er drag svakere enn forholdet tilsier.
   Det åpne grepet er viktig ute (avrundede tak, slopers, lommer).
 - **Forskjell mellom hendene** over ca. 10 % er verdt å følge med på (skade, ensidig belastning).

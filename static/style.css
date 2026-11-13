@@ -237,24 +237,14 @@ svg.bars { width: 100%; height: auto; display: block; margin-top: 10px; stroke: 
 svg.bars text { fill: var(--muted); font-size: 10px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
 .legend .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
-/* Buldrefarger (prikker i grafen) */
-svg.chart .dot.boulder-hvit, .grade-dot.boulder-hvit { fill: #ffffff; stroke: #9a9d95; }
-svg.chart .dot.boulder-grønn, .grade-dot.boulder-grønn { fill: #3f9b5a; }
-svg.chart .dot.boulder-blå, .grade-dot.boulder-blå { fill: #3a74c4; }
-svg.chart .dot.boulder-gul, .grade-dot.boulder-gul { fill: #e6c229; }
-svg.chart .dot.boulder-rød, .grade-dot.boulder-rød { fill: #d0433a; }
-svg.chart .dot.boulder-svart, .grade-dot.boulder-svart { fill: #1d1f1c; stroke: #9a9d95; }
+/* Buldrefarger (prikker i grafen): fargen settes fra senterets farger i app.js */
+svg.chart .dot.boulder.edge { stroke: #9a9d95; stroke-width: 1; }
+.grade-dot.boulder.edge { border: 1px solid #9a9d95; }
 
+.color-preview { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.88rem; margin: 2px 0 6px; }
 .grade-list { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; font-size: 0.95rem; }
 .grade-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
   background: var(--accent); vertical-align: 0; }
-.grade-dot.boulder-hvit { background: #ffffff; border: 1px solid #9a9d95; }
-.grade-dot.boulder-grønn { background: #3f9b5a; }
-.grade-dot.boulder-blå { background: #3a74c4; }
-.grade-dot.boulder-gul { background: #e6c229; }
-.grade-dot.boulder-rød { background: #d0433a; }
-.grade-dot.boulder-svart { background: #1d1f1c; }
-
 /* Tre nyanser per kort: 1 = hardest (mørkest), 3 = lettest (lysest) */
 .sh-tau-1 { fill: #2e6b57; background: #2e6b57; }
 .sh-tau-2 { fill: #6fa68f; background: #6fa68f; }
@@ -481,3 +471,13 @@ nav button.active svg { stroke-width: 2.1; }
 }
 /* Når tittelen er droppet, får øvelseslinja litt mer plass over seg */
 .session-head + .ex-list { margin-top: 8px; }
+
+/* Flytt en økt i planen (hold inne og dra) */
+#week-list .plan-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.plan-item.drag-source { opacity: 0.3; }
+button.plan-item.drag-ghost { position: fixed; z-index: 50; pointer-events: none; margin: 0; padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--accent); border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18); transform: scale(1.03); }
+body.plan-dragging { -webkit-user-select: none; user-select: none; }
+[data-day].drop-target { background: var(--accent-soft); border-radius: 12px; transition: background 0.12s; }
+.plan-warn { border-color: #d39b4a; background: rgba(211, 155, 74, 0.1); font-size: 0.9rem; display: grid; gap: 4px; }

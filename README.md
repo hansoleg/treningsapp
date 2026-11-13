@@ -17,10 +17,10 @@ under Profil → Brukere (engangslenke der den nye lager passord og legger inn n
 | Fane | Innhold |
 |---|---|
 | **Trener** | Chat. Skriv hva du har gjort («max hangs 20mm 6x10s +16, pull-ups 4x6 +10») eller spør om råd. Legg ved bilder (opptil 6 per melding, f.eks. skjermbilde fra Tindeq eller klokka) med bildeknappen eller lim dem rett inn i tekstfeltet; de gjøres mindre i appen før de sendes. Svaret strømmes mens det skrives. Første gang du åpner appen fra søndag av, stiller treneren noen spørsmål om uka og justerer planen framover ut fra svarene. |
-| **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
+| **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Hold inne på en økt og dra den til en annen dag; bryter det reglene for planen, vises et varsel. Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning; bytt mellom Totalt og Fingre, søyler per uke med stiplet 4-ukers snitt), en Strava-aktig aktivitetsboks (velg klatring, løping, fjelltur, ski, styrke eller mobilitet; tid per uke de siste 8 ukene som graf du kan trykke/dra i, tall for valgt uke, og *Statistikk* med snitt per uke, i år og totalt), kort for klatring (tau fordelt på type, buldring som én del) og no hangs (tid per uke, hardeste grad, høydemeter), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer, knapp for formvurdering), og alle vektøvelser med minigraf og forslag til neste vekt. |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. |
-| **Profil** (ikon øverst, låst bak passordet) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
+| **Profil** (ikon øverst, låst bak passordet) | Meny med egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), *Senter og utstyr* (buldrefargene på senteret og kanten én-hånds-testene tas på), ukesbrev, konto (API-nøkkel, passord, logg ut) og – for eieren – brukere. |
 
 ## Kjøre lokalt
 
@@ -119,6 +119,7 @@ det billig etter første gang).
 | PATCH / DELETE | `/api/sessions/{id}` | Notat på økt / slett økt |
 | PATCH | `/api/exercises/{id}` | Kommentar på øvelse |
 | GET | `/api/week?start=` | Uka: plan (med dag) og loggede økter |
+| PATCH | `/api/plan/{id}` | Flytt en økt til en annen dag i samme uke (gir nye regelbrudd som varsel) |
 | GET | `/api/progress/overview` · `/api/progress?name=` | Øvelsesoversikt · én øvelse |
 | GET | `/api/activity` | Aktivitetsboksen: uker og statistikk per aktivitet |
 | GET | `/api/climbing` · `/api/endurance` · `/api/load` | Klatre-, kondisjons- og belastningskort |

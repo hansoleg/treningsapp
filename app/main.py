@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta  # noqa: E402
 
-from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, profile, progression, report, users  # noqa: E402
+from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -124,6 +124,8 @@ class AccountUpdate(BaseModel):
     current_password: str | None = None
     new_password: str | None = None
     api_key: str | None = None
+    test_edge: str | None = Field(None, max_length=40)        # Senter og utstyr
+    boulder_colors: str | None = Field(None, max_length=200)
 
 
 @app.patch("/api/me")
@@ -143,6 +145,11 @@ def account_update(req: AccountUpdate, request: Request, response: Response) -> 
         elif not user["is_admin"]:
             raise HTTPException(400, "Du må ha en API-nøkkel")
         fields["api_key"] = key or None  # tom for eieren = bruk serverens nøkkel
+    if req.test_edge is not None:
+        fields["test_edge"] = req.test_edge.strip() or None
+    if req.boulder_colors is not None:
+        colors = climbing.parse_colors(req.boulder_colors)
+        fields["boulder_colors"] = None if colors == climbing.BOULDER_COLORS else ", ".join(colors)
     db.update_user(user["id"], fields)
     user = db.get_user(user["id"])
     if "password_hash" in fields:
@@ -489,6 +496,21 @@ def goal_delete(goal_id: int) -> dict:
     if not db.delete_goal(goal_id):
         raise HTTPException(404, "Fant ikke målet")
     return {"ok": True}
+
+
+class PlanMove(BaseModel):
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # None = når som helst
+
+
+@app.patch("/api/plan/{item_id}")
+def plan_move(item_id: int, req: PlanMove) -> dict:
+    """Flytt en økt i planen til en annen dag (dra og slipp). Nye regelbrudd sendes tilbake som varsel."""
+    current_week = db.plan_item_week(item_id)
+    before = set(planning.check_week(current_week)) if current_week else set()
+    week_start = db.move_plan_item(item_id, req.date)
+    if not week_start:
+        raise HTTPException(404, "Fant ikke økta i denne uka")
+    return {"ok": True, "warnings": [w for w in planning.check_week(week_start) if w not in before]}
 
 
 @app.get("/api/week")
