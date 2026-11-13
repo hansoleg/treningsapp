@@ -317,6 +317,8 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .load-num { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .load-status { margin-top: 0; }
 .load-total { --c: var(--accent); } .load-finger { --c: #34598f; }
+.finger-board { --c: #34598f; } .finger-nohang { --c: #3f8a6c; }
+#finger-card .act-chips { margin-top: 10px; margin-bottom: 10px; }
 #load-card .act-chips { margin-top: 10px; margin-bottom: 10px; }
 .load-head { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
 .load-bar { fill: var(--c); fill-opacity: 0.45; }

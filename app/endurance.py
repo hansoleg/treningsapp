@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from . import db
 
 ENDURANCE_TYPES = ("løping", "fjelltur", "ski")
-DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15, "styrke": 60}
+DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15, "styrke": 60, "fingerbrett": 30}
 
 
 def _minutes(s: dict) -> int:
@@ -34,6 +34,7 @@ def overview(today: date, weeks: int = 8) -> dict:
     mobility = _sessions(first, today, ("mobilitet",))
     maintenance = _sessions(first, today, ("vedlikehold",))
     strength = _sessions(first, today, ("styrke",))
+    finger = _sessions(first, today, ("fingerbrett",))
 
     week_rows = []
     for i in range(weeks):
@@ -51,6 +52,7 @@ def overview(today: date, weeks: int = 8) -> dict:
             "mobility_min": sum(_minutes(s) for s in mobility if start.isoformat() <= s["date"] <= end),
             "maintenance_count": sum(1 for s in maintenance if start.isoformat() <= s["date"] <= end),
             "strength_min": sum(_minutes(s) for s in strength if start.isoformat() <= s["date"] <= end),
+            "finger_count": sum(1 for s in finger if start.isoformat() <= s["date"] <= end),
         })
     return {"weeks": week_rows, "summary": summary(today)}
 
@@ -61,6 +63,7 @@ def summary(today: date, days: int = 28) -> dict:
     mobility = _sessions(start, today, ("mobilitet",))
     maintenance = _sessions(start, today, ("vedlikehold",))
     strength = _sessions(start, today, ("styrke",))
+    finger = _sessions(start, today, ("fingerbrett",))
     minutes = {"rolig": 0, "moderat": 0, "hard": 0}
     for s in endurance:
         minutes[_intensity(s)] += _minutes(s)
@@ -69,7 +72,10 @@ def summary(today: date, days: int = 28) -> dict:
             "km": round(sum(s["distance_km"] or 0 for s in endurance), 1),
             "mobility_min": sum(_minutes(s) for s in mobility), "mobility_sessions": len(mobility),
             "maintenance_count": len(maintenance),
-            "strength_sessions": len(strength), "strength_min": sum(_minutes(s) for s in strength)}
+            "strength_sessions": len(strength), "strength_min": sum(_minutes(s) for s in strength),
+            "finger_sessions": len(finger), "finger_min": sum(_minutes(s) for s in finger),
+            "finger_last": finger[-1]["date"] if finger else None,
+            "maintenance_last": maintenance[-1]["date"] if maintenance else None}
 
 
 def summary_text(today: date) -> str:

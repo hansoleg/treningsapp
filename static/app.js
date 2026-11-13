@@ -1346,20 +1346,47 @@ function gradeChart(points, discipline) {
   </svg>`;
 }
 
+// Fingre: fingerbrett (lifts, max hangs) og no hangs, to grafer du bytter mellom. Begge viser hvor
+// ofte per uke – vekta følges per øvelse og i testene. Kortet vises når minst én av dem er logget.
+let fingerData = null;
+let fingerKind = "board";
+const FINGER_KINDS = {
+  board: { label: "Fingerbrett", count: (w) => w.finger_count, n: (s) => s.finger_sessions, last: (s) => s.finger_last,
+           unit: ["økt", "økter"] },
+  nohang: { label: "No hangs", count: (w) => w.maintenance_count, n: (s) => s.maintenance_count, last: (s) => s.maintenance_last,
+            unit: ["gang", "ganger"] },
+};
+
+function fingerInner() {
+  const e = fingerData, k = FINGER_KINDS[fingerKind], s = e.summary, n = k.n(s);
+  return `<div class="session-head"><span class="tag">fingre</span></div>
+    <div class="act-chips">${Object.entries(FINGER_KINDS).map(([key, v]) =>
+      `<button class="act-chip finger-${key}${key === fingerKind ? " on" : ""}" data-finger-kind="${key}">${v.label}</button>`).join("")}</div>
+    <div class="finger-${fingerKind}">
+      <div class="meta">Siste 4 uker</div>
+      <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
+        ${fingerKind === "board" && s.finger_min ? `<span class="meta">${hours(s.finger_min)}</span>` : ""}</div>
+      <div class="meta load-status">${k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
+      ${loadBars(e.weeks, k.count, null)}
+    </div>`;
+}
+
 function enduranceCards(e) {
   const s = e.summary;
-  let html = "";
-  // No hangs: bare hvor ofte, ikke vekt – det er vedlikehold, ikke maks-trening
-  if (s.maintenance_count || e.weeks.some((w) => w.maintenance_count)) {
-    const n = s.maintenance_count;
-    html += `<div class="card">
-      <div class="session-head"><span class="tag">no hangs</span><span class="meta">siste 4 uker</span></div>
-      <div class="climb-total">${n} gang${n === 1 ? "" : "er"}</div>
-      ${stackedBars(e.weeks, (w) => ({ nh: w.maintenance_count }), ["nh"], () => "c-nohang", " ganger", 56)}
-    </div>`;
-  }
-  return html;
+  const has = s.finger_sessions || s.maintenance_count || e.weeks.some((w) => w.finger_count || w.maintenance_count);
+  if (!has) return "";
+  fingerData = e;
+  // Velg den som er i bruk hvis bare én av dem har økter
+  if (!e.weeks.some((w) => FINGER_KINDS[fingerKind].count(w))) fingerKind = fingerKind === "board" ? "nohang" : "board";
+  return `<div class="card" id="finger-card">${fingerInner()}</div>`;
 }
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-finger-kind]");
+  if (!btn) return;
+  fingerKind = btn.dataset.fingerKind;
+  $("#finger-card").innerHTML = fingerInner();
+});
 
 // ---------- Tester (testbatteriet) ----------
 // Få, standardiserte tester hver 6.–8. uke. Styrke vises i % av kroppsvekt og hvilken buldregrad
