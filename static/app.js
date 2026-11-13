@@ -554,7 +554,7 @@ async function loadWeek() {
   const itemRow = (p) => {
     const preview = p.done ? "" : planPreview(p);
     return `<button class="plan-item ${p.done ? "done" : ""}" data-plan-item="${p.id}">
-      <div class="plan-main"><div class="title">${esc(p.title)}${p.done ? ` <span class="meta">· gjort</span>` : ""}</div>
+      <div class="plan-main"><div class="title">${p.done ? `<span class="done-check" aria-label="Gjort"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>` : ""}${esc(p.title)}</div>
         ${preview ? `<div class="details preview">${esc(preview)}</div>` : ""}</div>
       <span class="chev">›</span></button>`;
   };

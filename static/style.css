@@ -186,7 +186,11 @@ body.typing #chat-form { bottom: auto; padding-bottom: 8px; }
 .plan-item:first-child { border-top: none; }
 .plan-item .title { font-weight: 500; }
 .plan-item .details { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
-.plan-item.done .title { color: var(--muted); }  /* treneren har koblet punktet til en logget økt */
+.plan-item.done .title { color: var(--muted); display: flex; align-items: center; gap: 8px; }  /* koblet til en logget økt */
+.done-check { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); flex-shrink: 0;
+  display: grid; place-items: center; }
+.done-check svg { width: 13px; height: 13px; stroke: var(--accent-text); stroke-width: 3; fill: none;
+  stroke-linecap: round; stroke-linejoin: round; }
 /* Planen: dagene bruker dagbok-stilen, med punktene for dagen til høyre */
 .plan-item .plan-main { flex: 1; min-width: 0; }
 button.plan-item { width: 100%; text-align: left; font: inherit; color: inherit; background: none; }
