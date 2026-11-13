@@ -1396,8 +1396,7 @@ function testsCard(tests) {
         : `<span class="delta ${better ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${String(Math.abs(d)).replace(".", ",")}${unit}</span>`;
     }
     return `<button class="progress-row" data-test="${t.key}">
-      <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
-        ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
+      <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div></div>${delta}</button>`;
   }).join("")}</div>`;
 }
 
