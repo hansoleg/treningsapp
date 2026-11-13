@@ -520,6 +520,7 @@ class WorkoutIn(BaseModel):
     type: Literal["styrke", "fingerbrett"]
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
+    rpe: int | None = Field(None, ge=1, le=10)
     plan_item_id: int | None = None
     exercises: list[ai.Exercise] = Field(min_length=1, max_length=60)
 
@@ -528,11 +529,11 @@ class WorkoutIn(BaseModel):
 def workout_save(req: WorkoutIn) -> dict:
     """Lagrer en økt ført i appen. Gir økta tilbake (som kortet i chatten), og om planen ble huket av."""
     data = {"date": datetime.now(chat.TZ).date().isoformat(), "type": req.type, "title": req.title.strip(),
-            "duration_min": req.duration_min,
+            "duration_min": req.duration_min, "rpe": req.rpe,
             "exercises": [e.model_dump() for e in req.exercises]}
     data["id"] = db.save_session(data)
     linked = bool(req.plan_item_id and db.link_plan_item(req.plan_item_id, data["id"]))
-    return {"session": {**data, "rpe": None}, "linked": linked}
+    return {"session": data, "linked": linked}
 
 
 class PlanMove(BaseModel):

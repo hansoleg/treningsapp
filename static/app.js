@@ -778,7 +778,12 @@ async function startWorkout(type, planItem = null) {
   workout = { type, title: planItem?.title || WORKOUT_TYPES[type], start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
   openSheet(workout.title, `<p class="hint">Gjør klar økta …</p>`);
   const names = (planItem?.exercises || []).filter((e) => !["oppvarming", "avslutning"].includes(e.section)).map((e) => e.name);
-  workout.exercises = await Promise.all(names.map((n) => makeExercise(n, type)));
+  const [exercises, recent] = await Promise.all([
+    Promise.all(names.map((n) => makeExercise(n, type))), api("/api/sessions?limit=80").catch(() => [])]);
+  workout.exercises = exercises;
+  // RPE forhåndsvalgt med snittet av de siste øktene av samme type (ellers 7)
+  const rpes = recent.filter((r) => r.type === type && r.rpe).slice(0, 8).map((r) => r.rpe);
+  workout.rpe = rpes.length ? Math.round(rpes.reduce((a, b) => a + b, 0) / rpes.length) : 7;
   saveWorkout();
   openWorkout();
 }
@@ -820,7 +825,10 @@ function workoutHtml() {
       ${known.length ? `<div class="wo-chips">${known.slice(0, 8).map((n) =>
         `<button type="button" class="act-chip" data-wo-quick="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
     </form>
-    <label class="wo-duration"><span>Varighet</span>
+    <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
+      <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+        `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått ut fra settene</span>` : ""}</label>
     <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
@@ -868,10 +876,10 @@ async function finishWorkout() {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: workout.type, title: workout.title.trim() || WORKOUT_TYPES[workout.type], duration_min: minutes,
-      plan_item_id: workout.planItemId, exercises: rows }) });
+      rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
     const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
-      + `${res.session.date} ${res.session.title}, ${minutes} min – ${summary}.`].filter(Boolean).join("\n"));
+      + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${workout.rpe ?? "ikke satt"} – ${summary}.`].filter(Boolean).join("\n"));
     workout = null;
     saveWorkout();
     closeSheet();
@@ -899,6 +907,12 @@ $("#sheet-body").addEventListener("click", (e) => {
   const exEl = e.target.closest("[data-ex]"), ex = exEl && workout.exercises[exEl.dataset.ex];
   const quick = e.target.closest("[data-wo-quick]");
   if (quick) return addWorkoutExercise(quick.dataset.woQuick);
+  const rpe = e.target.closest("[data-wo-rpe]");
+  if (rpe) {
+    workout.rpe = Number(rpe.dataset.woRpe);
+    $("#wo").querySelectorAll("[data-wo-rpe]").forEach((b) => b.classList.toggle("on", b === rpe));
+    return saveWorkout();
+  }
   if (e.target.closest("[data-wo-check]")) {
     const j = Number(e.target.closest("[data-set]").dataset.set), st = ex.sets[j];
     st.done = !st.done;

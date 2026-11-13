@@ -544,6 +544,9 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 #wo .primary { width: 100%; margin-top: 6px; }
 .wo-cancel { display: block; margin: 14px auto 4px; color: var(--muted); }
 .wo-duration { display: flex; align-items: center; gap: 8px; margin: 14px 2px 4px; flex-wrap: wrap; }
-.wo-duration > span:first-child { font-weight: 600; }
+.wo-label { font-weight: 600; }
+.wo-rpe { margin: 16px 2px 0; }
+.wo-rpe .rpe { background: var(--card); border: 1px solid var(--border); height: 36px; }
+.wo-rpe .rpe.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .wo-duration input { width: 64px; font: inherit; font-size: 16px; text-align: center; padding: 8px 4px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
