@@ -696,14 +696,6 @@ const hm = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ` ${
 const kmText = (km) => `${String(km).replace(".", ",")} km`;
 const hmText = (m) => `${Math.round(m).toLocaleString("no-NO")} m`;
 
-function weekRange(ws) {
-  const a = new Date(ws + "T12:00"), b = new Date(a);
-  b.setDate(a.getDate() + 6);
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()}.–${b.getDate()}. ${MONTHS[b.getMonth()]}`
-    : `${a.getDate()}. ${MONTHS[a.getMonth()]}–${b.getDate()}. ${MONTHS[b.getMonth()]}`;
-}
-
 function currentActivity() {
   if (!activityKey) { try { activityKey = localStorage.getItem("activity"); } catch { /* privat modus */ } }
   return activityData.find((a) => a.key === activityKey) || activityData[0];
@@ -763,7 +755,7 @@ function activityInner() {
   return `<div class="act-chips">${activityData.map((x) =>
       `<button class="act-chip act-${x.key}${x.key === a.key ? " on" : ""}" data-activity="${x.key}">${esc(x.title)}</button>`).join("")}</div>
     <div class="act-body act-${a.key}">
-      <div class="act-week">Uke ${isoWeek(new Date(w.week_start + "T12:00"))} · ${weekRange(w.week_start)}</div>
+      <div class="act-week">${sel === a.weeks.length - 1 ? "Denne uka" : `Uke ${isoWeek(new Date(w.week_start + "T12:00"))}`}</div>
       ${activityStats(a, w)}
       ${activityChart(a, sel)}
       <button class="link-btn act-more" data-activity-stats>Statistikk ›</button>
