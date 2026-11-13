@@ -100,11 +100,11 @@ function rpePicker(s) {
       `<button class="rpe ${n === s.rpe ? "on" : ""}" data-rpe="${n}">${n}</button>`).join("")}</div></div>`;
 }
 
-// Grove fakta om økta: klatring (tau · prosjekt · hardeste 7b) eller kondisjon (rolig · 8 km · 300 hm)
+// Grove fakta om økta: klatring (tau · prosjekt · 7b) eller kondisjon (rolig · 8 km · 300 hm)
 function sessionFacts(s) {
   return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
     s.distance_km ? `${s.distance_km} km` : null, s.elevation_m ? `${s.elevation_m} hm` : null,
-    s.max_grade ? `hardeste ${s.max_grade}` : null].filter(Boolean);
+    s.max_grade || null].filter(Boolean);
 }
 
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
@@ -1089,7 +1089,7 @@ function activityStats(a, w) {
   const cols = [
     hasKm ? ["Distanse", kmText(w.km)] : ["Økter", w.sessions],
     ["Tid", hm(w.minutes)],
-    a.distance ? ["Høydemeter", hmText(w.elevation_m)] : a.grade ? ["Hardeste", w.hardest || "–"] : null,
+    a.distance ? ["Høydemeter", hmText(w.elevation_m)] : null,
   ].filter(Boolean);
   return `<div class="act-stats">${cols.map(([l, v]) =>
     `<div><div class="meta">${l}</div><div class="act-num">${esc(String(v))}</div></div>`).join("")}</div>`;
@@ -1159,7 +1159,7 @@ function openActivityStats() {
   const row = (l, v) => `<div class="stat-row"><span>${l}</span><strong>${esc(String(v))}</strong></div>`;
   const block = (title, s, extra = "") => `<div class="stat-head">${title}</div>${row("Økter", s.sessions)
     }${row("Tid", hm(s.minutes))}${a.distance && s.km ? row("Distanse", kmText(s.km)) : ""}${
-    a.distance ? row("Høydemeter", hmText(s.elevation_m)) : ""}${a.grade && s.hardest ? row("Hardeste toppet", s.hardest) : ""}${extra}`;
+    a.distance ? row("Høydemeter", hmText(s.elevation_m)) : ""}${extra}`;
   const avg = a.average;
   const since = new Date(a.all.since + "T12:00");
   openSheet(a.title, `<div class="card stat-card">
@@ -1329,62 +1329,22 @@ function climbBars(c, H) {
 
 function climbingCards(c) {
   const t = c.tau.summary, b = c.buldring.summary;
-  if (!t.sessions && !b.sessions && !c.tau.hardest.length && !c.buldring.hardest.length) {
+  if (!t.sessions && !b.sessions && !c.tau.weeks.some((w) => Object.values(w.minutes).some(Boolean))
+      && !c.buldring.weeks.some((w) => Object.values(w.minutes).some(Boolean))) {
     return `<div class="card"><span class="tag">klatring</span>
       <p class="hint" style="margin:8px 0 0">Ingen klatreøkter ennå. Skriv f.eks. «tau 2 t, prosjekterte 7c, toppet 7b».</p></div>`;
   }
   const n = t.sessions + b.sessions;
   const minutes = { ...t.minutes, buldring: Object.values(b.minutes).reduce((a, x) => a + x, 0) };
   const total = Object.values(minutes).reduce((a, x) => a + x, 0);
-  return `<button class="card climb-card" data-climb="klatring">
+  return `<div class="card">
     <div class="session-head"><span class="tag">klatring</span><span class="meta">siste 4 uker</span></div>
-    <div class="climb-total">${n} økt${n === 1 ? "" : "er"} · ${hours(total)}${t.hardest ? ` · ${esc(t.hardest)}` : ""}</div>
+    <div class="climb-total">${n} økt${n === 1 ? "" : "er"} · ${hours(total)}</div>
     <div class="meta">${esc(minutesText(minutes, CLIMB_PARTS))}</div>
     ${climbBars(c)}
-  </button>`;
+  </div>`;
 }
 
-function openClimbing() {
-  const c = climbData;
-  if (!c) return;
-  let html = `<div class="card"><div class="meta">Tid per uke (uke-nr.)</div>${climbBars(c)}
-    <p class="meta">Økter uten oppgitt tid regnes som 1,5 t.</p></div>`;
-  if (c.tau.hardest.length) html += `<div class="card"><div class="meta">Hardeste toppet, tau</div>${gradeChart(c.tau.hardest, "tau")}</div>`;
-  if (c.buldring.hardest.length) html += `<div class="card"><div class="meta">Hardeste toppet, buldring</div>${gradeChart(c.buldring.hardest, "buldring")}</div>`;
-  openSheet("Klatring", html);
-}
-
-// Hardeste grad per økt over tid. Buldring vises som fargede prikker.
-function gradeChart(points, discipline) {
-  const colors = climbData?.boulder_colors || [];
-  const boulderStyle = (p) => discipline === "buldring"
-    ? `style="fill:${colorOf(colors[p.value - 1])};background:${colorOf(colors[p.value - 1])}"` : "";
-  const boulderClass = (p) => discipline === "buldring" ? `boulder ${["hvit", "svart"].includes(colors[p.value - 1]) ? "edge" : ""}` : "";
-  if (points.length < 2) {
-    // For lite data til en graf: vis gradene som tekst
-    return `<div class="grade-list">${points.map((p) => `<span><i class="grade-dot ${boulderClass(p)}" ${boulderStyle(p)}></i>
-      <strong>${esc(p.grade)}</strong> <span class="meta">${esc(formatDate(p.date))}${p.outdoor ? " · ute" : ""}</span></span>`).join("")}
-      </div><p class="meta">Grafen vises når du har flere økter.</p>`;
-  }
-  const W = 320, H = 150, pad = { l: 44, r: 12, t: 12, b: 24 };
-  const vals = points.map((p) => p.value);
-  const lo = Math.min(...vals), hi = Math.max(...vals);
-  const min = lo === hi ? lo - 1 : lo, max = lo === hi ? hi + 1 : hi;
-  const t = (p) => new Date(p.date + "T12:00").getTime();
-  const t0 = t(points[0]), t1 = t(points.at(-1));
-  const x = (p) => t1 === t0 ? (pad.l + W - pad.r) / 2 : pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
-  const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
-  const label = (v) => points.find((q) => q.value === v)?.grade || "";
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hardeste grad over tid">
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(hi)}" y2="${y(hi)}"/>
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(lo)}" y2="${y(lo)}"/>
-    <text x="0" y="${y(hi) + 4}">${esc(label(hi))}</text>
-    ${lo !== hi ? `<text x="0" y="${y(lo) + 4}">${esc(label(lo))}</text>` : ""}
-    ${points.map((p) => `<circle class="dot ${boulderClass(p)}" ${boulderStyle(p)} cx="${x(p)}" cy="${y(p.value)}" r="5"><title>${esc(formatDate(p.date))}: ${esc(p.grade)}${p.outdoor ? " (ute)" : ""}</title></circle>`).join("")}
-    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(points[0].date))}</text>
-    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(points.at(-1).date))}</text>
-  </svg>`;
-}
 
 // Fingre: fingerbrett (lifts, max hangs) og no hangs, to grafer du bytter mellom. Begge viser hvor
 // ofte per uke – vekta følges per øvelse og i testene. Kortet vises når minst én av dem er logget.
@@ -1708,8 +1668,6 @@ function editSession(s) {
 // Trykk på et øvelsesnavn hvor som helst (chat, logg, knapperad) åpner progresjonen.
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
-  const climbCard = e.target.closest("[data-climb]");
-  if (climbCard) return openClimbing(climbCard.dataset.climb);
   const planItem = e.target.closest("[data-plan-item]");
   if (planItem) return openPlanItem(Number(planItem.dataset.planItem));
   const test = e.target.closest("[data-test]");
@@ -2016,7 +1974,7 @@ async function openGear() {
       <div class="edit-actions"><span></span><button class="secondary small-btn" type="submit">Lagre</button></div>
       <p class="meta" id="gear-status"></p>
     </form>
-    <p class="hint">Fargene brukes i grafene og når treneren logger buldring. Skill dem med komma.
+    <p class="hint">Fargene hjelper treneren å forstå graden når du sier f.eks. «toppet en rød». Skill dem med komma.
       Kanten vises i navnet på testene, f.eks. «Half crimp MX22». Bruk samme kant hver gang.</p>`;
   const preview = () => {
     $("#gear-preview").innerHTML = $("#gear-colors").value.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean)

@@ -1,4 +1,8 @@
-"""Klatring, registrert grovt per økt: tid, type og hardeste toppet – tau og buldring hver for seg.
+"""Klatring, registrert grovt per økt: tid og type – tau og buldring hver for seg.
+
+Ruter og toppinger logger brukeren i 8a.nu, ikke her. Nivået (rødpunkt, onsight, prosjekter) holder
+treneren oppdatert i utøverprofilen. En økt kan likevel ha en grad (max_grade) hvis brukeren nevner
+den, f.eks. graden på prosjektet; den vises i loggen og i sammendraget til treneren, men ikke som graf.
 
 Graderinger:
 - Tau: fransk skala (6a, 6a+, 6b … 8a)
@@ -65,11 +69,13 @@ def summary(today: date, discipline: str, days: int = 28) -> dict:
         v = grade_value(s["max_grade"], discipline)
         if v is not None and (best is None or v > best[0]):
             best = (v, s["max_grade"])
-    return {"days": days, "sessions": len(sessions), "minutes": minutes, "hardest": best[1] if best else None}
+    grades = [{"grade": s["max_grade"], "date": s["date"]} for s in sessions if s["max_grade"]]
+    return {"days": days, "sessions": len(sessions), "minutes": minutes, "hardest": best[1] if best else None,
+            "grades": grades}
 
 
 def overview(today: date, weeks: int = 8) -> dict:
-    """Per disiplin: tid per uke fordelt på type, hardeste toppet over tid, og sammendrag."""
+    """Per disiplin: tid per uke fordelt på type, og sammendrag."""
     monday = today - timedelta(days=today.weekday())
     first = monday - timedelta(weeks=weeks - 1)
     result = {}
@@ -84,11 +90,7 @@ def overview(today: date, weeks: int = 8) -> dict:
                 if start.isoformat() <= s["date"] <= end:
                     minutes[_focus(s)] += s["duration_min"] or DEFAULT_MINUTES
             week_rows.append({"week_start": start.isoformat(), "minutes": minutes})
-        hardest = [{"date": s["date"], "grade": s["max_grade"], "value": v, "outdoor": bool(s["outdoor"])}
-                   for s in _sessions(date(1, 1, 1), today, disc)
-                   if (v := grade_value(s["max_grade"], disc)) is not None]
-        result[disc] = {"weeks": week_rows, "hardest": hardest, "summary": summary(today, disc)}
-    result["boulder_colors"] = boulder_colors()
+        result[disc] = {"weeks": week_rows, "summary": summary(today, disc)}
     return result
 
 
@@ -102,8 +104,9 @@ def summary_text(today: date) -> str:
             lines.append(f"{disc.capitalize()}: ingen økter siste {s['days']} dager.")
             continue
         parts = ", ".join(f"{f} {hours(m)}" for f, m in s["minutes"].items() if m)
+        grades = [f"{x['grade']} {x['date'][5:]}" for x in s["grades"]]
         lines.append(f"{disc.capitalize()} siste {s['days']} dager: {s['sessions']} økter, "
-                     f"ca. {hours(sum(s['minutes'].values()))} ({parts}). "
-                     f"Hardeste toppet: {s['hardest'] or 'ikke oppgitt'}.")
+                     f"ca. {hours(sum(s['minutes'].values()))} ({parts})."
+                     + (f" Grader nevnt: {', '.join(grades)}." if grades else ""))
     return ("Klatring – " + " ".join(lines)
             + f" Buldrefarger på senteret (lett → tung): {', '.join(boulder_colors())}.")

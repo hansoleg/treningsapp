@@ -13,7 +13,8 @@ SECTIONS = [
      "Alder, vekt, høyde, år med klatring, år med systematisk trening, bakgrunn fra andre idretter."),
     ("niva", "Nivå",
      "Pers og typisk nivå: rødpunkt, onsight, buldring – inne og ute, per stil (crimp, overheng, sprekk, "
-     "plate, slopers). Med dato for pers."),
+     "plate, slopers). Med dato for pers. Aktive prosjekter: grad, antall økter, hvor langt. "
+     "(Ruter logges i 8a.nu; dette er trenerens oversikt.)"),
     ("tester", "Tester og målinger",
      "Datert, det som ikke er i testbatteriet (som lagres for seg): makspuls, puls ved rolig/moderat, "
      "andre målinger. Kort oppsummering av siste testrunde."),
