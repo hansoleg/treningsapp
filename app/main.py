@@ -227,6 +227,7 @@ def invite_accept(token: str, req: InviteAccept, request: Request, response: Res
 
 class ChatRequest(BaseModel):
     text: str = ""
+    note: str = Field("", max_length=4000)  # beskjed fra appen til treneren (f.eks. økt ført i øktloggeren)
     checkin: bool = False  # appen ber om den ukentlige oppfølgingen (teksten lages på serveren)
     images: list[str] = Field(default_factory=list, max_length=images.MAX_IMAGES)  # base64-JPEG
 
@@ -297,7 +298,7 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
 
     def worker():
         try:
-            for ev in chat.run_turn_stream(text, show_user, files):
+            for ev in chat.run_turn_stream(text, show_user, files, req.note.strip()):
                 events.put(ev)
         except Exception as e:
             if checkin_key:
@@ -496,6 +497,27 @@ def goal_delete(goal_id: int) -> dict:
     if not db.delete_goal(goal_id):
         raise HTTPException(404, "Fant ikke målet")
     return {"ok": True}
+
+
+# ---------- Øktloggeren (styrke og fingerbrett, sett for sett underveis) ----------
+
+class WorkoutIn(BaseModel):
+    type: Literal["styrke", "fingerbrett"]
+    title: str = Field(max_length=80)
+    duration_min: int | None = Field(None, ge=1, le=600)
+    plan_item_id: int | None = None
+    exercises: list[ai.Exercise] = Field(min_length=1, max_length=60)
+
+
+@app.post("/api/workout")
+def workout_save(req: WorkoutIn) -> dict:
+    """Lagrer en økt ført i appen. Gir økta tilbake (som kortet i chatten), og om planen ble huket av."""
+    data = {"date": datetime.now(chat.TZ).date().isoformat(), "type": req.type, "title": req.title.strip(),
+            "duration_min": req.duration_min,
+            "exercises": [e.model_dump() for e in req.exercises]}
+    data["id"] = db.save_session(data)
+    linked = bool(req.plan_item_id and db.link_plan_item(req.plan_item_id, data["id"]))
+    return {"session": {**data, "rpe": None}, "linked": linked}
 
 
 class PlanMove(BaseModel):

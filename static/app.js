@@ -267,13 +267,23 @@ chatLog.addEventListener("click", async (e) => {
 async function sendMessage() {
   const text = input.value.trim();
   if ((!text && !pendingImages.length) || sending) return;
+  // «start styrkeøkt», «start fingerbrett» …: åpner øktloggeren i stedet for å spørre treneren
+  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(styrke|fingerbrett|lifts?|heng|hangs?|økt)/i);
+  if (start) {
+    input.value = "";
+    autosize();
+    input.blur();
+    return startWorkout(/finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : "styrke");
+  }
   const pics = pendingImages;
   input.value = "";
   pendingImages = [];
   renderPending();
   autosize();
-  await streamChat({ text, images: pics.map((p) => p.split(",")[1]) },
+  const note = coachNote();
+  const ok = await streamChat({ text, images: pics.map((p) => p.split(",")[1]), note },
     { kind: "user", text, images: pics });
+  if (ok && note) setCoachNote("");
 }
 
 // ---------- Bilder i chatten ----------
@@ -352,7 +362,8 @@ async function maybeCheckin() {
 
 // Sender en melding og viser svaret mens det strømmer inn. userItem = null: ingen brukerboble.
 async function streamChat(body, userItem) {
-  if (sending) return;
+  if (sending) return false;
+  let ok = false;
   sending = true;
   if (userItem) appendItems([userItem]);
   showDots();
@@ -413,6 +424,7 @@ async function streamChat(body, userItem) {
         if (line.startsWith("data: ")) handle(JSON.parse(line.slice(6)));
       }
     }
+    ok = true;
   } catch (err) {
     chatLog.insertAdjacentHTML("beforeend", `<p class="error">${esc(err.message)}</p>`);
     if (userItem && !input.value && !pendingImages.length) { // så du slipper å skrive på nytt
@@ -422,6 +434,7 @@ async function streamChat(body, userItem) {
     hideDots();
     sending = false;
   }
+  return ok;
 }
 
 $("#chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
@@ -693,6 +706,7 @@ function planSheetHtml(p) {
       <div class="card"><ul class="plan-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
   }
   if (!p.exercises.length && !tips.length && !facts.length) html += `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`;
+  if (WORKOUT_TYPES[p.type] && !p.done) html += `<button class="primary" data-start-workout="${p.id}">Start økta</button>`;
   return html;
 }
 
@@ -700,6 +714,221 @@ function openPlanItem(id) {
   const p = planItems[id];
   if (p) openSheet(p.title, planSheetHtml(p));
 }
+
+// ---------- Øktloggeren: før sett for sett mens du trener (styrke og fingerbrett) ----------
+// Startes med «start styrkeøkt» i chatten eller «Start økta» på en økt i planen. Hver øvelse fylles ut
+// med det du gjorde sist; huk av ✓ per sett, så kommer neste sett ferdig utfylt. Økta ligger i
+// nettleseren til du trykker Ferdig, så den overlever at appen lukkes. Hengetid (f.eks. 7 s) tas
+// med fra forrige gang øvelsen ble logget. Treneren får beskjed med neste melding du sender.
+
+const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett" };
+let workout = null;
+
+function storeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storeSet(key, value) {
+  try { value == null || value === "" ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* privat modus */ }
+}
+const coachNote = () => storeGet("coachNote") || "";
+const setCoachNote = (text) => storeSet("coachNote", text);
+
+function saveWorkout() {
+  storeSet("workout", workout ? JSON.stringify(workout) : null);
+  renderResume();
+}
+try { workout = JSON.parse(storeGet("workout")) || null; } catch { workout = null; }
+
+const toNum = (v) => (v === "" || v == null ? null : Number(String(v).replace(",", ".")));
+const workoutMinutes = () => Math.max(1, Math.round((Date.now() - workout.start) / 60000));
+
+// Settene fra siste dag øvelsen ble gjort
+async function lastTime(name) {
+  const { history } = await api(`/api/progress?name=${encodeURIComponent(name)}`);
+  return history.length ? history.filter((h) => h.date === history.at(-1).date) : [];
+}
+
+async function makeExercise(name, type) {
+  const last = await lastTime(name).catch(() => []);
+  const sides = last.some((h) => h.side);
+  const heaviest = (rows) => rows.reduce((a, h) => (a == null || (h.weight_kg ?? -1e9) > (a.weight_kg ?? -1e9) ? h : a), null);
+  const ref = heaviest(sides ? last.filter((h) => h.side === "høyre") : last) || last[0] || {};
+  const refL = sides ? heaviest(last.filter((h) => h.side === "venstre")) || {} : {};
+  return {
+    name, sides,
+    mode: ref.weight_mode || (type === "fingerbrett" ? (sides ? "trukket" : "ekstra") : "total"),
+    duration_s: ref.duration_s ?? null,
+    last: last.length ? `${formatDate(last[0].date)}: ${last.map((h) => setsText(h, h.type, false)).join(" · ")}` : "",
+    sets: [{ reps: ref.reps ?? "", kg: ref.weight_kg ?? "", kgL: refL.weight_kg ?? "", done: false }],
+  };
+}
+
+async function startWorkout(type, planItem = null) {
+  if (workout) return openWorkout(); // én økt om gangen
+  workout = { type, title: planItem?.title || WORKOUT_TYPES[type], start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
+  openSheet(workout.title, `<p class="hint">Gjør klar økta …</p>`);
+  const names = (planItem?.exercises || []).filter((e) => !["oppvarming", "avslutning"].includes(e.section)).map((e) => e.name);
+  workout.exercises = await Promise.all(names.map((n) => makeExercise(n, type)));
+  saveWorkout();
+  openWorkout();
+}
+
+let exerciseOverview = null;
+async function openWorkout() {
+  if (!workout) return;
+  exerciseOverview ??= await api("/api/progress/overview").catch(() => []);
+  openSheet(WORKOUT_TYPES[workout.type], workoutHtml());
+}
+
+function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
+
+function workoutHtml() {
+  const w = workout, reps = w.type === "styrke";
+  const used = new Set(w.exercises.map((e) => e.name));
+  const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
+  const blocks = w.exercises.map((ex, i) => `<div class="card wo-ex" data-ex="${i}" style="--wo-cols:${(reps ? 1 : 0) + (ex.sides ? 2 : 1)}">
+      <div class="wo-ex-head"><span class="wo-name">${esc(ex.name)}</span>
+        <button class="link-btn" data-wo-remove>Fjern</button></div>
+      ${ex.last ? `<div class="meta">Sist ${esc(ex.last)}</div>` : ""}
+      <div class="wo-set wo-cols"><span></span>${reps ? "<span>Reps</span>" : ""}
+        ${ex.sides ? `<span>Høyre</span><span>Venstre</span>` : `<span>${kgLabel(ex)}</span>`}<span></span></div>
+      ${ex.sets.map((st, j) => `<div class="wo-set ${st.done ? "done" : ""}" data-set="${j}">
+        <span class="wo-n">${j + 1}</span>
+        ${reps ? `<input inputmode="numeric" data-f="reps" value="${esc(String(st.reps))}" aria-label="Reps">` : ""}
+        <input inputmode="decimal" data-f="kg" value="${esc(String(st.kg))}" aria-label="${ex.sides ? "Høyre" : "Vekt"}">
+        ${ex.sides ? `<input inputmode="decimal" data-f="kgL" value="${esc(String(st.kgL))}" aria-label="Venstre">` : ""}
+        <button class="wo-check" data-wo-check aria-label="Sett ferdig">✓</button></div>`).join("")}
+      <button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
+    </div>`).join("");
+  return `<div id="wo">
+    <div class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Tittel">
+      <span class="meta">${workoutMinutes()} min</span></div>
+    ${blocks || `<p class="hint">Legg til den første øvelsen.</p>`}
+    <form class="card wo-add" id="wo-add-form">
+      <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
+      <datalist id="wo-names">${(exerciseOverview || []).map((r) => `<option value="${esc(r.name)}">`).join("")}</datalist>
+      <button class="secondary small-btn" type="submit">Legg til</button>
+      ${known.length ? `<div class="wo-chips">${known.slice(0, 8).map((n) =>
+        `<button type="button" class="act-chip" data-wo-quick="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
+    </form>
+    <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
+    <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
+  </div>`;
+}
+
+function rerenderWorkout() {
+  const panel = $(".sheet-panel"), top = panel.scrollTop;
+  $("#sheet-body").innerHTML = workoutHtml();
+  panel.scrollTop = top;
+}
+
+async function addWorkoutExercise(name) {
+  name = name.trim();
+  if (!name || workout.exercises.some((e) => e.name.toLowerCase() === name.toLowerCase())) return;
+  workout.exercises.push(await makeExercise(name, workout.type));
+  saveWorkout();
+  rerenderWorkout();
+}
+
+// Sett med like tall etter hverandre blir én rad: 3 × 5 reps × 60 kg
+function workoutRows() {
+  const rows = [];
+  for (const ex of workout.exercises) {
+    const done = ex.sets.filter((s) => s.done);
+    for (const [side, key] of ex.sides ? [["høyre", "kg"], ["venstre", "kgL"]] : [[null, "kg"]]) {
+      for (const st of done) {
+        const reps = workout.type === "styrke" ? toNum(st.reps) : null, w = toNum(st[key]);
+        const prev = rows.at(-1);
+        if (prev && prev.name === ex.name && prev.side === side && prev.reps === reps && prev.weight_kg === w) prev.sets++;
+        else rows.push({ name: ex.name, side, sets: 1, reps, weight_kg: w, weight_mode: ex.mode, duration_s: ex.duration_s });
+      }
+    }
+  }
+  return rows;
+}
+
+async function finishWorkout() {
+  const rows = workoutRows();
+  if (!rows.length) return alert("Huk av minst ett sett (✓) før du lagrer.");
+  const btn = $("#wo-finish");
+  btn.disabled = true;
+  try {
+    const minutes = workoutMinutes();
+    const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
+      type: workout.type, title: workout.title.trim() || WORKOUT_TYPES[workout.type], duration_min: minutes,
+      plan_item_id: workout.planItemId, exercises: rows }) });
+    const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}`).join("; ");
+    setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
+      + `${res.session.date} ${res.session.title}, ${minutes} min – ${summary}.`].filter(Boolean).join("\n"));
+    workout = null;
+    saveWorkout();
+    closeSheet();
+    showView("chat");
+    appendItems([{ kind: "session_saved", session: res.session },
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+  } catch (err) {
+    btn.disabled = false;
+    alert(err.message);
+  }
+}
+
+$("#sheet-body").addEventListener("input", (e) => {
+  if (!workout || !e.target.closest("#wo")) return;
+  if (e.target.id === "wo-title") { workout.title = e.target.value; return saveWorkout(); }
+  const f = e.target.dataset.f, set = e.target.closest("[data-set]"), ex = e.target.closest("[data-ex]");
+  if (!f || !set || !ex) return;
+  workout.exercises[ex.dataset.ex].sets[set.dataset.set][f] = e.target.value;
+  saveWorkout();
+});
+
+$("#sheet-body").addEventListener("click", (e) => {
+  if (!workout || !e.target.closest("#wo")) return;
+  const exEl = e.target.closest("[data-ex]"), ex = exEl && workout.exercises[exEl.dataset.ex];
+  const quick = e.target.closest("[data-wo-quick]");
+  if (quick) return addWorkoutExercise(quick.dataset.woQuick);
+  if (e.target.closest("[data-wo-check]")) {
+    const j = Number(e.target.closest("[data-set]").dataset.set), st = ex.sets[j];
+    st.done = !st.done;
+    if (st.done && j === ex.sets.length - 1) ex.sets.push({ ...st, done: false }); // neste sett, ferdig utfylt
+    if (!st.done && j === ex.sets.length - 2 && !ex.sets.at(-1).done) ex.sets.pop();
+  } else if (e.target.closest("[data-wo-add-set]")) {
+    ex.sets.push({ ...(ex.sets.at(-1) || { reps: "", kg: "", kgL: "" }), done: false });
+  } else if (e.target.closest("[data-wo-remove]")) {
+    if (ex.sets.some((s) => s.done) && !confirm(`Fjerne ${ex.name} fra økta?`)) return;
+    workout.exercises.splice(Number(exEl.dataset.ex), 1);
+  } else if (e.target.id === "wo-finish") {
+    return finishWorkout();
+  } else if (e.target.id === "wo-cancel") {
+    if (!confirm("Avbryte økta? Det du har ført inn, blir slettet.")) return;
+    workout = null;
+    saveWorkout();
+    return closeSheet();
+  } else return;
+  saveWorkout();
+  rerenderWorkout();
+});
+
+$("#sheet-body").addEventListener("submit", (e) => {
+  if (e.target.id !== "wo-add-form") return;
+  e.preventDefault();
+  addWorkoutExercise($("#wo-add-input").value);
+});
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-start-workout]");
+  if (btn) { const p = planItems[btn.dataset.startWorkout]; if (p) startWorkout(p.type, p); }
+  if (e.target.closest("#workout-resume")) openWorkout();
+});
+
+// Knapp i chatten mens en økt pågår
+function renderResume() {
+  const b = $("#workout-resume");
+  if (!b) return;
+  b.hidden = !workout;
+  if (workout) {
+    const n = workout.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done).length, 0);
+    b.innerHTML = `<span><strong>${esc(WORKOUT_TYPES[workout.type])} pågår</strong> · ${n} sett ført</span><span>Fortsett ›</span>`;
+  }
+}
+renderResume();
 
 // ---------- Ark (glir opp fra bunnen) ----------
 

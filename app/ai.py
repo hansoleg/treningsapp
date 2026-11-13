@@ -57,7 +57,7 @@ class Session(BaseModel):
     outdoor: Optional[bool] = Field(None, description="True hvis ute på klippen")
     max_grade: Optional[str] = Field(
         None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "
-                          "(hvit, grønn, blå, gul, rød, svart)")
+                          "(fargene på brukerens senter, se sammendraget)")
     # For løping, fjelltur og ski: grovt
     distance_km: Optional[float] = Field(None, description="Hele øktas distanse, hvis kjent")
     elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")

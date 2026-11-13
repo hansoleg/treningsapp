@@ -56,6 +56,9 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Bilder: brukeren kan sende bilder (skjermbilder fra Tindeq, klokke eller Strava, bilde av et problem, \
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
 enn å gjette.
+- Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
+eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen). Slike økter er allerede lagret; \
+du får beskjed «[Fra appen …]» – ikke logg dem på nytt. Foreslå gjerne øktloggeren når brukeren skal trene styrke.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
 - Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline, climb_focus, outdoor, \
 max_grade (hardeste toppet) og duration_min. Sjelden øvelser; detaljer går i notes. \
@@ -673,11 +676,11 @@ def ui_items(conversation_id: int) -> list[dict]:
     return items
 
 
-def run_turn_stream(text: str, show_user: bool = True, image_files: list[str] = ()):
+def run_turn_stream(text: str, show_user: bool = True, image_files: list[str] = (), note: str = ""):
     """Én melding i den pågående samtalen, som en strøm av hendelser. show_user=False for
     meldinger appen selv sender (den ukentlige oppfølgingen). image_files: lagrede bilder."""
     conv_id = active_conversation_id() or start_conversation()
-    yield from run_agent_stream(conv_id, text, show_user, image_files)
+    yield from run_agent_stream(conv_id, text, show_user, image_files, note)
 
 
 # ---------- Ukentlig oppfølging ----------
@@ -728,7 +731,8 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
     return {"conversation_id": conv_id, "items": items}
 
 
-def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_files: list[str] = ()):
+def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_files: list[str] = (),
+                     note: str = ""):
     """Agent-løkka som en *generator*: den gir fra seg hendelser underveis, så appen
     kan vise teksten mens Claude skriver. Hendelsene er dicts med "type":
 
@@ -749,6 +753,8 @@ def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_file
     user_content = []
     if not rows:  # første melding i samtalen: legg ved sammendraget (+ notater fra tidligere samtaler)
         user_content.append({"type": "text", "text": context_snapshot(now.date(), previous_summaries(conv_id))})
+    if note:  # beskjed fra appen, f.eks. en økt brukeren førte selv i øktloggeren (vises ikke i chatten)
+        user_content.append({"type": "text", "text": f"[Fra appen, ikke skrevet av brukeren] {note}"})
     # Bildene først, så teksten. I databasen lagres bare filnavnet (se images.py).
     user_content += [{"type": "app_image", "file": f} for f in image_files]
     user_content.append({"type": "text", "text": f"{timestamp(now)} {text or '(bilde)'}"})

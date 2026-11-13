@@ -481,3 +481,37 @@ button.plan-item.drag-ghost { position: fixed; z-index: 50; pointer-events: none
 body.plan-dragging { -webkit-user-select: none; user-select: none; }
 [data-day].drop-target { background: var(--accent-soft); border-radius: 12px; transition: background 0.12s; }
 .plan-warn { border-color: #d39b4a; background: rgba(211, 155, 74, 0.1); font-size: 0.9rem; display: grid; gap: 4px; }
+
+/* Øktloggeren */
+.workout-resume { position: sticky; top: 8px; z-index: 3; width: 100%; display: flex; justify-content: space-between;
+  align-items: center; gap: 8px; padding: 12px 16px; margin: 4px 0 8px; border-radius: 14px;
+  background: var(--accent); color: var(--accent-text); font-size: 0.92rem; box-shadow: var(--shadow); }
+.workout-resume[hidden] { display: none; }
+.wo-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.wo-head input { flex: 1; font: inherit; font-weight: 700; font-size: 1.15rem; border: none; background: none;
+  color: var(--text); padding: 4px 0; outline: none; border-bottom: 1px dashed transparent; }
+.wo-head input:focus { border-bottom-color: var(--border); }
+.wo-ex-head { display: flex; justify-content: space-between; align-items: baseline; }
+.wo-name { font-weight: 600; font-size: 1.02rem; }
+.wo-set { display: grid; grid-template-columns: 22px repeat(var(--wo-cols, 2), minmax(0, 1fr)) 44px; gap: 8px;
+  align-items: center; margin-top: 8px; }
+.wo-cols { margin-top: 10px; font-size: 0.75rem; color: var(--muted); font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.03em; }
+.wo-cols span { text-align: center; }
+.wo-n { color: var(--muted); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.wo-set input { width: 100%; min-width: 0; font: inherit; font-size: 16px; text-align: center; padding: 9px 4px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-variant-numeric: tabular-nums; }
+.wo-set input:focus { outline: none; border-color: var(--accent); }
+.wo-check { height: 40px; border-radius: 10px; background: var(--border); color: var(--muted); font-weight: 700; font-size: 1.05rem; }
+.wo-set.done .wo-check { background: var(--accent); color: var(--accent-text); }
+.wo-set.done input { background: var(--accent-soft); border-color: transparent; }
+.wo-add-set { margin-top: 10px; }
+.wo-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wo-add input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.wo-add .small-btn { margin-top: 0; }
+.wo-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.wo-chips .act-chip { padding: 5px 11px; font-size: 0.85rem; }
+#wo .primary { width: 100%; margin-top: 6px; }
+.wo-cancel { display: block; margin: 14px auto 4px; color: var(--muted); }
