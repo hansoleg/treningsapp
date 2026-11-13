@@ -1192,20 +1192,31 @@ let loadData = null;
 let loadKind = "total";
 const LOAD_KINDS = { total: "Totalt", finger: "Fingre" };
 
-function loadBars(weeks, valueOf, avg) {
-  const W = 320, H = 120, B = 16, T = 8;
-  const max = Math.max(1, avg || 0, ...weeks.map(valueOf));
-  const slot = W / weeks.length, bw = slot * 0.6;
-  const y = (v) => H - B - (v / max) * (H - B - T);
+// Søyler per uke med en diskret y-akse (samme stil som aktivitetsgrafen). integer: antall (0, 1, 2 …).
+function niceTop(max, integer) {
+  if (integer) return Math.max(2, Math.ceil(max / 2) * 2); // partall, så midten blir et helt tall
+  const p = 10 ** Math.floor(Math.log10(max)), f = max / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+function loadBars(weeks, valueOf, avg, integer = false) {
+  const W = 320, H = 130, B = 18, T = 8, L = 34;
+  const top = niceTop(Math.max(1, avg || 0, ...weeks.map(valueOf)), integer);
+  const slot = (W - L) / weeks.length, bw = slot * 0.6;
+  const y = (v) => H - B - (v / top) * (H - B - T);
+  const fmt = (v) => Math.round(v).toLocaleString("no-NO");
+  const short = (v) => (v >= 1000 ? `${String(v / 1000).replace(".", ",")}k` : fmt(v)); // 10 000 → 10k på aksen
+  const axis = [0, top / 2, top].map((v) => `<line class="act-grid${v ? "" : " base"}" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/>
+    <text class="act-axis" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${short(v)}</text>`).join("");
   const bars = weeks.map((w, i) => {
-    const v = valueOf(w), x = i * slot + (slot - bw) / 2, last = i === weeks.length - 1;
+    const v = valueOf(w), x = L + i * slot + (slot - bw) / 2, last = i === weeks.length - 1;
     const h = Math.max(v ? 2 : 0, H - B - y(v));
-    return `<rect class="load-bar${last ? " now" : ""}" x="${x}" y="${H - B - h}" width="${bw}" height="${h}" rx="4"><title>${Math.round(v)}</title></rect>
-      <text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${last ? "Nå" : isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
+    return `<rect class="load-bar${last ? " now" : ""}" x="${x}" y="${H - B - h}" width="${bw}" height="${h}" rx="4"><title>${fmt(v)}</title></rect>
+      <text class="act-axis" x="${x + bw / 2}" y="${H - 4}" text-anchor="middle">${isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
   }).join("");
-  const avgLine = avg ? `<line class="load-avg" x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>
+  const avgLine = avg ? `<line class="load-avg" x1="${L}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>
     <text class="load-avg-label" x="${W}" y="${y(avg) - 4}" text-anchor="end">snitt</text>` : "";
-  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Belastning per uke">${bars}${avgLine}</svg>`;
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Per uke">${axis}${bars}${avgLine}</svg>`;
 }
 
 function loadInner() {
@@ -1367,7 +1378,7 @@ function fingerInner() {
       <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
         ${fingerKind === "board" && s.finger_min ? `<span class="meta">${hours(s.finger_min)}</span>` : ""}</div>
       <div class="meta load-status">${k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
-      ${loadBars(e.weeks, k.count, null)}
+      ${loadBars(e.weeks, k.count, null, true)}
     </div>`;
 }
 

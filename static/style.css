@@ -322,10 +322,13 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .load-status { margin-top: 0; }
 .load-total { --c: var(--accent); } .load-finger { --c: #34598f; }
 .finger-board { --c: #34598f; } .finger-nohang { --c: #3f8a6c; }
+@media (prefers-color-scheme: dark) {  /* lysere trinn så søylene ikke drukner på mørk bakgrunn */
+  .load-finger, .finger-board { --c: #5a8fd6; } .finger-nohang { --c: #4fae88; }
+}
 #finger-card .act-chips { margin-top: 10px; margin-bottom: 10px; }
 #load-card .act-chips { margin-top: 10px; margin-bottom: 10px; }
 .load-head { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
-.load-bar { fill: var(--c); fill-opacity: 0.45; }
+.load-bar { fill: var(--c); fill-opacity: 0.5; }
 .load-bar.now { fill-opacity: 1; }
 .load-avg { stroke: var(--text); stroke-opacity: 0.55; stroke-width: 1.2; stroke-dasharray: 4 4; }
 svg.bars .load-avg-label { fill: var(--muted); font-size: 10px; font-weight: 600; }
