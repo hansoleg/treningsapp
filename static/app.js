@@ -1273,11 +1273,11 @@ function minutesText(minutes, labels) {
   return Object.entries(minutes).filter(([, m]) => m).map(([c, m]) => `${labels[c].toLowerCase()} ${hours(m)}`).join(" · ");
 }
 
-// Klatring: tau og buldring i samme kort. Tau fordelt på type (tre grønne nyanser),
-// buldring som én blå del – det er sjelden nok til at typen ikke trengs.
+// Klatring: tau og buldring i samme kort. Tau fordelt på type, buldring som én del –
+// det er sjelden nok til at typen ikke trengs. Hver del har sin egen farge.
 const CLIMB_CATS = ["prosjekt", "utholdenhet", "volum", "buldring"];
 const CLIMB_PARTS = { prosjekt: "Prosjekt", utholdenhet: "Utholdenhet", volum: "Volum", buldring: "Buldring" };
-const climbClass = (c) => (c === "buldring" ? "sh-buld-2" : `sh-tau-${CLIMB_CATS.indexOf(c) + 1}`);
+const climbClass = (c) => `climb-${c}`; // fire egne farger (style.css)
 const climbWeekMinutes = (c, i) => ({ ...c.tau.weeks[i].minutes,
   buldring: Object.values(c.buldring.weeks[i].minutes).reduce((a, b) => a + b, 0) });
 

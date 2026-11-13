@@ -1,6 +1,8 @@
 /* ---------- Farger og mål ----------
    Alt av farger ligger her som "variabler", så lys og mørk modus bare bytter verdiene. */
 :root {
+  /* Klatring: fire typer, validert for fargeblindhet og kontrast (lys og mørk modus har egne trinn) */
+  --climb-prosjekt: #1d8058; --climb-utholdenhet: #b8860b; --climb-volum: #3a74c4; --climb-buldring: #d9742c;
   --bg: #f3f2ee;          /* lys granitt */
   --card: #ffffff;
   --text: #1d1f1c;
@@ -17,6 +19,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    --climb-prosjekt: #2f9e6e; --climb-utholdenhet: #b08a12; --climb-volum: #4f86d0; --climb-buldring: #d9742c;
     --bg: #121413;
     --card: #1c1f1d;
     --text: #ecebe6;
@@ -254,6 +257,12 @@ svg.chart .dot.boulder.edge { stroke: #9a9d95; stroke-width: 1; }
 .grade-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
   background: var(--accent); vertical-align: 0; }
 /* Tre nyanser per kort: 1 = hardest (mørkest), 3 = lettest (lysest) */
+.climb-prosjekt { fill: var(--climb-prosjekt); background: var(--climb-prosjekt); }
+.climb-utholdenhet { fill: var(--climb-utholdenhet); background: var(--climb-utholdenhet); }
+.climb-volum { fill: var(--climb-volum); background: var(--climb-volum); }
+.climb-buldring { fill: var(--climb-buldring); background: var(--climb-buldring); }
+/* Litt luft mellom delene i en stablet søyle */
+svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .sh-tau-1 { fill: #2e6b57; background: #2e6b57; }
 .sh-tau-2 { fill: #6fa68f; background: #6fa68f; }
 .sh-tau-3 { fill: #b9d8cb; background: #b9d8cb; }
