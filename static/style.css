@@ -261,9 +261,11 @@ svg.chart .dot.boulder.edge { stroke: #9a9d95; stroke-width: 1; }
 /* Aktivitetsboksen (Strava-aktig). --c = aktivitetens farge */
 .act-klatring { --c: #2e6b57; } .act-løping { --c: #d0702a; }
 .act-fjelltur { --c: #7a8f3a; } .act-ski { --c: #3f8fb0; } .act-styrke { --c: #c25b72; } .act-mobilitet { --c: #8a7bbd; }
-.act-chips { display: flex; gap: 8px; overflow-x: auto; margin: -2px -16px 14px; padding: 2px 16px; scrollbar-width: none; }
+.act-chips { display: flex; gap: 8px; overflow-x: auto; margin: -2px -16px 14px; padding: 2px 0 2px 16px; scrollbar-width: none; }
 .act-chips::-webkit-scrollbar { display: none; }
-.act-chip { flex-shrink: 0; padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--border);
+/* Safari teller ikke høyre padding i en scrollrad: et tomt element gir like mye luft på begge sider */
+.act-chips::after { content: ""; flex: 0 0 8px; }
+.act-chip { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border);
   background: none; color: var(--text); font: inherit; font-size: 0.9rem; font-weight: 500; }
 .act-chip.on { border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); }
 .act-week { font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }

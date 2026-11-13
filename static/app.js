@@ -971,9 +971,12 @@ async function loadProgressList() {
   testData = tests;
   activityData = act;
   activityWeek = null;
-  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) + testsCard(tests);
+  // Oversikten øverst, så knappen for en totalvurdering, så øvelsene, og testene helt nederst
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) +
+    `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
-    list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`;
+    list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
+      + testsCard(tests);
     return;
   }
   list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2><div class="card">${rows.map((r) => {
@@ -999,7 +1002,8 @@ async function loadProgressList() {
       <div class="info"><div class="name">${esc(r.name)}</div><div class="latest">${esc(latest)}</div></div>
       ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
   }).join("")}</div>
-  <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`;
+  <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`
+    + testsCard(tests);
 }
 
 // ---------- Aktivitet (Strava-aktig) ----------
@@ -1344,12 +1348,11 @@ function testValue(t, r) {
 
 function testsCard(tests) {
   const done = tests.filter((t) => t.results.length);
-  const askBtn = `<button class="secondary" id="assess-btn">Be treneren om en formvurdering</button>`;
   if (!done.length) {
     return `<div class="card"><span class="tag">tester</span>
       <p class="hint" style="margin:8px 0 0">Ingen tester ennå. Max hang, half crimp og drag per hånd, pull-up, kritisk kraft og mølletest
       hver 6.–8. uke gjør at treneren kan si hva du er sterk og svak på for graden din.
-      Si f.eks. «sett opp en testdag» i chatten.</p></div>${askBtn}`;
+      Si f.eks. «sett opp en testdag» i chatten.</p></div>`;
   }
   return `<h2 class="section-title">Tester</h2><div class="card">${done.map((t) => {
     const r = t.results.at(-1), prev = t.results.at(-2);
@@ -1365,7 +1368,7 @@ function testsCard(tests) {
     return `<button class="progress-row" data-test="${t.key}">
       <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
         ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
-  }).join("")}</div>${askBtn}
+  }).join("")}</div>
   <p class="hint">% = av kroppsvekt. «Typisk for» (max hang 20 mm) er snittet blant klatrere (menn) med samme styrke – et grovt anslag.</p>`;
 }
 
@@ -1618,7 +1621,9 @@ document.addEventListener("click", (e) => {
   if (test) return openTest(test.dataset.test);
   if (e.target.closest("#assess-btn")) {
     showView("chat");
-    input.value = "Kan du gjøre en formvurdering av meg? Hva er jeg sterk og svak på for nivået mitt, og hva bør jeg prioritere?";
+    input.value = "Kan du gjøre en totalvurdering av treningen min? Se på all trening (klatring, fingerbrett, styrke, "
+      + "kondisjon, mobilitet), belastningen, testene og hvordan jeg ligger an mot målene mine, og på generell helse "
+      + "(skader, søvn, overskudd). Hva går bra, hva bør justeres, og hva bør jeg prioritere framover?";
     return sendMessage();
   }
   const ex = e.target.closest("[data-exercise]");
