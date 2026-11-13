@@ -17,7 +17,8 @@ DEFAULT_MINUTES = {"klatring": 90, "fjelltur": 180, "ski": 120, "løping": 45, "
 # RPE når den mangler (eldre økter): anslått ut fra hardhet eller klatretype
 RPE_FROM_INTENSITY = {"rolig": 3, "moderat": 5, "hard": 8}
 RPE_FROM_CLIMB = {"prosjekt": 8, "hard": 8, "brett": 8, "utholdenhet": 7, "volum": 4}
-FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "brett", "utholdenhet"}  # volum regnes ikke som fingertungt
+FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "brett", "utholdenhet"}
+VOLUME_FINGER_SHARE = 0.5  # volumklatring sliter også på fingrene, men mindre: teller halvt
 
 
 def session_rpe(s: dict) -> int:
@@ -28,13 +29,18 @@ def session_load(s: dict) -> int:
     return session_rpe(s) * (s["duration_min"] or DEFAULT_MINUTES.get(s["type"], 45))
 
 
-def is_finger_session(s: dict) -> bool:
-    return s["type"] in ("fingerbrett", "vedlikehold") or (
-        s["type"] == "klatring" and s["climb_focus"] in FINGER_CLIMB_FOCUS)
+def finger_share(s: dict) -> float:
+    """Hvor stor del av økta som regnes som fingerbelastning: 1 for fingerbrett, no hangs og hard
+    klatring, halvparten for annen klatring (volum), 0 ellers."""
+    if s["type"] in ("fingerbrett", "vedlikehold"):
+        return 1
+    if s["type"] == "klatring":
+        return 1 if s["climb_focus"] in FINGER_CLIMB_FOCUS else VOLUME_FINGER_SHARE
+    return 0
 
 
 def _sum(sessions: list[dict], finger: bool = False) -> int:
-    return sum(session_load(s) for s in sessions if not finger or is_finger_session(s))
+    return round(sum(session_load(s) * (finger_share(s) if finger else 1) for s in sessions))
 
 
 def ratios(today: date) -> dict:
