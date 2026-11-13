@@ -1032,8 +1032,7 @@ async function loadProgressList() {
       : `<p class="hint">Ingen øvelser valgt. Trykk ☆ på en øvelse under for å vise den her.</p>`}
     ${rest.length ? `<button class="link-btn show-all" id="show-all-ex">${showAllExercises ? "Skjul" : "Vis alle øvelser"} (${rest.length}) ${showAllExercises ? "‹" : "›"}</button>
       ${showAllExercises ? `<div class="card">${rest.map(rowHtml).join("")}</div>` : ""}` : ""}
-    <p class="hint">${anyPinned ? "Stjernemerkede øvelser vises her." : "Viser øvelser du har gjort minst to ganger de siste 6 ukene. Trykk ☆ for å velge selv."}
-      Pilen viser endring i tyngste sett de siste 4 ukene.</p>`
+`
     + testsCard(tests) + assessBtn;
 }
 
@@ -1387,7 +1386,7 @@ function testsCard(tests) {
   }
   return `<h2 class="section-title">Tester</h2><div class="card">${done.map((t) => {
     const r = t.results.at(-1), prev = t.results.at(-2);
-    const facts = [testValue(t, r), r.rel != null ? `${r.rel} %` : "", formatDate(r.date)].filter(Boolean).join(" · ");
+    const facts = [testValue(t, r), formatDate(r.date)].join(" · ");
     let delta = `<span class="delta flat"></span>`;
     if (prev) {
       const d = Math.round((r.result - prev.result) * 10) / 10;
@@ -1399,8 +1398,7 @@ function testsCard(tests) {
     return `<button class="progress-row" data-test="${t.key}">
       <div class="info"><div class="name">${esc(t.title)}</div><div class="latest">${esc(facts)}</div>
         ${r.typical ? `<div class="latest">typisk for ${esc(r.typical)}</div>` : ""}</div>${delta}</button>`;
-  }).join("")}</div>
-  <p class="hint">% = av kroppsvekt. «Typisk for» (max hang 20 mm) er snittet blant klatrere (menn) med samme styrke – et grovt anslag.</p>`;
+  }).join("")}</div>`;
 }
 
 function openTest(key) {
