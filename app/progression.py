@@ -111,8 +111,11 @@ def overview(names: list[str], history_for) -> list[dict]:
             continue  # klatring/kondisjon/mobilitet uten vekt vises i egne kort, ikke her
         if all(h.get("type") == "vedlikehold" for h in history):
             continue  # no hangs telles i vedlikeholdskortet, ikke som egne øvelser
+        recent_from = (date.today() - timedelta(days=42)).isoformat()
         row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
-               "sessions": len({h["date"] for h in history}), "points": [], "last": None, "change_4w": None}
+               "sessions": len({h["date"] for h in history}),
+               "recent": len({h["date"] for h in history if h["date"] >= recent_from}),  # økter siste 6 uker
+               "points": [], "last": None, "change_4w": None}
         sides = {h["side"] for h in history if h.get("side")}
         if sides:  # øvelser per hånd: tyngste sett siste dag for hver hånd
             row["sides"] = {side: top_sets_by_day([h for h in history if h.get("side") == side])[-1]["weight_kg"]

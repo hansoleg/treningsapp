@@ -189,6 +189,13 @@ CREATE TABLE IF NOT EXISTS conversations (
     created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Øvelser brukeren har stjernemerket, så de vises i Progresjon
+CREATE TABLE IF NOT EXISTS pinned_exercises (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    name    TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (user_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -358,6 +365,20 @@ def exercise_names() -> list[str]:
         return [r["name"] for r in conn.execute(
             """SELECT e.name, COUNT(*) AS n FROM exercises e JOIN sessions s ON s.id = e.session_id
                WHERE s.user_id = ? GROUP BY e.name ORDER BY n DESC""", (uid(),))]
+
+
+def pinned_exercises() -> set[str]:
+    with connect() as conn:
+        return {r["name"].lower() for r in conn.execute(
+            "SELECT name FROM pinned_exercises WHERE user_id = ?", (uid(),))}
+
+
+def set_pinned(name: str, pinned: bool) -> None:
+    with connect() as conn:
+        if pinned:
+            conn.execute("INSERT OR IGNORE INTO pinned_exercises (user_id, name) VALUES (?, ?)", (uid(), name))
+        else:
+            conn.execute("DELETE FROM pinned_exercises WHERE user_id = ? AND name = ?", (uid(), name))
 
 
 def exercise_history(name: str) -> list[dict]:

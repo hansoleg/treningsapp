@@ -446,13 +446,28 @@ def favorite_delete(fav_id: int) -> dict:
 
 @app.get("/api/progress/overview")
 def progress_overview() -> list[dict]:
-    return progression.overview(db.exercise_names(), db.exercise_history)
+    pinned = db.pinned_exercises()
+    return [{**r, "pinned": r["name"].lower() in pinned}
+            for r in progression.overview(db.exercise_names(), db.exercise_history)]
+
+
+class PinIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    pinned: bool
+
+
+@app.put("/api/pinned")
+def pin_exercise(req: PinIn) -> dict:
+    """Stjernemerk en øvelse (vises i Progresjon) eller fjern stjernen."""
+    db.set_pinned(req.name.strip(), req.pinned)
+    return {"ok": True}
 
 
 @app.get("/api/progress")
 def progress(name: str) -> dict:
     history = db.exercise_history(name)
-    return {"name": name, "history": history, "suggestions": progression.suggestions(history)}
+    return {"name": name, "history": history, "suggestions": progression.suggestions(history),
+            "pinned": name.lower() in db.pinned_exercises()}
 
 
 # ---------- Mål og plan ----------

@@ -219,6 +219,14 @@ h3.sub { font-size: 0.8rem; color: var(--muted); margin: 18px 0 0; font-weight: 
 /* ---------- Progresjon ---------- */
 .progress-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
   padding: 12px 0; border-top: 1px solid var(--border); }
+.progress-item { display: flex; align-items: center; border-top: 1px solid var(--border); }
+.progress-item:first-child { border-top: none; }
+.progress-item .progress-row { border-top: none; }
+.star { flex-shrink: 0; width: 36px; height: 36px; margin-right: -8px; font-size: 1.25rem; line-height: 1;
+  color: var(--muted); display: grid; place-items: center; }
+.star.on { color: #e0a526; }
+.show-all { display: block; margin: 4px 0 2px; }
+.pin-toggle { display: flex; align-items: center; gap: 2px; margin: -4px 0 6px -8px; color: var(--muted); font-size: 0.9rem; }
 .progress-row:first-child { border-top: none; }
 .progress-row .info { flex: 1; min-width: 0; }
 .progress-row .name { font-weight: 600; }

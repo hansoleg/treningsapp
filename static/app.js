@@ -961,6 +961,26 @@ function sparkline(points) {
   return `<svg class="spark" viewBox="0 0 72 28"><polyline points="${pts.join(" ")}"/></svg>`;
 }
 
+let showAllExercises = false;
+
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("#show-all-ex")) {
+    showAllExercises = !showAllExercises;
+    return loadProgressList();
+  }
+  const pin = e.target.closest("[data-pin]");
+  if (!pin) return;
+  const icon = pin.classList.contains("star") ? pin : pin.querySelector(".star");
+  const on = !pin.classList.contains("on");
+  pin.classList.toggle("on", on);
+  icon.classList.toggle("on", on);
+  icon.textContent = on ? "★" : "☆";
+  try {
+    await api("/api/pinned", { method: "PUT", body: JSON.stringify({ name: pin.dataset.pin, pinned: on }) });
+  } catch (err) { alert(err.message); }
+  if ($("#view-progress").classList.contains("active")) loadProgressList();
+});
+
 async function loadProgressList() {
   const list = $("#progress-list");
   const [rows, climb, endu, load, tests, act] = await Promise.all(
@@ -979,7 +999,11 @@ async function loadProgressList() {
       + testsCard(tests) + assessBtn;
     return;
   }
-  list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2><div class="card">${rows.map((r) => {
+  // Bare stjernemerkede øvelser vises. Før noe er stjernemerket: øvelser gjort minst 2 ganger siste 6 uker.
+  const anyPinned = rows.some((r) => r.pinned);
+  const shown = rows.filter((r) => (anyPinned ? r.pinned : r.recent >= 2));
+  const rest = rows.filter((r) => !shown.includes(r));
+  const rowHtml = (r) => {
     let latest, delta = "";
     if (r.last) {
       const l = r.last;
@@ -998,11 +1022,18 @@ async function loadProgressList() {
     } else {
       latest = `${r.sessions} økt${r.sessions > 1 ? "er" : ""} · sist ${formatDate(r.last_date)}`;
     }
-    return `<button class="progress-row" data-exercise="${esc(r.name)}">
+    return `<div class="progress-item"><button class="progress-row" data-exercise="${esc(r.name)}">
       <div class="info"><div class="name">${esc(r.name)}</div><div class="latest">${esc(latest)}</div></div>
-      ${r.points.length ? sparkline(r.points) : ""}${delta}</button>`;
-  }).join("")}</div>
-  <p class="hint">Pilen viser endring i tyngste sett de siste 4 ukene. Trykk på en øvelse for detaljer.</p>`
+      ${r.points.length ? sparkline(r.points) : ""}${delta}</button>
+      <button class="star ${r.pinned ? "on" : ""}" data-pin="${esc(r.name)}" aria-label="${r.pinned ? "Fjern fra" : "Vis i"} Progresjon">${r.pinned ? "★" : "☆"}</button></div>`;
+  };
+  list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2>
+    ${shown.length ? `<div class="card">${shown.map(rowHtml).join("")}</div>`
+      : `<p class="hint">Ingen øvelser valgt. Trykk ☆ på en øvelse under for å vise den her.</p>`}
+    ${rest.length ? `<button class="link-btn show-all" id="show-all-ex">${showAllExercises ? "Skjul" : "Vis alle øvelser"} (${rest.length}) ${showAllExercises ? "‹" : "›"}</button>
+      ${showAllExercises ? `<div class="card">${rest.map(rowHtml).join("")}</div>` : ""}` : ""}
+    <p class="hint">${anyPinned ? "Stjernemerkede øvelser vises her." : "Viser øvelser du har gjort minst to ganger de siste 6 ukene. Trykk ☆ for å velge selv."}
+      Pilen viser endring i tyngste sett de siste 4 ukene.</p>`
     + testsCard(tests) + assessBtn;
 }
 
@@ -1650,7 +1681,8 @@ async function openProgress(name) {
   openSheet(name, `<p class="hint">Laster …</p>`);
   const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
   const h = data.history;
-  let html = "";
+  let html = `<button class="pin-toggle ${data.pinned ? "on" : ""}" data-pin="${esc(name)}">
+    <span class="star ${data.pinned ? "on" : ""}">${data.pinned ? "★" : "☆"}</span><span>Vis i Progresjon</span></button>`;
   if (data.suggestions.length) {
     html += `<div class="card"><div class="meta">Neste gang</div>
       ${data.suggestions.map((s) => `<div class="suggestion">${esc(s.text)}</div>`).join("")}</div>`;
