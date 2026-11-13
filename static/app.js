@@ -742,11 +742,11 @@ const elapsedMinutes = () => Math.max(1, Math.round((Date.now() - workout.start)
 
 // Varigheten som lagres. Du kan skrive den inn selv. Ellers brukes tiden siden start hvis den virker
 // rimelig; er økta ført i etterkant (noen få minutter) eller glemt åpen (flere timer), anslås den ut
-// fra antall sett: ca. 3 min per sett på fingerbrett (heng + pause), 2,5 min på styrke, pluss oppvarming.
+// fra antall sett: 10 min oppvarming + ca. 3 min per sett (sett + pause), både styrke og fingerbrett.
 function workoutMinutes() {
   if (workout.duration) return { minutes: Number(workout.duration), estimated: false };
   const sets = workout.exercises.reduce((a, ex) => a + Math.max(1, ex.sets.filter((st) => st.done).length), 0);
-  const estimate = Math.round(workout.type === "fingerbrett" ? 10 + sets * 3 : 5 + sets * 2.5);
+  const estimate = 10 + sets * 3;
   const elapsed = elapsedMinutes();
   const plausible = elapsed >= estimate * 0.5 && elapsed <= Math.max(estimate * 2.5, 30);
   return plausible ? { minutes: elapsed, estimated: false } : { minutes: estimate, estimated: true };
