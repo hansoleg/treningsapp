@@ -738,7 +738,19 @@ function saveWorkout() {
 try { workout = JSON.parse(storeGet("workout")) || null; } catch { workout = null; }
 
 const toNum = (v) => (v === "" || v == null ? null : Number(String(v).replace(",", ".")));
-const workoutMinutes = () => Math.max(1, Math.round((Date.now() - workout.start) / 60000));
+const elapsedMinutes = () => Math.max(1, Math.round((Date.now() - workout.start) / 60000));
+
+// Varigheten som lagres. Du kan skrive den inn selv. Ellers brukes tiden siden start hvis den virker
+// rimelig; er økta ført i etterkant (noen få minutter) eller glemt åpen (flere timer), anslås den ut
+// fra antall sett: ca. 3 min per sett på fingerbrett (heng + pause), 2,5 min på styrke, pluss oppvarming.
+function workoutMinutes() {
+  if (workout.duration) return { minutes: Number(workout.duration), estimated: false };
+  const sets = workout.exercises.reduce((a, ex) => a + Math.max(1, ex.sets.filter((st) => st.done).length), 0);
+  const estimate = Math.round(workout.type === "fingerbrett" ? 10 + sets * 3 : 5 + sets * 2.5);
+  const elapsed = elapsedMinutes();
+  const plausible = elapsed >= estimate * 0.5 && elapsed <= Math.max(estimate * 2.5, 30);
+  return plausible ? { minutes: elapsed, estimated: false } : { minutes: estimate, estimated: true };
+}
 
 // Settene fra siste dag øvelsen ble gjort
 async function lastTime(name) {
@@ -799,8 +811,7 @@ function workoutHtml() {
       <button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
     </div>`).join("");
   return `<div id="wo">
-    <div class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Tittel">
-      <span class="meta">${workoutMinutes()} min</span></div>
+    <div class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Tittel"></div>
     ${blocks || `<p class="hint">Legg til den første øvelsen.</p>`}
     <form class="card wo-add" id="wo-add-form">
       <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
@@ -809,6 +820,9 @@ function workoutHtml() {
       ${known.length ? `<div class="wo-chips">${known.slice(0, 8).map((n) =>
         `<button type="button" class="act-chip" data-wo-quick="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
     </form>
+    <label class="wo-duration"><span>Varighet</span>
+      <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
+      ${workoutMinutes().estimated ? `<span class="meta">anslått ut fra settene</span>` : ""}</label>
     <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
     <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
   </div>`;
@@ -851,7 +865,7 @@ async function finishWorkout() {
   const btn = $("#wo-finish");
   btn.disabled = true;
   try {
-    const minutes = workoutMinutes();
+    const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: workout.type, title: workout.title.trim() || WORKOUT_TYPES[workout.type], duration_min: minutes,
       plan_item_id: workout.planItemId, exercises: rows }) });
@@ -873,6 +887,7 @@ async function finishWorkout() {
 $("#sheet-body").addEventListener("input", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
   if (e.target.id === "wo-title") { workout.title = e.target.value; return saveWorkout(); }
+  if (e.target.id === "wo-duration") { workout.duration = e.target.value.trim() || null; return saveWorkout(); }
   const f = e.target.dataset.f, set = e.target.closest("[data-set]"), ex = e.target.closest("[data-ex]");
   if (!f || !set || !ex) return;
   workout.exercises[ex.dataset.ex].sets[set.dataset.set][f] = e.target.value;
