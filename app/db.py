@@ -196,6 +196,13 @@ CREATE TABLE IF NOT EXISTS pinned_exercises (
     PRIMARY KEY (user_id, name)
 );
 
+-- Dager brukeren var syk (vises som «Syk» i stedet for hvile, og treneren tar hensyn til det)
+CREATE TABLE IF NOT EXISTS sick_days (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    date    TEXT NOT NULL,
+    PRIMARY KEY (user_id, date)
+);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -379,6 +386,22 @@ def set_pinned(name: str, pinned: bool) -> None:
             conn.execute("INSERT OR IGNORE INTO pinned_exercises (user_id, name) VALUES (?, ?)", (uid(), name))
         else:
             conn.execute("DELETE FROM pinned_exercises WHERE user_id = ? AND name = ?", (uid(), name))
+
+
+def sick_days(from_date: str, to_date: str) -> list[str]:
+    with connect() as conn:
+        return [r["date"] for r in conn.execute(
+            "SELECT date FROM sick_days WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
+            (uid(), from_date, to_date))]
+
+
+def set_sick(dates: list[str], sick: bool) -> None:
+    with connect() as conn:
+        for d in dates:
+            if sick:
+                conn.execute("INSERT OR IGNORE INTO sick_days (user_id, date) VALUES (?, ?)", (uid(), d))
+            else:
+                conn.execute("DELETE FROM sick_days WHERE user_id = ? AND date = ?", (uid(), d))
 
 
 def exercise_history(name: str) -> list[dict]:
@@ -770,7 +793,7 @@ def delete_user(user_id: int) -> None:
     """Sletter en bruker og alle dataene deres (ikke eieren)."""
     with connect() as conn:
         for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
-                      "weekly_checkins"]:
+                      "weekly_checkins", "pinned_exercises", "sick_days"]:
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))        # øvelser følger med
         conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))   # meldinger følger med

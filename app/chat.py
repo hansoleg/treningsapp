@@ -139,6 +139,14 @@ fram eller droppes.
 - "Hva skal jeg gjøre i dag?": dagens punkt(er) i planen, justert for hvordan brukeren har det og \
 belastningen siste dager.
 
+Sykdom:
+- Sier brukeren at hen er eller har vært syk, marker dagene med set_sick (også i ettertid). Er hen fortsatt \
+syk, marker til og med i dag, og forleng når du hører mer. Tomme dager er ellers hvile; sykedager er ikke \
+hvile, og lav belastning etter sykdom betyr ikke at kroppen tåler et stort hopp.
+- Juster planen med en gang: flytt eller dropp øktene i sykeperioden. Følg «Sykdom og retur» i håndboka \
+(kap. 7): ingen hard trening med feber eller symptomer i kroppen, og en gradvis vei tilbake.
+- Er siste sykedag nylig, spør kort hvordan det går før du foreslår harde økter.
+
 Ukentlig oppfølging:
 - Meldinger som starter med [Ukentlig oppfølging] kommer fra appen, ikke fra brukeren. Følg instruksjonene \
 der: still spørsmålene først, og vurder og juster planen når brukeren har svart.
@@ -396,6 +404,47 @@ def tool_get_plan(args: GetPlanInput):
     return "\n".join(fmt_plan_item(i) for i in items), []
 
 
+class SetSickInput(BaseModel):
+    from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
+    to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
+                         pattern=r"^\d{4}-\d{2}-\d{2}$")
+    sick: bool = Field(True, description="false = fjern dagene (ved retting)")
+
+
+def tool_set_sick(args: SetSickInput):
+    try:
+        start, end = date.fromisoformat(args.from_date), date.fromisoformat(args.to_date)
+    except ValueError as err:
+        raise ToolError(f"Ugyldig dato: {err}")
+    if end < start or (end - start).days > 60:
+        raise ToolError("Perioden må være 1–60 dager, og to_date kan ikke være før from_date")
+    days = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+    db.set_sick(days, args.sick)
+    span = f"{start:%d.%m}" if start == end else f"{start:%d.%m}–{end:%d.%m}"
+    text = f"🤒 Syk {span}" if args.sick else f"Fjernet sykdom {span}"
+    return "Lagret.", [{"kind": "note", "text": text}]
+
+
+def sick_text(today: date) -> str:
+    """Sykeperioder siste 6 uker, slått sammen til sammenhengende perioder."""
+    days = [date.fromisoformat(d) for d in db.sick_days((today - timedelta(days=42)).isoformat(),
+                                                         today.isoformat())]
+    periods = []
+    for d in days:
+        if periods and d - periods[-1][1] == timedelta(days=1):
+            periods[-1][1] = d
+        else:
+            periods.append([d, d])
+    if not periods:
+        return "Syk siste 6 uker: nei."
+    spans = [f"{a:%d.%m}" if a == b else f"{a:%d.%m}–{b:%d.%m}" for a, b in periods]
+    last = periods[-1][1]
+    ago = (today - last).days
+    tail = (" (syk i dag)" if ago == 0 else " (siste sykedag i går)" if ago == 1
+            else f" (siste sykedag for {ago} dager siden)")
+    return "Syk siste 6 uker: " + ", ".join(spans) + tail + "."
+
+
 class AddFavoriteInput(BaseModel):
     title: str = Field(description="Kort navn, f.eks. 'Max hangs 20mm'")
     type: Optional[ai.SessionType] = None
@@ -457,6 +506,8 @@ TOOLS: dict[str, Tool] = {
                          AddFavoriteInput, tool_add_favorite),
     "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
     "remove_favorite": Tool("Fjern en favoritt fra Mine øvelser.", RemoveFavoriteInput, tool_remove_favorite),
+    "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
+                     SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
     "update_goal": Tool("Endre et mål (dato, status, tittel, notater).", UpdateGoalInput, tool_update_goal),
     "set_plan": Tool("Lagre ukeplanen: øktene i uka, på dager (eller når som helst). "
@@ -649,6 +700,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     parts.append("\n" + climbing.summary_text(today))
     parts.append(endurance.summary_text(today))
     parts.append(load.summary_text(today))
+    parts.append(sick_text(today))
     parts.append(benchmarks.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
@@ -699,7 +751,7 @@ som faktisk er logget, belastningen, kommentarer og notater, og hvor langt det e
 
 Skriv 1–2 setninger om hvordan uka ser ut fra loggen, og still så 2–4 korte, nummererte spørsmål du \
 trenger svar på for å vurdere planen framover. Typisk: økter som ble hoppet over eller endret og hvorfor, \
-hvordan kroppen og fingrene kjennes, nye toppinger eller fremgang på prosjekter, søvn og overskudd, skader eller vondter, og om noe endrer seg de neste \
+hvordan kroppen og fingrene kjennes, nye toppinger eller fremgang på prosjekter, søvn og overskudd, sykdom, skader eller vondter, og om noe endrer seg de neste \
 ukene (reise, jobb, eksamen). Ikke spør om det loggen allerede svarer på. Ikke endre planen ennå.
 
 Når brukeren svarer: vurder planen for resten av denne uka og de neste 2–4 ukene, og endre den med \

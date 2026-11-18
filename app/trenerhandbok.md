@@ -282,6 +282,25 @@ lang tur i uka for et alpint mål neste år), uten å konkurrere med det nærmes
   mat), monotoni (gjør det samme om og om igjen), og om brukeren unngår svakhetene sine.
 - Spør om form og fingre etter tunge perioder og før nøkkeløkter, og bruk svaret.
 
+### Sykdom og retur
+
+- **Symptomer bare over halsen** (tett nese, lett sår hals, ingen feber): lett aktivitet er greit hvis
+  brukeren føler seg bra – rolig løping, mobilitet, lett volumklatring. Ingen harde økter eller tester.
+  Blir det verre underveis: stopp.
+- **Feber, frysninger, muskelverk, tung hoste eller magesyke**: ingen trening. Hvile til feberen har
+  vært borte i minst et døgn eller to uten febernedsettende. Hard trening med feber kan gi
+  hjertemuskelbetennelse – her er det ingen grunn til å ta sjanser.
+- **Vei tilbake** (grovt: like mange dager med gradvis opptrapping som dager syk, minst 2–3):
+  1. Første økt(er): rolig og kort, ca. halv tid, RPE ≤ 5. Volumklatring godt under maks, rolig tur/løping.
+  2. Så normal varighet, moderat intensitet.
+  3. Harde fingerøkter (max hangs, prosjekt, hard buldring) og høy puls først når moderate økter
+     kjennes normale. Etter lengre eller tung sykdom: en hel uke eller mer.
+- Kjennes en økt uvanlig tung, høy hvilepuls eller symptomene kommer tilbake: ta et steg ned igjen.
+- Belastningsforholdet blir misvisende etter sykdom (lavt snitt de siste ukene): trapp opp etter
+  hvordan brukeren kjenner seg, ikke etter tallet.
+- Mister brukeren mange dager før et mål, juster planen realistisk i stedet for å presse inn det tapte.
+- Ved langvarige symptomer, brystsmerter, uvanlig andpustenhet eller hjertebank: anbefal lege før trening.
+
 ---
 
 ## 8. Klatreforståelse (referanse)

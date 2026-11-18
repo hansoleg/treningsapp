@@ -1471,18 +1471,20 @@ async function loadFavorites() {
 // ---------- Logg ----------
 
 let loggedSessions = {}; // id -> økt, så redigeringsarket har dataene
+let sickDays = new Set(); // datoer brukeren var syk
 
 async function loadLog() {
   const list = $("#history-list");
   try {
-    const sessions = await api("/api/sessions?limit=200");
+    const [sessions, sick] = await Promise.all([api("/api/sessions?limit=200"), api("/api/sick")]);
+    sickDays = new Set(sick);
     loggedSessions = Object.fromEntries(sessions.map((s) => [s.id, s]));
     if (!sessions.length) {
       list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
       return;
     }
     // Dagbok: alle dager fra i dag og bakover til første økt, uke for uke (nyeste først).
-    // Dager uten økter vises som hvile.
+    // Dager uten økter vises som hvile (eller syk).
     const byDay = {};
     for (const s of sessions) (byDay[s.date] ??= []).unshift(s); // innen en dag: i logget rekkefølge
     const today = new Date();
@@ -1516,14 +1518,16 @@ function longDate(iso) {
 function diaryDay(day, sessions) {
   const d = new Date(day + "T12:00");
   const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
+  const sick = sickDays.has(day);
   if (!sessions.length) {
     return `<div class="diary-day rest">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries"><span class="diary-title">Hvile</span></div></div>`;
+      <div class="diary-entries"><button class="diary-entry" data-rest-day="${day}">
+        <span class="diary-title ${sick ? "sick" : ""}">${sick ? "Syk" : "Hvile"}</span></button></div></div>`;
   }
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${sessions.map((s) => {
+      <div class="diary-entries">${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori, tid og hvor hardt (klatretype for klatring) i lista – resten står i oppslaget
         const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
           s.type === "klatring" ? climbLabel(s) : s.intensity].filter(Boolean);
@@ -1682,8 +1686,30 @@ document.addEventListener("click", (e) => {
   const ex = e.target.closest("[data-exercise]");
   if (ex) return openProgress(ex.dataset.exercise);
   const card = e.target.closest("[data-edit-session]");
-  if (card) openEditSession(Number(card.dataset.editSession));
+  if (card) return openEditSession(Number(card.dataset.editSession));
+  const rest = e.target.closest("[data-rest-day]");
+  if (rest) return openRestDay(rest.dataset.restDay);
+  const sickBtn = e.target.closest("[data-set-sick]");
+  if (sickBtn) return setSickDay(sickBtn.dataset.setSick, sickBtn.dataset.sick === "1");
 });
+
+// En dag uten økter: hvile eller syk. Treneren markerer vanligvis sykdom selv når du sier fra.
+function openRestDay(day) {
+  const sick = sickDays.has(day);
+  openSheet(longDate(day), `<p class="hint">${sick ? "Markert som syk." : "Ingen økter logget – vises som hvile."}</p>
+    <div class="sheet-actions"><button class="secondary" data-set-sick="${day}" data-sick="${sick ? "0" : "1"}">
+      ${sick ? "Var ikke syk" : "Var syk"}</button></div>`);
+}
+
+async function setSickDay(day, sick) {
+  try {
+    await api("/api/sick", { method: "PUT", body: JSON.stringify({ date: day, sick }) });
+    closeSheet();
+    loadLog();
+  } catch (err) {
+    alert(err.message);
+  }
+}
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 
 // Én rad per dag: settet med høyest vekt (ved likt: flest reps). Samme som top_sets_by_day() i Python.

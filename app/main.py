@@ -451,6 +451,23 @@ def progress_overview() -> list[dict]:
             for r in progression.overview(db.exercise_names(), db.exercise_history)]
 
 
+class SickIn(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    sick: bool
+
+
+@app.get("/api/sick")
+def sick_days() -> list[str]:
+    return db.sick_days("0000-01-01", "9999-12-31")
+
+
+@app.put("/api/sick")
+def set_sick(req: SickIn) -> dict:
+    """Marker en dag i dagboka som syk (eller fjern det)."""
+    db.set_sick([req.date], req.sick)
+    return {"ok": True}
+
+
 class PinIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     pinned: bool
