@@ -584,3 +584,10 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   background: var(--accent-soft); color: var(--accent); text-decoration: none; margin-top: 8px; }
 .secondary-link:active { transform: scale(0.98); }
 
+
+/* Slik bruker du appen */
+.guide-item { padding: 12px 2px; border-top: 1px solid var(--border); }
+.guide-item:first-of-type { border-top: none; }
+.guide-item .title, .guide-start .title { font-weight: 700; margin-bottom: 4px; }
+.guide-item p, .guide-start p { margin: 0; color: var(--text); line-height: 1.5; }
+.guide-start { background: var(--accent-soft); border-color: transparent; box-shadow: none; }

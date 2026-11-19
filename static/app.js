@@ -586,7 +586,6 @@ async function loadWeek() {
   const anytime = week.plan.filter((p) => !p.date && !p.done);
   if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
-  else html += `<p class="hint">Hold inne på en økt for å flytte den til en annen dag.</p>`;
   const warnings = planWarnings; // vises én gang, rett etter en flytting
   planWarnings = [];
   $("#week-list").innerHTML = (warnings.length
@@ -1841,6 +1840,7 @@ async function openProfile() {
     ["gear", "Senter og utstyr", [me.test_edge && `Testkant ${me.test_edge}`, `${me.boulder_colors.length} buldrefarger`].filter(Boolean).join(" · ")],
     ["report", "Ukesbrev", "Kommer på e-post mandag morgen"],
     ["account", "Konto", me.email],
+    ["guide", "Slik bruker du appen", "Kort innføring"],
   ];
   if (me.is_admin) rows.push(["users", "Brukere", "Inviter og administrer"]);
   $("#sheet-body").innerHTML = `<div class="card">${rows.map(([key, title, sub]) =>
@@ -1848,9 +1848,52 @@ async function openProfile() {
       <div class="plan-main"><div class="title">${title}</div><div class="details">${esc(sub)}</div></div>
       <span class="chev">›</span></button>`).join("")}</div>`;
   const pages = { goals: openGoals, athlete: openAthlete, favorites: openFavorites, report: openReport,
-                  account: openAccount, users: openUsers, gear: openGear };
+                  account: openAccount, users: openUsers, gear: openGear, guide: () => openGuide(openProfile) };
   $("#sheet-body").querySelectorAll("[data-profile-page]").forEach((b) =>
     b.addEventListener("click", () => pages[b.dataset.profilePage]()));
+}
+
+// ---------- Slik bruker du appen ----------
+// Vises automatisk første gang en ny bruker åpner appen (ingen økter ennå), og ligger under Profil.
+
+const GUIDE = [
+  ["Trener", `Chatten er hele appen. Skriv hva du har trent, med dine egne ord – «buldret 1,5 t, hardt»,
+    «max hangs 20mm 6×7s +16» – så logger treneren det. Spør om råd, be om en plan for uka, eller si fra
+    om hvordan du har det («fingrene er stive», «jeg er syk»). Du kan også sende bilder, f.eks. skjermbilder
+    fra klokka eller Tindeq.`],
+  ["Øktloggeren", `Skriv «start styrkeøkt» eller «start fingerbrett» for å føre sett for sett underveis.
+    Vektene fra forrige gang er fylt inn. Trykk ✓ på hvert sett og «Ferdig» til slutt.`],
+  ["Gjøremål", `Ukeplanen dag for dag. Trykk på en økt for detaljer og «Start økta». Hold inne på en økt og
+    dra den for å flytte den til en annen dag. Treneren justerer planen etter hva du faktisk gjør.`],
+  ["Progresjon", `Aktivitet og belastning per uke, og øvelsene dine med forslag til neste vekt. Trykk ☆ på en
+    øvelse for å følge den. Nederst kan du be treneren om en totalvurdering.`],
+  ["Logg", `Dagboka. Trykk på en økt for å se eller rette den. Trykk på en hviledag hvis du var syk.`],
+  ["Profil", `Mål, utøverprofilen (det treneren vet om deg), Mine øvelser og senteret ditt. Treneren fyller ut
+    mye av dette selv underveis, men det hjelper å sette et mål og fortelle litt om deg selv først.`],
+  ["Tips", `Jo mer treneren vet, jo bedre blir rådene: skriv kort hvordan økta kjentes, og si fra om vondter.
+    Fra søndag stiller treneren noen spørsmål om uka og justerer planen framover.`],
+];
+
+async function openGuide(onBack = null) {
+  const me = await api("/api/me").catch(() => ({}));
+  const needsKey = me.email && !me.is_admin && !me.api_key_hint;
+  const start = needsKey ? `<div class="card guide-start"><div class="title">Kom i gang</div>
+      <p>Treneren trenger en Claude API-nøkkel. Lag en på console.anthropic.com og lim den inn under
+      Profil → Konto.</p></div>` : "";
+  openSheet("Slik bruker du appen", start + GUIDE.map(([title, text]) =>
+    `<div class="guide-item"><div class="title">${esc(title)}</div><p>${esc(text.replace(/\s+/g, " "))}</p></div>`).join("")
+    + (onBack ? "" : `<div class="sheet-actions"><button class="primary" id="guide-done">Kom i gang</button></div>`), onBack);
+  $("#guide-done")?.addEventListener("click", closeSheet);
+}
+
+// Første gang: nye brukere (ingen økter) får veiledningen én gang per enhet
+async function maybeShowGuide() {
+  try {
+    if (localStorage.getItem("guideSeen")) return;
+    const sessions = await api("/api/sessions?limit=1");
+    localStorage.setItem("guideSeen", "1");
+    if (!sessions.length) openGuide();
+  } catch { /* uten lagring eller nett: hopp over */ }
 }
 
 const fitTextarea = (ta) => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
@@ -2140,7 +2183,7 @@ $("#invite-form").addEventListener("submit", async (e) => {
 
 // Fane fra adressen (#plan, #log …) eller chatten som standard
 showView(titles[location.hash.slice(1)] ? location.hash.slice(1) : "chat");
-loadChat().then(maybeCheckin).catch(() => {}); // ved 401 vises innloggingen
+loadChat().then(maybeCheckin).then(maybeShowGuide).catch(() => {}); // ved 401 vises innloggingen
 // Appen ligger ofte åpen i bakgrunnen på telefonen: sjekk oppfølgingen når den vises igjen.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !inviteToken) maybeCheckin(); });
 
