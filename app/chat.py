@@ -59,9 +59,10 @@ enn å gjette.
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
 eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen). Slike økter er allerede lagret; \
 du får beskjed «[Fra appen …]» – ikke logg dem på nytt. Foreslå gjerne øktloggeren når brukeren skal trene styrke.
-- Oppvarming: øvelser som bare var oppvarming (lette lifts eller heng før økta, oppvarmingssett i \
-en annen øvelse enn hoveddelen) logges med warmup = true, så de ikke trekker ned progresjonen. Sier brukeren \
-i etterkant at noe var oppvarming, bruk set_warmup. Er du usikker på om tunge sett var oppvarming, spør.
+- Oppvarming: avgjør selv ut fra sammenhengen om en øvelse var oppvarming eller arbeidssett (f.eks. lette \
+lifts eller heng før buldring, «varmet opp med», mye lavere vekt enn vanlig og ingen hoveddel med øvelsen). \
+Oppvarming logges med warmup = true, så den ikke trekker ned progresjonen. Er du usikker, spør kort før du \
+logger. Sier brukeren i etterkant at noe var oppvarming, bruk set_warmup.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
 - Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline, climb_focus, outdoor, \
 og duration_min. max_grade bare hvis brukeren nevner en grad (f.eks. graden på prosjektet, eller noe hen \

@@ -569,25 +569,12 @@ async function loadWeek() {
       <span class="chev">›</span></button>`;
   };
 
-  // «I dag» har alltid sin egen plass øverst denne uka: dagens økter med Start-knapp for øktloggeren,
-  // eller Hvile/Syk. Du kan dra økter hit fra resten av uka.
   const restLabel = (iso) => sickDays.has(iso) ? `<span class="diary-title sick">Syk</span>` : `<span class="diary-title">Hvile</span>`;
-  const todayItems = isThisWeek ? week.plan.filter((p) => p.date === todayIso) : [];
-  const todayOpen = todayItems.filter((p) => !p.done);
-  let hero = "";
-  if (isThisWeek) {
-    const startable = todayOpen.find((p) => WORKOUT_TYPES[p.type]);
-    const sickTag = todayItems.length && sickDays.has(todayIso) ? `<span class="diary-sick">Syk</span>` : "";
-    hero = `<h2 class="section-title">I dag</h2>
-      <div class="card today-card plan-days" data-day="${todayIso}">${sickTag}${todayItems.map(itemRow).join("")
-        || `<div class="today-rest">${restLabel(todayIso)}</div>`}
-        ${startable ? `<button class="primary" data-start-workout="${startable.id}">Start ${todayOpen.length > 1 ? esc(startable.title.toLowerCase()) : "økta"}</button>` : ""}</div>`;
-  }
 
   let days = "";
   for (let i = 0; i < 7; i++) {
     const d = addDays(currentMonday, i), iso = isoDate(d);
-    if (iso < todayIso || (hero && iso === todayIso)) continue;
+    if (iso < todayIso) continue;
     const items = week.plan.filter((p) => p.date === iso);
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
     days += `<div class="diary-day ${iso === todayIso ? "today" : ""}" data-day="${iso}">
@@ -595,7 +582,7 @@ async function loadWeek() {
       <div class="diary-entries">${items.length && sickDays.has(iso) ? `<span class="diary-sick">Syk</span>` : ""}${items.map(itemRow).join("") || restLabel(iso)}</div></div>`;
   }
 
-  let html = hero + (days ? (hero ? `<h3 class="sub">Resten av uka</h3>` : "") + `<div class="card diary plan-days">${days}</div>` : "");
+  let html = `<div class="card diary plan-days">${days}</div>`;
   const anytime = week.plan.filter((p) => !p.date && !p.done);
   if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
@@ -828,8 +815,7 @@ function workoutHtml() {
   const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
   const blocks = w.exercises.map((ex, i) => `<div class="card wo-ex" data-ex="${i}" style="--wo-cols:${(reps ? 1 : 0) + (ex.sides ? 2 : 1)}">
       <div class="wo-ex-head"><span class="wo-name">${esc(ex.name)}</span>
-        <span><button class="warm-toggle ${ex.warmup ? "on" : ""}" data-wo-warmup aria-pressed="${!!ex.warmup}">${ex.warmup ? "Oppvarming ✓" : "Oppvarming?"}</button>
-        <button class="link-btn" data-wo-remove>Fjern</button></span></div>
+        <button class="link-btn" data-wo-remove>Fjern</button></div>
       ${ex.last ? `<div class="meta">Sist ${esc(ex.last)}</div>` : ""}
       <div class="wo-set wo-cols"><span></span>${reps ? "<span>Reps</span>" : ""}
         ${ex.sides ? `<span>Høyre</span><span>Venstre</span>` : `<span>${kgLabel(ex)}</span>`}<span></span></div>
@@ -887,8 +873,7 @@ function workoutRows() {
         const reps = workout.type === "styrke" ? toNum(st.reps) : null, w = toNum(st[key]);
         const prev = rows.at(-1);
         if (prev && prev.name === ex.name && prev.side === side && prev.reps === reps && prev.weight_kg === w) prev.sets++;
-        else rows.push({ name: ex.name, side, sets: 1, reps, weight_kg: w, weight_mode: ex.mode, duration_s: ex.duration_s,
-          warmup: ex.warmup || null });
+        else rows.push({ name: ex.name, side, sets: 1, reps, weight_kg: w, weight_mode: ex.mode, duration_s: ex.duration_s });
       }
     }
   }
@@ -905,7 +890,7 @@ async function finishWorkout() {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: workout.type, title: workout.title.trim() || WORKOUT_TYPES[workout.type], duration_min: minutes,
       rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
-    const summary = rows.map((r) => `${r.name}${r.warmup ? " (oppvarming)" : ""}: ${setsText(r, workout.type, false)}`).join("; ");
+    const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${workout.rpe ?? "ikke satt"} – ${summary}.`].filter(Boolean).join("\n"));
     workout = null;
@@ -948,8 +933,6 @@ $("#sheet-body").addEventListener("click", (e) => {
     if (!st.done && j === ex.sets.length - 2 && !ex.sets.at(-1).done) ex.sets.pop();
   } else if (e.target.closest("[data-wo-add-set]")) {
     ex.sets.push({ ...(ex.sets.at(-1) || { reps: "", kg: "", kgL: "" }), done: false });
-  } else if (e.target.closest("[data-wo-warmup]")) {
-    ex.warmup = !ex.warmup;
   } else if (e.target.closest("[data-wo-remove]")) {
     if (ex.sets.some((s) => s.done) && !confirm(`Fjerne ${ex.name} fra økta?`)) return;
     workout.exercises.splice(Number(exEl.dataset.ex), 1);
@@ -1592,9 +1575,7 @@ function openEditSession(id) {
     const notes = g.rows.map((r) => r.notes).filter(Boolean);
     const warm = g.rows.every((r) => r.warmup);
     return `<div class="entry-ex">
-      <div class="entry-ex-head"><button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>
-        <button class="warm-toggle ${warm ? "on" : ""}" data-warmup="${esc(g.name)}" data-session="${s.id}"
-          aria-pressed="${warm}">${warm ? "Oppvarming ✓" : "Oppvarming?"}</button></div>
+      <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>${warm ? `<span class="meta"> · oppvarming</span>` : ""}
       ${g.rows.map((r) => setsText(r, s.type, false)).filter(Boolean).map((t) => `<div class="entry-set">${esc(t)}</div>`).join("")}
       ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}
     </div>`;
@@ -1724,26 +1705,9 @@ document.addEventListener("click", (e) => {
   if (card) return openEditSession(Number(card.dataset.editSession));
   const rest = e.target.closest("[data-rest-day]");
   if (rest) return openRestDay(rest.dataset.restDay);
-  const warmBtn = e.target.closest("[data-warmup]");
-  if (warmBtn) return toggleWarmup(Number(warmBtn.dataset.session), warmBtn.dataset.warmup);
   const sickBtn = e.target.closest("[data-set-sick]");
   if (sickBtn) return setSickDay(sickBtn.dataset.setSick, sickBtn.dataset.sick === "1");
 });
-
-// Oppvarming teller ikke i progresjonen. Bryteren gjelder alle settene av øvelsen i økta.
-async function toggleWarmup(sessionId, name) {
-  const s = loggedSessions[sessionId];
-  if (!s) return;
-  const rows = s.exercises.filter((e) => e.name === name);
-  const warmup = !rows.every((r) => r.warmup);
-  try {
-    await api(`/api/sessions/${sessionId}/warmup`, { method: "PUT", body: JSON.stringify({ name, warmup }) });
-    rows.forEach((r) => { r.warmup = warmup ? 1 : null; });
-    openEditSession(sessionId);
-  } catch (err) {
-    alert(err.message);
-  }
-}
 
 // En dag uten økter: hvile eller syk. Treneren markerer vanligvis sykdom selv når du sier fra.
 function openRestDay(day) {

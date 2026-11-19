@@ -389,19 +389,6 @@ def session_update(session_id: int, req: SessionUpdate) -> dict:
     return {"ok": True}
 
 
-class WarmupIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    warmup: bool
-
-
-@app.put("/api/sessions/{session_id}/warmup")
-def session_warmup(session_id: int, req: WarmupIn) -> dict:
-    """Marker en øvelse i økta som oppvarming (teller ikke i progresjonen), eller ikke."""
-    if not db.set_exercise_warmup(session_id, req.name, req.warmup):
-        raise HTTPException(404, "Fant ikke øvelsen")
-    return {"ok": True}
-
-
 @app.patch("/api/exercises/{exercise_id}")
 def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
     """Kommentar på en øvelse."""
