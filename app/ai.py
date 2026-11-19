@@ -34,6 +34,9 @@ class Exercise(BaseModel):
     distance_km: Optional[float] = None
     grade: Optional[str] = Field(None, description="Klatregrad, f.eks. '7a' eller '6+'")
     notes: Optional[str] = None
+    warmup: Optional[bool] = Field(
+        None, description="true når øvelsen bare var oppvarming (f.eks. lette lifts før økta). "
+                          "Teller ikke i progresjonen.")
 
 
 class Session(BaseModel):

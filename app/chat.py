@@ -59,6 +59,9 @@ enn å gjette.
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
 eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen). Slike økter er allerede lagret; \
 du får beskjed «[Fra appen …]» – ikke logg dem på nytt. Foreslå gjerne øktloggeren når brukeren skal trene styrke.
+- Oppvarming: øvelser som bare var oppvarming (lette lifts eller heng før økta, oppvarmingssett i \
+en annen øvelse enn hoveddelen) logges med warmup = true, så de ikke trekker ned progresjonen. Sier brukeren \
+i etterkant at noe var oppvarming, bruk set_warmup. Er du usikker på om tunge sett var oppvarming, spør.
 - Retting: slett den feilaktige økten med delete_session og logg den på nytt.
 - Klatreøkter registreres grovt for hele økta, IKKE rute for rute: sett discipline, climb_focus, outdoor, \
 og duration_min. max_grade bare hvis brukeren nevner en grad (f.eks. graden på prosjektet, eller noe hen \
@@ -405,6 +408,20 @@ def tool_get_plan(args: GetPlanInput):
     return "\n".join(fmt_plan_item(i) for i in items), []
 
 
+class SetWarmupInput(BaseModel):
+    session_id: int
+    exercise_name: str = Field(description="Eksakt øvelsesnavn i økta")
+    warmup: bool = Field(True, description="false = teller i progresjonen igjen")
+
+
+def tool_set_warmup(args: SetWarmupInput):
+    if not db.set_exercise_warmup(args.session_id, args.exercise_name, args.warmup):
+        raise ToolError(f"Fant ikke øvelsen '{args.exercise_name}' i økt {args.session_id}")
+    text = (f"🔥 {args.exercise_name} markert som oppvarming (teller ikke i progresjonen)" if args.warmup
+            else f"{args.exercise_name} teller i progresjonen igjen")
+    return "Lagret.", [{"kind": "note", "text": text}]
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -507,6 +524,8 @@ TOOLS: dict[str, Tool] = {
                          AddFavoriteInput, tool_add_favorite),
     "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
     "remove_favorite": Tool("Fjern en favoritt fra Mine øvelser.", RemoveFavoriteInput, tool_remove_favorite),
+    "set_warmup": Tool("Marker en øvelse i en lagret økt som oppvarming (teller ikke i progresjonen), eller ikke.",
+                       SetWarmupInput, tool_set_warmup),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
@@ -572,6 +591,8 @@ def fmt_exercise(e: dict) -> str:
     for key, suffix in (("distance_km", "km"), ("grade", ""), ("notes", "")):
         if e.get(key) is not None:
             parts.append(f"{e[key]:g}{suffix}" if isinstance(e[key], float) else f"{e[key]}{suffix}")
+    if e.get("warmup"):
+        parts.append("(oppvarming)")
     return " ".join(parts)
 
 

@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 EXERCISE_FIELDS = [
     "name", "side", "sets", "reps", "weight_kg", "weight_mode", "duration_s",
-    "edge_mm", "grip", "distance_km", "grade", "notes",
+    "edge_mm", "grip", "distance_km", "grade", "notes", "warmup",
 ]
 
 
@@ -238,7 +238,7 @@ def init_db() -> None:
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
-        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT"})
+        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER"})
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -405,13 +405,22 @@ def set_sick(dates: list[str], sick: bool) -> None:
 
 
 def exercise_history(name: str) -> list[dict]:
-    """Alle loggførte forekomster av én øvelse, eldste først."""
+    """Alle loggførte forekomster av én øvelse, eldste først. Oppvarming er ikke med (teller ikke i progresjon)."""
     with connect() as conn:
         return [dict(r) for r in conn.execute(
             """SELECT s.date, s.type, s.rpe, s.notes AS session_notes, e.*
                FROM exercises e JOIN sessions s ON s.id = e.session_id
-               WHERE e.name = ? AND s.user_id = ?
+               WHERE e.name = ? AND s.user_id = ? AND COALESCE(e.warmup, 0) = 0
                ORDER BY s.date, e.id""", (name, uid()))]
+
+
+def set_exercise_warmup(session_id: int, name: str, warmup: bool) -> bool:
+    """Marker en øvelse i en økt som oppvarming (eller ikke). Gjelder alle settene av øvelsen i økta."""
+    with connect() as conn:
+        return conn.execute(
+            """UPDATE exercises SET warmup = ? WHERE session_id = ? AND name = ?
+               AND session_id IN (SELECT id FROM sessions WHERE user_id = ?)""",
+            (1 if warmup else None, session_id, name, uid())).rowcount > 0
 
 
 def sessions_between(from_date: str, to_date: str, type_: str | None = None) -> list[dict]:

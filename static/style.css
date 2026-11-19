@@ -233,6 +233,8 @@ button.plan-item { width: 100%; text-align: left; font: inherit; color: inherit;
 .today-card .plan-item { padding: 8px 0; }
 .today-card .plan-item .title { font-size: 1.08rem; font-weight: 600; }
 .today-card button.primary { width: 100%; margin-top: 10px; }
+.today-card .today-rest { padding: 6px 0 0; }
+.today-card .today-rest .diary-title { font-size: 1.08rem; }
 h3.sub { font-size: 0.8rem; color: var(--muted); margin: 18px 0 0; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.06em; }
 
@@ -584,3 +586,9 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .secondary-link { display: block; text-align: center; padding: 13px 16px; border-radius: 12px; font-weight: 600;
   background: var(--accent-soft); color: var(--accent); text-decoration: none; margin-top: 8px; }
 .secondary-link:active { transform: scale(0.98); }
+
+/* Oppvarming: øvelsen teller ikke i progresjonen */
+.entry-ex-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.warm-toggle { font-size: 0.78rem; font-weight: 600; color: var(--muted); padding: 3px 10px; border-radius: 99px;
+  border: 1px solid var(--border); background: none; white-space: nowrap; }
+.warm-toggle.on { color: var(--alt); border-color: transparent; background: color-mix(in srgb, var(--alt) 14%, transparent); }
