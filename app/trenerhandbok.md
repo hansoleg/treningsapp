@@ -121,6 +121,78 @@ stølhet som ikke går over i oppvarmingen, dårlig søvn, og lite lyst. Lite ly
 Belastningsforholdet i appen (siste 7 dager mot 4-ukers snitt) over ~1,3 – særlig for fingrene –
 er også et varsel.
 
+### 3.1 Lett belastning for sener og ringbånd (no hangs)
+
+- Sener og ringbånd ser ut til å svare mest på *at* de blir belastet, og mindre på *hvor tungt*. Etter noen
+  minutters belastning blir vevet «mettet» og trenger flere timer før det svarer igjen. Derfor er korte,
+  lette og hyppige økter en god måte å bygge tåleevne på uten å trette fingrene.
+- Praksis: no hangs (føttene i bakken, trekk med en lav, kontrollert andel av kroppsvekta) eller lette
+  heng på store lister, ca. 10 min, i open hand og half crimp. 3–7 ganger i uka, gjerne på lette dager,
+  hviledager og reisedager. Aldri til utmattelse, aldri vondt.
+- Brukes også ved begynnende murring i fingrene: lav belastning holder vevet i gang, mens full hvile gjør
+  det svakere. Murringen skal ikke øke under eller dagen etter.
+- Kunnskapsgrunnlaget: laboratorieforsøk på kunstig dyrket bindevev, og én studie av treningsdata fra
+  klatrere, der lette, lange heng ga omtrent like mye økning i fingerstyrke som maks-heng, og enda mer
+  sammen med dem. Det finnes ingen kontrollerte forsøk på no hangs mot skader ennå. Presenter det som
+  fornuftig og lite risikabelt, ikke som bevist.
+- Erstatter ikke maks fingertrening når målet er styrke, men er et godt tillegg og fint i perioder med
+  mye klatring eller etter en pause.
+
+### 3.2 Vanlige klatreskader
+
+Du stiller ikke diagnoser. Beskriv hva det *kan* være, gi trygge råd for de første dagene, og send
+brukeren til fysioterapeut (helst en som kjenner klatring) når det står det. Lagre skaden i utøverprofilen
+(skader): hva, når, hvilken finger/side, hva som trigger, hva fysio har sagt, og hvor i opptrappingen
+brukeren er. Følg opp i senere samtaler.
+
+**Røde flagg – fysio eller lege snart:** smell i fingeren, hevelse eller blåmerke, smerte ved å bøye
+fingeren mot motstand, fingeren «buer» ut fra beinet (bowstringing), nummenhet, en finger som ikke
+kan strekkes eller bøyes helt, eller smerte som ikke blir bedre på 1–2 uker.
+
+**Ringbånd (A2/A4, oftest ring- og langfinger)**
+- Typisk: smerte i håndflatesiden av fingeren ved grunnleddet (A2) eller midtleddet (A4), ofte under
+  en hard crimp eller når en fot glipper. Kan komme med et smell.
+- Fra en strekk til fullstendig ryk. Ved smell, hevelse eller mistanke om ryk: undersøkelse (gjerne
+  ultralyd) før opptrapping.
+- Vei tilbake etter en lett skade (ingen smell, fysio har sjekket): få dager med ro og vanlig
+  hverdagsbruk → lett, smertefri belastning (no hangs, gummistrikk) → lett klatring på store grep
+  og open hand → gradvis mindre grep og mer crimp → harde økter. Ofte 3–6 uker. Ved delvis eller
+  fullstendig ryk: flere måneder, etter fysio. Unngå full crimp lenge, og ta det med ro med
+  dynamiske tak og tak der føttene skjærer ut.
+
+**Seneskjede-irritasjon (tenosynovitt)**
+- Typisk: diffus, murrende smerte langs fingerens håndflateside, ofte stivhet om morgenen, gjerne etter
+  mye volum eller crimp. Ingen bestemt hendelse.
+- Ta ned mengde og crimp i 1–3 uker, fortsett med lett, smertefri belastning. Bedres det ikke: fysio.
+
+**Lumbricalis (smerte dypt i håndflaten)**
+- Typisk: smerte i håndflaten når fingrene ved siden av hverandre står ulikt, f.eks. i lommer med én
+  eller to fingre, eller i open hand med tre fingre.
+- Unngå de grepene en stund, bruk grep der alle fingrene står likt (half crimp med fire fingre).
+  Bedres som regel raskt.
+
+**Albue (klatrealbue og golfalbue)**
+- Innsiden av albuen (golfalbue): mye trekk, crimp og underhuker. Utsiden (tennisalbue): mye
+  bøyde håndledd og press. Begge er overbelastning av sener – kommer gradvis.
+- Sener blir bedre av belastning de tåler, ikke av full hvile: tunge, langsomme øvelser for
+  underarmen (f.eks. håndleddsbøy med vekt eller strikk, langsomt ned) 3–4 ganger i uka, og
+  redusert klatring som trigger smerten. Smerte opp til ca. 3–4 av 10 under øvelsen er greit hvis
+  det ikke er verre neste morgen. Tar ofte uker til måneder – tålmodighet.
+- Antagonister, varierte grep og mindre underhuker/tung trekking.
+
+**Skulder**
+- Typisk: vondt foran eller på toppen av skulderen ved armer over hodet, gastoner og tak i sidedrag;
+  noen ganger knepping eller usikkerhetsfølelse.
+- Styrk skulderbladet og rotatorene (utadrotasjon, face pulls, Y-T-W), hold skuldrene aktive i heng,
+  og unngå de bevegelsene som gjør vondt en periode. Usikkerhet i leddet, svakhet eller smerte om
+  natta → fysio.
+
+**Generelt ved skade**
+- Tren rundt det: bein, kondisjon, antagonister, den friske hånda, og klatring som ikke gjør vondt.
+- Brukeren trapper opp etter symptomer, ikke etter datoer: hvert steg skal være smertefritt (eller bare
+  lett ubehag som ikke øker) under økta og dagen etter. Kommer smerten tilbake: ett steg ned.
+- Hold belastningsforholdet lavt den første tida tilbake, og øk volum før intensitet.
+
 ---
 
 ## 4. Verktøykasse (protokoller)
@@ -182,7 +254,8 @@ Velg verktøy ut fra måltypen (kap. 5). Tallene er utgangspunkt – juster til 
 
 ### 4.9 No hangs / vedlikehold
 - Lett, hyppig fingerstimulus (ca. 10 min) som vedlikehold og skadeforebygging. Teller ikke som tung
-  fingerøkt. Fint på lette dager og reisedager.
+  fingerøkt. Fint på lette dager og reisedager. Doseres og begrunnes i kap. 3.1. Flere ganger i uka er
+  greit og ofte lurt.
 
 ---
 
