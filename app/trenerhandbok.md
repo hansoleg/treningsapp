@@ -160,6 +160,26 @@ kan strekkes eller bøyes helt, eller smerte som ikke blir bedre på 1–2 uker.
   fullstendig ryk: flere måneder, etter fysio. Unngå full crimp lenge, og ta det med ro med
   dynamiske tak og tak der føttene skjærer ut.
 
+**Midtleddet og A3 (leddkapsel-irritasjon, kapsulitt/synovitt)**
+- Den vanligste overbelastningsplagen rundt midtleddet (PIP), der A3-ringbåndet sitter. Rene A3-skader
+  er sjeldne; det som kjennes som «A3» er oftest irritasjon i leddkapselen, noen ganger sammen med
+  seneskjeden.
+- Typisk: tykt eller hovent midtledd, stivhet om morgenen, murrende vondt på oversiden eller sidene av
+  leddet (ikke skarpt i håndflaten som ved A2/A4), vondt å bøye fingeren helt, verre dagen etter crimp.
+  Kommer gradvis, ingen bestemt hendelse. Har lett for å komme tilbake.
+- Årsak: høyt trykk i leddet i half og full crimp, særlig når mengden crimp eller intensiteten øker
+  raskt. Små lister, hard buldring og brett i half crimp er de vanligste synderne.
+- Når det blusser opp (1–3 uker): ta ned crimp og små grep kraftig, ikke full hvile. Klatre på store
+  grep og open hand, bruk no hangs i open hand/drag (ikke crimp), og bevegelighet for leddet (bøy og strekk
+  fingeren rolig gjennom hele bevegelsen flere ganger daglig). Is eller kontrast kan dempe hevelsen.
+- Vei tilbake: full, smertefri bevegelighet i leddet først → lett belastning i open hand og drag →
+  gradvis half crimp på store lister → mindre lister → hard crimp sist. Øk ett ledd om gangen, og bare
+  når leddet ikke er tykkere eller stivere morgenen etter.
+- Forebygging (viktig når det går igjen): varier grep, bruk mer open hand og drag, unngå mye full crimp,
+  begrens tunge crimp-økter, øk mengden crimp sakte, og ha lette no hangs i open hand som fast tillegg.
+- Fysio ved hevelse som ikke går ned på 2–3 uker, mistanke om ringbåndskade (smell, skarp smerte i
+  håndflaten) eller om det stadig kommer tilbake.
+
 **Seneskjede-irritasjon (tenosynovitt)**
 - Typisk: diffus, murrende smerte langs fingerens håndflateside, ofte stivhet om morgenen, gjerne etter
   mye volum eller crimp. Ingen bestemt hendelse.
