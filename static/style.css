@@ -336,6 +336,7 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .load-status { margin-top: 0; }
 .load-total { --c: var(--accent); } .load-finger { --c: #34598f; }
 .finger-board { --c: #34598f; } .finger-nohang { --c: #3f8a6c; }
+.tracker { --c: var(--alt); }
 @media (prefers-color-scheme: dark) {  /* lysere trinn så søylene ikke drukner på mørk bakgrunn */
   .load-finger, .finger-board { --c: #5a8fd6; } .finger-nohang { --c: #4fae88; }
 }

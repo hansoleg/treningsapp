@@ -1039,9 +1039,10 @@ document.addEventListener("click", async (e) => {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb, endu, load, tests, act] = await Promise.all(
+  const [rows, climb, endu, load, tests, act, trk] = await Promise.all(
     [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load"), api("/api/tests"),
-     api("/api/activity")]);
+     api("/api/activity"), api("/api/trackers")]);
+  trackerData = trk;
   climbData = climb;
   enduranceData = endu;
   testData = tests;
@@ -1049,7 +1050,7 @@ async function loadProgressList() {
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
-  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu);
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) + trackerCards();
   const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
@@ -1415,6 +1416,57 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   fingerKind = btn.dataset.fingerKind;
   $("#finger-card").innerHTML = fingerInner();
+});
+
+// ---------- Egne målinger ----------
+// Settes opp av treneren når noen ber om det (f.eks. falltrening). Ett kort per måling, med en knapp
+// per felt; søylene er siste 8 uker, slått sammen per uke slik feltet sier (sum, snitt eller maks).
+
+let trackerData = [];
+const trackerField = {}; // måling-id -> valgt felt
+
+function trackerWeeks(t, i) {
+  const monday = mondayOf(new Date());
+  return [...Array(8).keys()].map((n) => {
+    const start = isoDate(addDays(monday, (n - 7) * 7)), end = isoDate(addDays(monday, (n - 7) * 7 + 6));
+    const vals = t.entries.filter((e) => e.date >= start && e.date <= end).map((e) => e.values[i]).filter((v) => v != null);
+    const agg = t.fields[i].agg;
+    const v = !vals.length ? 0 : agg === "sum" ? vals.reduce((a, b) => a + b, 0)
+      : agg === "maks" ? Math.max(...vals) : vals.reduce((a, b) => a + b, 0) / vals.length;
+    return { week_start: start, v: Math.round(v * 10) / 10 };
+  });
+}
+
+function trackerInner(t) {
+  const i = trackerField[t.id] ?? 0, f = t.fields[i];
+  const last = [...t.entries].reverse().find((e) => e.values[i] != null);
+  const weeks = trackerWeeks(t, i);
+  const unit = f.unit && f.unit !== "1–10" ? ` ${f.unit}` : "";
+  const aggText = { sum: "per uke", snitt: "snitt per uke", maks: "største per uke" }[f.agg];
+  return `<div class="session-head"><span class="tag">${esc(t.name.toLowerCase())}</span></div>
+    ${t.fields.length > 1 ? `<div class="act-chips">${t.fields.map((x, j) =>
+      `<button class="act-chip tracker${j === i ? " on" : ""}" data-tracker="${t.id}" data-tracker-field="${j}">${esc(x.label)}</button>`).join("")}</div>` : ""}
+    <div class="tracker">
+      <div class="meta">Sist registrert</div>
+      <div class="load-head"><span class="act-num">${last ? `${num(last.values[i])}${esc(unit)}` : "–"}</span>
+        ${f.unit === "1–10" && last ? `<span class="meta">av 10</span>` : ""}</div>
+      <div class="meta load-status">${last ? esc(formatDate(last.date)) : "Ingen registreringer ennå – fortell treneren etter økta"}</div>
+      ${loadBars(weeks, (w) => w.v, null, f.agg === "sum")}
+      <div class="load-legend">${esc(f.label)}, ${aggText}</div>
+    </div>`;
+}
+
+function trackerCards() {
+  return trackerData.map((t) => `<div class="card" id="tracker-${t.id}">${trackerInner(t)}</div>`).join("");
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-tracker-field]");
+  if (!btn) return;
+  const t = trackerData.find((x) => x.id === Number(btn.dataset.tracker));
+  if (!t) return;
+  trackerField[t.id] = Number(btn.dataset.trackerField);
+  $(`#tracker-${t.id}`).innerHTML = trackerInner(t);
 });
 
 // ---------- Tester (testbatteriet) ----------
@@ -1892,7 +1944,8 @@ const GUIDE = [
   ["Gjøremål", `Ukeplanen dag for dag. Trykk på en økt for detaljer og «Start økta». Hold inne på en økt og
     dra den for å flytte den til en annen dag. Treneren justerer planen etter hva du faktisk gjør.`],
   ["Progresjon", `Aktivitet og belastning per uke, og øvelsene dine med forslag til neste vekt. Trykk ☆ på en
-    øvelse for å følge den. Nederst kan du be treneren om en totalvurdering.`],
+    øvelse for å følge den. Vil du følge med på noe eget, f.eks. falltrening, be treneren sette det opp.
+    Nederst kan du be treneren om en totalvurdering.`],
   ["Logg", `Dagboka. Trykk på en økt for å se eller rette den. Trykk på en hviledag hvis du var syk.`],
   ["Profil", `Mål, utøverprofilen (det treneren vet om deg), øvelser du liker og senteret ditt. Treneren fyller ut
     mye av dette selv underveis, men det hjelper å sette et mål og fortelle litt om deg selv først.`],

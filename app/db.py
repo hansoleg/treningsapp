@@ -206,6 +206,24 @@ CREATE TABLE IF NOT EXISTS trips (
     notes      TEXT
 );
 
+-- Egne målinger: noe en bruker vil følge med på (f.eks. falltrening), satt opp av treneren på forespørsel.
+-- fields_json: [{"label": "Fall", "unit": "stk", "agg": "sum"}, ...]; values_json i samme rekkefølge.
+CREATE TABLE IF NOT EXISTS trackers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    name        TEXT NOT NULL,
+    fields_json TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS tracker_entries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tracker_id  INTEGER NOT NULL REFERENCES trackers(id) ON DELETE CASCADE,
+    date        TEXT NOT NULL,
+    values_json TEXT NOT NULL,
+    notes       TEXT
+);
+
 -- Dager brukeren var syk (vises som «Syk» i stedet for hvile, og treneren tar hensyn til det)
 CREATE TABLE IF NOT EXISTS sick_days (
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -437,6 +455,44 @@ def save_trip(trip: dict, trip_id: int | None = None) -> int | None:
 def delete_trip(trip_id: int) -> bool:
     with connect() as conn:
         return conn.execute("DELETE FROM trips WHERE id = ? AND user_id = ?", (trip_id, uid())).rowcount > 0
+
+
+def list_trackers() -> list[dict]:
+    with connect() as conn:
+        trackers = [dict(r) for r in conn.execute("SELECT * FROM trackers WHERE user_id = ? ORDER BY id", (uid(),))]
+        for t in trackers:
+            t["fields"] = json.loads(t.pop("fields_json"))
+            t["entries"] = [{**dict(r), "values": json.loads(r["values_json"])} for r in conn.execute(
+                "SELECT id, date, values_json, notes FROM tracker_entries WHERE tracker_id = ? ORDER BY date, id",
+                (t["id"],))]
+            for e in t["entries"]:
+                del e["values_json"]
+        return trackers
+
+
+def add_tracker(name: str, fields: list[dict]) -> int:
+    with connect() as conn:
+        return conn.execute("INSERT INTO trackers (user_id, name, fields_json) VALUES (?, ?, ?)",
+                            (uid(), name, json.dumps(fields, ensure_ascii=False))).lastrowid
+
+
+def delete_tracker(tracker_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM trackers WHERE id = ? AND user_id = ?", (tracker_id, uid())).rowcount > 0
+
+
+def add_tracker_entry(tracker_id: int, day: str, values: list, notes: str | None) -> int | None:
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM trackers WHERE id = ? AND user_id = ?", (tracker_id, uid())).fetchone():
+            return None
+        return conn.execute("INSERT INTO tracker_entries (tracker_id, date, values_json, notes) VALUES (?, ?, ?, ?)",
+                            (tracker_id, day, json.dumps(values), notes)).lastrowid
+
+
+def delete_tracker_entry(entry_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("""DELETE FROM tracker_entries WHERE id = ? AND tracker_id IN
+                               (SELECT id FROM trackers WHERE user_id = ?)""", (entry_id, uid())).rowcount > 0
 
 
 def exercise_history(name: str) -> list[dict]:
@@ -836,13 +892,16 @@ def update_user(user_id: int, fields: dict) -> None:
 def export_user() -> dict:
     """Alle dataene til innlogget bruker, for nedlasting (uten passord og API-nøkkel)."""
     tables = ["sessions", "plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
-              "weekly_checkins", "pinned_exercises", "sick_days", "trips"]
+              "weekly_checkins", "pinned_exercises", "sick_days", "trips", "trackers"]
     with connect() as conn:
         data = {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t} WHERE user_id = ?", (uid(),))]
                 for t in tables}
         for s in data["sessions"]:
             s["exercises"] = [dict(r) for r in conn.execute(
                 "SELECT * FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
+        for t in data["trackers"]:
+            t["entries"] = [dict(r) for r in conn.execute(
+                "SELECT date, values_json, notes FROM tracker_entries WHERE tracker_id = ? ORDER BY date", (t["id"],))]
         data["conversations"] = [dict(r) for r in conn.execute(
             "SELECT * FROM conversations WHERE user_id = ? ORDER BY id", (uid(),))]
         for c in data["conversations"]:
@@ -856,8 +915,8 @@ def delete_user(user_id: int) -> None:
     """Sletter en bruker og alle dataene deres (ikke eieren)."""
     with connect() as conn:
         for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
-                      "weekly_checkins", "pinned_exercises", "sick_days", "trips"]:
-            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+                      "weekly_checkins", "pinned_exercises", "sick_days", "trips", "trackers"]:
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))  # målingene følger med trackers
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))        # øvelser følger med
         conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))   # meldinger følger med
         conn.execute("DELETE FROM users WHERE id = ? AND is_admin = 0", (user_id,))

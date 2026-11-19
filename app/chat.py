@@ -156,6 +156,17 @@ hvile, og lav belastning etter sykdom betyr ikke at kroppen tåler et stort hopp
 (kap. 7): ingen hard trening med feber eller symptomer i kroppen, og en gradvis vei tilbake.
 - Er siste sykedag nylig, spør kort hvordan det går før du foreslår harde økter.
 
+Egne målinger:
+- Brukeren kan be om å følge med på noe eget i Progresjon (f.eks. falltrening). Sett det opp med create_tracker: \
+få felt (1–3), korte navn, riktig agg. Falltrening: Fall (stk, sum), Største fall (m over bolt, maks), \
+Nervøsitet (1–10, snitt). Lag aldri en måling uten at brukeren har bedt om det.
+- Når brukeren forteller noe som hører til en måling, registrer det med log_tracker (i tillegg til å logge økta). \
+Mangler en viktig verdi, spør kort én gang – ikke mas. Bruk målingene når du vurderer fremgang og planlegger.
+- Falltrening (når brukeren har en falltreningsmåling): logg økta som klatring med tittel «Falltrening» \
+(eller som del av klatreøkta den var i). Spør så kort, samlet i én melding, om det som mangler: antall fall, \
+største fall, nervøsitet 1–10 og hvordan det gikk (hva var vanskelig, hva hjalp). Registrer tallene med \
+log_tracker og det viktigste fra svaret som notat. Følg progresjonen i håndboka kap. 4.6, og foreslå neste trinn.
+
 Klatreturer:
 - Når brukeren forteller om en klatretur (sted og datoer), lagre den med set_trip. På turen lages det ingen \
 plan: brukeren gjør det vær og energi tillater, og planen viser bare stedet. Legg aldri punkter på turdager \
@@ -488,6 +499,76 @@ def trips_text(today: date) -> str:
     return "Klatreturer (ingen plan på turdager):\n" + "\n".join(lines)
 
 
+class TrackerField(BaseModel):
+    label: str = Field(description="Kort navn, f.eks. 'Fall', 'Største fall', 'Nervøsitet'")
+    unit: Optional[str] = Field(None, description="Enhet, f.eks. 'stk', 'm', '1–10'")
+    agg: Literal["sum", "snitt", "maks"] = Field(
+        description="Slik slås en uke sammen i grafen: sum (antall), snitt (f.eks. skala 1–10), maks (største)")
+
+
+class CreateTrackerInput(BaseModel):
+    name: str = Field(description="Navn på målingen, f.eks. 'Falltrening'")
+    fields: list[TrackerField] = Field(min_length=1, max_length=4)
+
+
+class LogTrackerInput(BaseModel):
+    tracker_id: int
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    values: list[Optional[float]] = Field(description="Én verdi per felt, i samme rekkefølge; null = ukjent")
+    notes: Optional[str] = None
+
+
+class TrackerIdInput(BaseModel):
+    tracker_id: int
+
+
+class TrackerEntryIdInput(BaseModel):
+    entry_id: int
+
+
+def tool_create_tracker(args: CreateTrackerInput):
+    tid = db.add_tracker(args.name, [f.model_dump() for f in args.fields])
+    return f"Måling opprettet (id {tid}).", [{"kind": "note", "text": f"📈 Ny måling i Progresjon: {args.name}"}]
+
+
+def tool_log_tracker(args: LogTrackerInput):
+    tracker = next((t for t in db.list_trackers() if t["id"] == args.tracker_id), None)
+    if not tracker:
+        raise ToolError(f"Fant ikke måling {args.tracker_id}")
+    if len(args.values) != len(tracker["fields"]):
+        raise ToolError(f"Trenger {len(tracker['fields'])} verdier: "
+                        + ", ".join(f["label"] for f in tracker["fields"]))
+    eid = db.add_tracker_entry(args.tracker_id, args.date, args.values, args.notes)
+    shown = ", ".join(f"{f['label']} {f'{v:g}'.replace('.', ',')}{(' ' + f['unit']) if f.get('unit') and f['unit'] != '1–10' else ''}"
+                      for f, v in zip(tracker["fields"], args.values) if v is not None)
+    return f"Lagret (id {eid}).", [{"kind": "note", "text": f"📈 {tracker['name']}: {shown}"}]
+
+
+def tool_delete_tracker(args: TrackerIdInput):
+    if not db.delete_tracker(args.tracker_id):
+        raise ToolError(f"Fant ikke måling {args.tracker_id}")
+    return "Fjernet.", [{"kind": "note", "text": "Måling fjernet fra Progresjon"}]
+
+
+def tool_delete_tracker_entry(args: TrackerEntryIdInput):
+    if not db.delete_tracker_entry(args.entry_id):
+        raise ToolError(f"Fant ikke registrering {args.entry_id}")
+    return "Slettet.", []
+
+
+def trackers_text() -> str:
+    trackers = db.list_trackers()
+    if not trackers:
+        return "Egne målinger: ingen (lag bare hvis brukeren ber om det)."
+    lines = ["Egne målinger (id: navn – felt; siste registreringer [id] dato: verdier):"]
+    for t in trackers:
+        fields = ", ".join(f"{f['label']}" + (f" ({f['unit']})" if f.get("unit") else "") for f in t["fields"])
+        recent = "; ".join(f"[{e['id']}] {e['date']}: " + "/".join("–" if v is None else f"{v:g}" for v in e["values"])
+                           for e in t["entries"][-6:]) or "ingen ennå"
+        lines.append(f"- [{t['id']}] {t['name']} – {fields}. {recent}")
+    return "\n".join(lines)
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -595,6 +676,13 @@ TOOLS: dict[str, Tool] = {
     "set_trip": Tool("Lagre eller endre en klatretur (sted og datoer). Turdager får ingen plan; planen viser stedet.",
                      SetTripInput, tool_set_trip),
     "remove_trip": Tool("Fjerne en lagret klatretur.", RemoveTripInput, tool_remove_trip),
+    "create_tracker": Tool("Sett opp en egen måling i Progresjon (f.eks. falltrening). Bare når brukeren ber om det.",
+                           CreateTrackerInput, tool_create_tracker),
+    "log_tracker": Tool("Registrer verdier i en egen måling for en dato.", LogTrackerInput, tool_log_tracker),
+    "delete_tracker": Tool("Fjern en egen måling (og alle registreringene) fra Progresjon.",
+                           TrackerIdInput, tool_delete_tracker),
+    "delete_tracker_entry": Tool("Slett én registrering i en egen måling (ved retting).",
+                                 TrackerEntryIdInput, tool_delete_tracker_entry),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
@@ -793,6 +881,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     parts.append(load.summary_text(today))
     parts.append(sick_text(today))
     parts.append(trips_text(today))
+    parts.append(trackers_text())
     parts.append(benchmarks.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]

@@ -255,8 +255,43 @@ Velg verktøy ut fra måltypen (kap. 5). Tallene er utgangspunkt – juster til 
 - Varier vinkel, grepstyper, stil og helst bergart.
 
 ### 4.6 Fallstrening
-- Faste, kontrollerte fall som del av vanlig klatring (f.eks. 5–10 per økt over tid), gradvis lengre
-  og i nye situasjoner. Aldri «ta», ikke grip kortslynger på prosjekt. Svekkes raskt uten vedlikehold.
+Fallfrykt er en av de vanligste bremsene for å klatre hardt på tau. Den kan trenes som en ferdighet:
+gradvis eksponering, mange små doser, og alltid trygge rammer. Målet er ikke å bli fryktløs, men å kunne
+slippe kontrollert og prøve hardt uten at frykten tar over.
+
+**Rammer (alltid):**
+- Bratt eller overhengende vegg med fri fallsone: ingen hyller, kanter eller volumer under, ikke slab,
+  ikke traverser (pendel), ikke rett under eller over første bolter (bakkefall).
+- Partnersjekk før hvert fall: knute, sele, sikringsutstyr. Tauet foran beinet, ikke bak.
+- Sikreren er halve treningen: myke, dynamiske fangninger (lite slakk, et lite hopp/steg med fallet).
+  En hard fangning kan sette fallfrykten tilbake uker. Sikreren bør øve på å fange også.
+
+**Progresjon (ett trinn om gangen; gå videre når nervøsiteten er ca. 3–4 av 10 eller lavere):**
+1. Fall på topptau og «sitt i tauet» – venn deg til at tauet tar deg.
+2. Ledning: fall med knuten ved bolten (kort fall).
+3. Fall med knuten rett over bolten.
+4. Fall et stykke over bolten (1 m, så 2 m over) – lengre fall.
+5. Fall i nye situasjoner: midt i et trekk, fra et feilet klipp-forsøk (ikke med slakk ute i starten),
+   i kryss, på nye vegger/vinkler, utendørs.
+6. Fall på prosjekt og onsight-forsøk: «prøv til du faller» i stedet for å ta.
+
+**Teknikk:**
+- Pust ut og si «faller!» (eller avtalt ord). Slipp bevisst – ikke la deg overraske.
+- Se ned og vurder fallsonen før du slipper. Hender bort fra tauet og kortslyngene.
+- Myke bein og føtter mot veggen for å ta imot; ikke spenn deg.
+
+**Dose og hyppighet:**
+- Litt og ofte slår mye og sjelden: f.eks. 3–10 fall per tauøkt, 1–3 ganger i uka, som del av vanlig klatring
+  (på slutten av oppvarmingen eller mellom rutene). Egne korte falløkter kan være fint i starten.
+- Ferdigheten svekkes fort: etter en pause eller en dårlig opplevelse, gå et trinn tilbake.
+- Én dårlig fangning eller et skummelt fall: ro deg ned, gjør noen enkle fall igjen samme dag hvis mulig.
+
+**Følg opp:**
+- Nervøsitet (1–10) før/under fallene er det beste målet på fremgang – sammen med antall fall og største
+  fall. Spør også hva som var vanskelig og hva som hjalp.
+- Fremgang vises ofte først som at klatringen endrer seg: brukeren tar mindre, prøver hardere, klatrer
+  mer flytende over bolten.
+- Panikk, gråt eller sterkt ubehag er et tegn på for stort steg: gå tilbake, ikke press.
 
 ### 4.7 Kondisjon (aerob base og fjellform)
 - **Intensitetsfordeling:** ca. 80 % rolig (prat-tempo / under aerob terskel), resten moderat–hard.

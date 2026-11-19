@@ -595,6 +595,12 @@ def week(start: str) -> dict:
             "has_next": has_next}
 
 
+@app.get("/api/trackers")
+def trackers() -> list[dict]:
+    """Egne målinger med registreringer (Progresjon viser et kort per måling)."""
+    return db.list_trackers()
+
+
 @app.get("/api/trips")
 def trips() -> list[dict]:
     return db.trips_between("0000-01-01", "9999-12-31")
