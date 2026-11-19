@@ -356,7 +356,7 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
   font-variant-numeric: tabular-nums; transition: background 0.15s; }
 .rpe.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
-/* Mine øvelser */
+/* Øvelser jeg liker */
 .fav { align-items: center; }
 .fav-main { flex: 1; }
 .fav-form { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); margin-top: 4px; }

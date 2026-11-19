@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS athlete_profile (
     PRIMARY KEY (user_id, key)
 );
 
--- Mine øvelser: favoritter treneren plukker fra når den lager ukelister
+-- Øvelser jeg liker: preferanser treneren tar hensyn til når den lager planen
 CREATE TABLE IF NOT EXISTS favorites (
     user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id),
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -648,7 +648,7 @@ def first_exercise_id(session_id: int, name: str) -> int | None:
         return row["id"] if row else None
 
 
-# ---------- Mine øvelser (favoritter) ----------
+# ---------- Øvelser jeg liker (favoritter) ----------
 
 def list_favorites() -> list[dict]:
     with connect() as conn:

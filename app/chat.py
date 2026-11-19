@@ -123,9 +123,12 @@ Respekter faste avtaler fra utøverprofilen (f.eks. klubbtrening).
 svarer brukeren, med mindre bruddet er et bevisst valg – si i så fall hvorfor.
 - Lag/endre planen med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
-- "Mine øvelser" er brukerens favoritter. Bygg ukelista primært av dem, men ta ikke med alle hver uke. \
-Foreslår du noe som ikke står der, si kort fra. Endre lista med add_favorite/update_favorite/remove_favorite \
-når brukeren ber om det.
+- "Øvelser jeg liker" er brukerens preferanser, ikke en meny du må velge fra. Målet og håndboka bestemmer \
+hva uka trenger (type trening, mengde, intensitet). Lista bestemmer hvordan: når en øvelse brukeren liker gjør \
+samme jobb som et alternativ, velg den, og bruk oppsettet som står der. Ta gjerne med noe brukeren liker hver uke \
+(motivasjon teller), men aldri på bekostning av det målet krever. Trenger målet noe lista ikke dekker, foreslå \
+det og si kort hvorfor. Endre lista med add_favorite/update_favorite/remove_favorite når brukeren ber om det, \
+eller tilby det når brukeren sier at hen liker en øvelse.
 - Kondisjon og bein (løping, motbakke, lange turer) er viktig for alpine mål; styrke 1–2 ganger i uka.
 - Hvis siste uker har vært tunge, eller hver 4. uke: lettere uke.
 - Hver økt fylles ut strukturert: duration_min, intensity, og exercises del for del (oppvarming, hoveddel, \
@@ -483,19 +486,19 @@ class RemoveFavoriteInput(BaseModel):
 
 def tool_add_favorite(args: AddFavoriteInput):
     fav_id = db.add_favorite(args.title, args.type, args.details)
-    return f"Lagt til i Mine øvelser (id {fav_id})", [{"kind": "note", "text": f"⭐ Lagt til i Mine øvelser: {args.title}"}]
+    return f"Lagt til i Øvelser jeg liker (id {fav_id})", [{"kind": "note", "text": f"⭐ Lagt til i Øvelser jeg liker: {args.title}"}]
 
 
 def tool_update_favorite(args: UpdateFavoriteInput):
     if not db.update_favorite(args.favorite_id, args.model_dump(exclude={"favorite_id"}, exclude_none=True)):
         raise ToolError(f"Fant ikke favoritt {args.favorite_id}, eller ingenting å endre")
-    return "Oppdatert.", [{"kind": "note", "text": "⭐ Mine øvelser oppdatert"}]
+    return "Oppdatert.", [{"kind": "note", "text": "⭐ Øvelser jeg liker oppdatert"}]
 
 
 def tool_remove_favorite(args: RemoveFavoriteInput):
     if not db.delete_favorite(args.favorite_id):
         raise ToolError(f"Fant ikke favoritt {args.favorite_id}")
-    return "Fjernet.", [{"kind": "note", "text": "⭐ Fjernet fra Mine øvelser"}]
+    return "Fjernet.", [{"kind": "note", "text": "⭐ Fjernet fra Øvelser jeg liker"}]
 
 
 @dataclass
@@ -521,10 +524,10 @@ TOOLS: dict[str, Tool] = {
                      + ". Brukerens kant står i testsammendraget.",
                      LogTestInput, tool_log_test),
     "delete_test": Tool("Slette et testresultat (ved retting).", DeleteTestInput, tool_delete_test),
-    "add_favorite": Tool("Legg til en øvelse/økt i brukerens favorittliste (Mine øvelser).",
+    "add_favorite": Tool("Legg til en øvelse/økt brukeren liker (Øvelser jeg liker), gjerne med standardoppsett.",
                          AddFavoriteInput, tool_add_favorite),
-    "update_favorite": Tool("Endre en favoritt i Mine øvelser.", UpdateFavoriteInput, tool_update_favorite),
-    "remove_favorite": Tool("Fjern en favoritt fra Mine øvelser.", RemoveFavoriteInput, tool_remove_favorite),
+    "update_favorite": Tool("Endre en øvelse i Øvelser jeg liker.", UpdateFavoriteInput, tool_update_favorite),
+    "remove_favorite": Tool("Fjern en øvelse fra Øvelser jeg liker.", RemoveFavoriteInput, tool_remove_favorite),
     "set_warmup": Tool("Marker en øvelse i en lagret økt som oppvarming (teller ikke i progresjonen), eller ikke.",
                        SetWarmupInput, tool_set_warmup),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
@@ -717,7 +720,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     if later:
         parts.append("\nPlanen videre (oversikt):\n" + later)
     favorites = db.list_favorites()
-    parts.append("\nMine øvelser (favoritter, id: tittel – detaljer):")
+    parts.append("\nØvelser jeg liker (preferanser, id: tittel – oppsett):")
     parts += [f"- [{f['id']}] {f['title']}" + (f" ({f['type']})" if f["type"] else "")
               + (f" – {f['details']}" if f["details"] else "") for f in favorites] or ["(tom)"]
     parts.append("\n" + climbing.summary_text(today))

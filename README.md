@@ -20,7 +20,7 @@ under Profil → Brukere (engangslenke der den nye lager passord og legger inn n
 | **Gjøremål** | Ukeplanen dag for dag fra i dag (det du har gjort står i Logg). Dagen i dag lyser svakt opp; sykedager vises som «Syk». Hold inne på en økt og dra den til en annen dag; bryter det reglene for planen, vises et varsel. Treneren lager og tilpasser den, og kan bruke «når som helst» for fleksible økter. Trykk på en økt for oppvarming, hoveddel, avslutning og tips. |
 | **Progresjon** | Belastning (RPE × min, med varsel ved brå økning; bytt mellom Totalt og Fingre, søyler per uke med stiplet 4-ukers snitt), en Strava-aktig aktivitetsboks (velg klatring, løping, fjelltur, ski, styrke eller mobilitet; tid per uke de siste 8 ukene som graf du kan trykke/dra i, tall for valgt uke (økter, tid, og distanse/høydemeter der det passer), og *Statistikk* med snitt per uke, i år og totalt; grader vises ikke – ruter logges i 8a.nu, og treneren holder nivået oppdatert i utøverprofilen), kort for klatring (tau fordelt på type, buldring som én del), knapp for en totalvurdering fra treneren (all trening, mål og helse), øvelsene du har stjernemerket (★; før noe er valgt: de du har gjort minst to ganger siste 6 uker, resten under «Vis alle») med minigraf og forslag til neste vekt, kortet Fingre (bytt mellom fingerbrett og no hangs: hvor ofte per uke), testbatteriet (styrke i % av kroppsvekt og hvilken grad det typisk tilsvarer). |
 | **Logg** | Treningsdagbok per dag. Trykk på en økt for et dagbokoppslag med øvelser og notater. Øvelser som bare var oppvarming (f.eks. lette lifts før buldring) teller ikke i progresjonen; treneren skjønner det ut fra sammenhengen og spør ved tvil. Dager uten økter vises som hvile, eller «Syk» når du har vært syk: si det til treneren (den markerer dagene og legger opp en rolig vei tilbake), eller trykk på dagen og velg «Var syk». |
-| **Profil** (ikon øverst, låst bak passordet) | Meny med *Slik bruker du appen* (kort innføring; vises automatisk første gang for nye brukere uten økter), egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Mine øvelser* (favorittene planen bygges av), *Senter og utstyr* (buldrefargene på senteret og kanten én-hånds-testene tas på), ukesbrev, konto (API-nøkkel, passord, last ned alle dataene dine som én JSON-fil, logg ut) og – for eieren – brukere. |
+| **Profil** (ikon øverst, låst bak passordet) | Meny med *Slik bruker du appen* (kort innføring; vises automatisk første gang for nye brukere uten økter), egne sider for mål (med målprofil), utøverprofilen (grunnfakta, nivå, tester, styrker/svakheter, skader, rammer, preferanser, bli-kjent-samtale), *Øvelser jeg liker* (preferanser: treneren velger dem når de gjør samme jobb som et alternativ), *Senter og utstyr* (buldrefargene på senteret og kanten én-hånds-testene tas på), ukesbrev, konto (API-nøkkel, passord, last ned alle dataene dine som én JSON-fil, logg ut) og – for eieren – brukere. |
 
 ## Kjøre lokalt
 
@@ -80,7 +80,7 @@ http://localhost:8000/docs.
    forbindelsen.
 
 **Minnet er databasen.** Treneren slår opp det den trenger. I starten av hver
-samtale får den et sammendrag: utøverprofil, mål, *Mine øvelser*, ukas
+samtale får den et sammendrag: utøverprofil, mål, *Øvelser jeg liker*, ukas
 gjøremål, klatre-/kondisjonssammendrag, økter siste 14 dager, og korte notater
 fra samtalene siste 7 dager. En ny samtale starter etter 6 timer uten aktivitet.
 
@@ -95,7 +95,7 @@ utover. Serverloggen viser tokens og pris per melding (`fly logs`).
 
 `sessions` (økter, med klatre- og kondisjonsfelt, RPE) → `exercises` (øvelser/sett) ·
 `plan_items` (planen: dag eller «når som helst», koblet til økta som fullførte dem) · `goals` ·
-`athlete_profile` · `tests` (testbatteriet) · `favorites` (Mine øvelser) · `conversations` → `chat_messages` ·
+`athlete_profile` · `tests` (testbatteriet) · `favorites` (Øvelser jeg liker) · `conversations` → `chat_messages` ·
 `weekly_reports`, alle med `user_id` → `users`. Innlogget bruker settes per forespørsel
 (`db.CURRENT_USER`), og alle spørringer filtrerer på den. Nye kolonner legges til med migreringer i `db.init_db()`
 ved oppstart, så eksisterende data beholdes.
@@ -127,7 +127,7 @@ det billig etter første gang).
 | GET | `/api/climbing` · `/api/endurance` · `/api/load` | Klatre-, kondisjons- og belastningskort |
 | GET / POST / PATCH / DELETE | `/api/goals` | Mål (inkl. målprofil i notes) |
 | GET / PUT | `/api/profile[/{key}]` | Utøverprofilen |
-| GET / POST / DELETE | `/api/favorites` | Mine øvelser |
+| GET / POST / DELETE | `/api/favorites` | Øvelser jeg liker |
 | GET / DELETE | `/api/tests[/{id}]` | Testbatteriet |
 | POST | `/api/report/send` | Lag og send ukesbrev nå |
 | POST | `/api/cron/weekly` | Kalles av cron-job.org (egen nøkkel) |

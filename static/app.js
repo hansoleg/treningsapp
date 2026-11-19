@@ -1455,7 +1455,7 @@ function openTest(key) {
     <div class="card"><div class="meta">Slik testes det</div><p>${esc(t.protocol)}</p></div>`);
 }
 
-// ---------- Mine øvelser ----------
+// ---------- Øvelser jeg liker ----------
 
 async function loadFavorites() {
   const favs = await api("/api/favorites");
@@ -1468,7 +1468,7 @@ async function loadFavorites() {
         <input id="fav-input" placeholder="Legg til øvelse …" autocomplete="off">
         <button class="icon-btn" type="submit" aria-label="Legg til"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </form></div>
-    <p class="hint">Treneren plukker fra denne lista når den lager planen. Du kan også si «legg til ARC-trening i mine øvelser».</p>`;
+    <p class="hint">Treneren lager planen ut fra målene dine, men velger øvelser du liker når de gjør samme jobb – og bruker oppsettet du har skrevet. Du kan også si «jeg liker ARC-trening».</p>`;
   $("#favorites").querySelectorAll("[data-unfav]").forEach((b) => b.addEventListener("click", async () => {
     await api(`/api/favorites/${b.dataset.unfav}`, { method: "DELETE" });
     loadFavorites();
@@ -1836,7 +1836,7 @@ async function openProfile() {
   const rows = [
     ["goals", "Mål", activeGoals === 1 ? "1 aktivt mål" : `${activeGoals} aktive mål`],
     ["athlete", "Utøverprofil", `${filled} av ${sections.length} deler fylt ut`],
-    ["favorites", "Mine øvelser", favs.length === 1 ? "1 øvelse" : `${favs.length} øvelser`],
+    ["favorites", "Øvelser jeg liker", favs.length === 1 ? "1 øvelse" : `${favs.length} øvelser`],
     ["gear", "Senter og utstyr", [me.test_edge && `Testkant ${me.test_edge}`, `${me.boulder_colors.length} buldrefarger`].filter(Boolean).join(" · ")],
     ["report", "Ukesbrev", "Kommer på e-post mandag morgen"],
     ["account", "Konto", me.email],
@@ -1868,7 +1868,7 @@ const GUIDE = [
   ["Progresjon", `Aktivitet og belastning per uke, og øvelsene dine med forslag til neste vekt. Trykk ☆ på en
     øvelse for å følge den. Nederst kan du be treneren om en totalvurdering.`],
   ["Logg", `Dagboka. Trykk på en økt for å se eller rette den. Trykk på en hviledag hvis du var syk.`],
-  ["Profil", `Mål, utøverprofilen (det treneren vet om deg), Mine øvelser og senteret ditt. Treneren fyller ut
+  ["Profil", `Mål, utøverprofilen (det treneren vet om deg), øvelser du liker og senteret ditt. Treneren fyller ut
     mye av dette selv underveis, men det hjelper å sette et mål og fortelle litt om deg selv først.`],
   ["Tips", `Jo mer treneren vet, jo bedre blir rådene: skriv kort hvordan økta kjentes, og si fra om vondter.
     Fra søndag stiller treneren noen spørsmål om uka og justerer planen framover.`],
@@ -1997,7 +1997,7 @@ async function openAthlete() {
 }
 
 function openFavorites() {
-  openSheet("Mine øvelser", `<div id="favorites"></div>`, openProfile);
+  openSheet("Øvelser jeg liker", `<div id="favorites"></div>`, openProfile);
   loadFavorites();
 }
 
