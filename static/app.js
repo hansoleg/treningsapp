@@ -560,6 +560,7 @@ async function loadWeek() {
   const [week, sick] = await Promise.all([api(`/api/week?start=${isoDate(currentMonday)}`), api("/api/sick")]);
   sickDays = new Set(sick);
   trips = week.trips || [];
+  $("#next-week").style.visibility = week.has_next ? "visible" : "hidden";
   planItems = Object.fromEntries(week.plan.map((p) => [p.id, p]));
 
   const itemRow = (p) => {
@@ -575,8 +576,8 @@ async function loadWeek() {
   const dayEntries = (iso, items) => {
     const trip = tripOn(iso), sick = sickDays.has(iso);
     if (trip && !items.length) {
-      return `<div class="trip-day"><span class="diary-title ${sick ? "sick" : "trip"}">${sick ? "Syk" : esc(trip.name)}</span>
-        <span class="diary-meta">${sick ? esc(trip.name) + " · " : ""}${tripMeta(trip)}</span></div>`;
+      return sick ? `<span class="diary-trip">${esc(trip.name)}</span><span class="diary-title sick">Syk</span>`
+        : `<span class="diary-title trip">${esc(trip.name)}</span>`;
     }
     return (trip ? `<span class="diary-trip">${esc(trip.name)}</span>` : "")
       + (items.length && sick ? `<span class="diary-sick">Syk</span>` : "")
@@ -1509,7 +1510,6 @@ function tripOn(iso) {
   const days = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
   return { name: t.name, day: days(t.start_date, iso) + 1, total: days(t.start_date, t.end_date) + 1 };
 }
-const tripMeta = (t) => `Klatretur · dag ${t.day} av ${t.total}`;
 
 async function loadLog() {
   const list = $("#history-list");
@@ -1558,7 +1558,7 @@ function diaryDay(day, sessions) {
   const d = new Date(day + "T12:00");
   const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
   const sick = sickDays.has(day), trip = tripOn(day);
-  const tripTag = trip ? `<span class="diary-trip">${esc(trip.name)} · dag ${trip.day}</span>` : "";
+  const tripTag = trip ? `<span class="diary-trip">${esc(trip.name)}</span>` : "";
   if (!sessions.length) {
     return `<div class="diary-day rest">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>

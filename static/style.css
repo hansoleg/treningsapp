@@ -385,7 +385,7 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 /* Klatretur: planen viser bare stedet; i dagboka står stedet over dagens økter */
 .diary-title.trip { color: var(--trip); }
 .diary-trip { color: var(--trip); font-size: 0.86rem; font-weight: 600; margin-bottom: -6px; }
-.trip-day { display: flex; flex-direction: column; gap: 2px; }
+
 .diary-meta { color: var(--muted); font-size: 0.86rem; }
 .type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
   vertical-align: 1px; background: var(--muted); }

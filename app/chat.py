@@ -122,6 +122,8 @@ Respekter faste avtaler fra utøverprofilen (f.eks. klubbtrening).
 - set_plan svarer med en automatisk kontroll. Står det regelbrudd der, rett planen med set_plan før du \
 svarer brukeren, med mindre bruddet er et bevisst valg – si i så fall hvorfor.
 - Lag/endre planen med set_plan for uka. Den erstatter de åpne punktene; fullførte punkter beholdes.
+- Hold planen konkret for denne og neste uke (gjerne opptil 4 uker fram mot et mål); lenger fram holder \
+det med en grov fasing. Appen viser bare uker som har en plan.
 - Typisk 5–6 økter i uka. Bygg mot de aktive målene og nærmeste måldato.
 - "Øvelser jeg liker" er brukerens preferanser, ikke en meny du må velge fra. Målet og håndboka bestemmer \
 hva uka trenger (type trening, mengde, intensitet). Lista bestemmer hvordan: når en øvelse brukeren liker gjør \
@@ -842,7 +844,11 @@ som faktisk er logget, belastningen, kommentarer og notater, og hvor langt det e
 Skriv 1–2 setninger om hvordan uka ser ut fra loggen, og still så 2–4 korte, nummererte spørsmål du \
 trenger svar på for å vurdere planen framover. Typisk: økter som ble hoppet over eller endret og hvorfor, \
 hvordan kroppen og fingrene kjennes, nye toppinger eller fremgang på prosjekter, søvn og overskudd, sykdom, skader eller vondter, og om noe endrer seg de neste \
-ukene (reise, jobb, eksamen). Ikke spør om det loggen allerede svarer på. Ikke endre planen ennå.
+ukene (reise, jobb, eksamen). Ikke spør om det loggen allerede svarer på.
+
+Mangler det plan for neste uke (uka som starter etter {week_to}), lag et utkast med set_plan med en gang, \
+før spørsmålene, ut fra målene, loggen og håndboka – så brukeren aldri står uten plan. Si i én setning at \
+utkastet justeres etter svarene. Ellers: ikke endre planen ennå.
 
 Når brukeren svarer: vurder planen for resten av denne uka og de neste 2–4 ukene, og endre den med \
 set_plan der det er lurt (la den stå hvis den er god). Oppdater utøverprofilen hvis du lærer noe varig. \

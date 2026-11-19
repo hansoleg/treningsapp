@@ -578,11 +578,21 @@ def plan_move(item_id: int, req: PlanMove) -> dict:
     return {"ok": True, "warnings": [w for w in planning.check_week(week_start) if w not in before]}
 
 
+PLAN_WEEKS_AHEAD = 3  # denne uka + 3 til i Gjøremål
+
+
 @app.get("/api/week")
 def week(start: str) -> dict:
     """Uka: planen, med dag hvis satt. Frontend setter den sammen dag for dag."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
-    return {"start": start, "end": end, "plan": db.plan_for_week(start), "trips": db.trips_between(start, end)}
+    nxt = date.fromisoformat(start) + timedelta(days=7)
+    this_monday = datetime.now(chat.TZ).date() - timedelta(days=datetime.now(chat.TZ).date().weekday())
+    # Bla fram bare til uker som har en plan eller en klatretur, og maks PLAN_WEEKS_AHEAD uker fram
+    has_next = (nxt <= this_monday + timedelta(weeks=PLAN_WEEKS_AHEAD)
+                and bool(db.plan_for_week(nxt.isoformat())
+                         or db.trips_between(nxt.isoformat(), (nxt + timedelta(days=6)).isoformat())))
+    return {"start": start, "end": end, "plan": db.plan_for_week(start), "trips": db.trips_between(start, end),
+            "has_next": has_next}
 
 
 @app.get("/api/trips")
