@@ -259,6 +259,19 @@ Fallfrykt er en av de vanligste bremsene for å klatre hardt på tau. Den kan tr
 gradvis eksponering, mange små doser, og alltid trygge rammer. Målet er ikke å bli fryktløs, men å kunne
 slippe kontrollert og prøve hardt uten at frykten tar over.
 
+**Kartlegging først (før du foreslår noe):** spør kort, gjerne over et par meldinger:
+- Erfaring: hvor lenge brukeren har ledet, inne/ute, og hvor ofte hen klatrer på tau nå.
+- Hvor står hen i dag: tar hen (ber om tak) i stedet for å prøve? Faller hen noen gang frivillig? På
+  topptau, ved bolten, over bolten? Det gir trinnet i progresjonen under.
+- Hva er skummelt: selve fallet (magefølelsen), å treffe veggen eller noe, å lande feil, sikreren, at
+  utstyret svikter, å «gi opp» foran andre? Ulik frykt trenger ulike grep (f.eks. sikrer-frykt → øv med
+  en trygg, fast sikrer; treff-frykt → brattere vegger først).
+- Dårlige opplevelser før (hard fangning, skade, nesten-uhell)? Da tar progresjonen lengre tid.
+- Sikrer: har hen en fast partner som kan fange mykt, og vil partneren være med på treningen?
+- Mål: hva vil hen kunne (f.eks. prøve hardt på prosjekt, klatre ute over bolter, onsight)?
+Lagre det viktigste i utøverprofilen, og start på trinnet kartleggingen peker på – heller ett trinn for
+lett enn for vanskelig.
+
 **Rammer (alltid):**
 - Bratt eller overhengende vegg med fri fallsone: ingen hyller, kanter eller volumer under, ikke slab,
   ikke traverser (pendel), ikke rett under eller over første bolter (bakkefall).
@@ -287,8 +300,8 @@ slippe kontrollert og prøve hardt uten at frykten tar over.
 - Én dårlig fangning eller et skummelt fall: ro deg ned, gjør noen enkle fall igjen samme dag hvis mulig.
 
 **Følg opp:**
-- Nervøsitet (1–10) før/under fallene er det beste målet på fremgang – sammen med antall fall og største
-  fall. Spør også hva som var vanskelig og hva som hjalp.
+- Nervøsitet (1–10) før/under fallene er det beste målet på fremgang – sammen med antall fall og hvilket
+  trinn hen er på. Spør også hva som var vanskelig og hva som hjalp.
 - Fremgang vises ofte først som at klatringen endrer seg: brukeren tar mindre, prøver hardere, klatrer
   mer flytende over bolten.
 - Panikk, gråt eller sterkt ubehag er et tegn på for stort steg: gå tilbake, ikke press.
