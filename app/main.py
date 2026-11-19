@@ -582,7 +582,12 @@ def plan_move(item_id: int, req: PlanMove) -> dict:
 def week(start: str) -> dict:
     """Uka: planen, med dag hvis satt. Frontend setter den sammen dag for dag."""
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
-    return {"start": start, "end": end, "plan": db.plan_for_week(start)}
+    return {"start": start, "end": end, "plan": db.plan_for_week(start), "trips": db.trips_between(start, end)}
+
+
+@app.get("/api/trips")
+def trips() -> list[dict]:
+    return db.trips_between("0000-01-01", "9999-12-31")
 
 
 # ---------- Ukesrapport ----------

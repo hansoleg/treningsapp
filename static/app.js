@@ -559,6 +559,7 @@ async function loadWeek() {
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
   const [week, sick] = await Promise.all([api(`/api/week?start=${isoDate(currentMonday)}`), api("/api/sick")]);
   sickDays = new Set(sick);
+  trips = week.trips || [];
   planItems = Object.fromEntries(week.plan.map((p) => [p.id, p]));
 
   const itemRow = (p) => {
@@ -570,6 +571,17 @@ async function loadWeek() {
   };
 
   const restLabel = (iso) => sickDays.has(iso) ? `<span class="diary-title sick">Syk</span>` : `<span class="diary-title">Hvile</span>`;
+  // En dag i planen: på klatretur står bare stedet (ingen plan), ellers øktene eller Hvile/Syk
+  const dayEntries = (iso, items) => {
+    const trip = tripOn(iso), sick = sickDays.has(iso);
+    if (trip && !items.length) {
+      return `<div class="trip-day"><span class="diary-title ${sick ? "sick" : "trip"}">${sick ? "Syk" : esc(trip.name)}</span>
+        <span class="diary-meta">${sick ? esc(trip.name) + " · " : ""}${tripMeta(trip)}</span></div>`;
+    }
+    return (trip ? `<span class="diary-trip">${esc(trip.name)}</span>` : "")
+      + (items.length && sick ? `<span class="diary-sick">Syk</span>` : "")
+      + (items.map(itemRow).join("") || restLabel(iso));
+  };
 
   let days = "";
   for (let i = 0; i < 7; i++) {
@@ -579,13 +591,15 @@ async function loadWeek() {
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
     days += `<div class="diary-day ${iso === todayIso ? "today" : ""}" data-day="${iso}">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${items.length && sickDays.has(iso) ? `<span class="diary-sick">Syk</span>` : ""}${items.map(itemRow).join("") || restLabel(iso)}</div></div>`;
+      <div class="diary-entries">${dayEntries(iso, items)}</div></div>`;
   }
 
   let html = `<div class="card diary plan-days">${days}</div>`;
   const anytime = week.plan.filter((p) => !p.date && !p.done);
   if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
-  if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
+  // Ingen plan-hint når resten av uka er klatretur (da skal det ikke være plan)
+  const allTrip = [...Array(7).keys()].map((i) => isoDate(addDays(currentMonday, i))).filter((iso) => iso >= todayIso).every(tripOn);
+  if (!week.plan.length && !allTrip) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
   const warnings = planWarnings; // vises én gang, rett etter en flytting
   planWarnings = [];
   $("#week-list").innerHTML = (warnings.length
@@ -1486,12 +1500,23 @@ async function loadFavorites() {
 
 let loggedSessions = {}; // id -> økt, så redigeringsarket har dataene
 let sickDays = new Set(); // datoer brukeren var syk
+let trips = []; // klatreturer: { name, start_date, end_date }
+
+// Turen en dag ligger i, med «dag 3 av 12»
+function tripOn(iso) {
+  const t = trips.find((t) => t.start_date <= iso && iso <= t.end_date);
+  if (!t) return null;
+  const days = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
+  return { name: t.name, day: days(t.start_date, iso) + 1, total: days(t.start_date, t.end_date) + 1 };
+}
+const tripMeta = (t) => `Klatretur · dag ${t.day} av ${t.total}`;
 
 async function loadLog() {
   const list = $("#history-list");
   try {
-    const [sessions, sick] = await Promise.all([api("/api/sessions?limit=200"), api("/api/sick")]);
+    const [sessions, sick, tripList] = await Promise.all([api("/api/sessions?limit=200"), api("/api/sick"), api("/api/trips")]);
     sickDays = new Set(sick);
+    trips = tripList;
     loggedSessions = Object.fromEntries(sessions.map((s) => [s.id, s]));
     if (!sessions.length) {
       list.innerHTML = `<p class="hint">Ingen økter ennå. Logg din første i chatten.</p>`;
@@ -1532,16 +1557,17 @@ function longDate(iso) {
 function diaryDay(day, sessions) {
   const d = new Date(day + "T12:00");
   const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
-  const sick = sickDays.has(day);
+  const sick = sickDays.has(day), trip = tripOn(day);
+  const tripTag = trip ? `<span class="diary-trip">${esc(trip.name)} · dag ${trip.day}</span>` : "";
   if (!sessions.length) {
     return `<div class="diary-day rest">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries"><button class="diary-entry" data-rest-day="${day}">
+      <div class="diary-entries">${tripTag}<button class="diary-entry" data-rest-day="${day}">
         <span class="diary-title ${sick ? "sick" : ""}">${sick ? "Syk" : "Hvile"}</span></button></div></div>`;
   }
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
+      <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori, tid og hvor hardt (klatretype for klatring) i lista – resten står i oppslaget
         const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
           s.type === "klatring" ? climbLabel(s) : s.intensity].filter(Boolean);

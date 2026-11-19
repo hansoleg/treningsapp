@@ -196,6 +196,16 @@ CREATE TABLE IF NOT EXISTS pinned_exercises (
     PRIMARY KEY (user_id, name)
 );
 
+-- Klatreturer: perioder uten fast plan (planen viser bare stedet), men trening logges som vanlig
+CREATE TABLE IF NOT EXISTS trips (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    name       TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date   TEXT NOT NULL,
+    notes      TEXT
+);
+
 -- Dager brukeren var syk (vises som «Syk» i stedet for hvile, og treneren tar hensyn til det)
 CREATE TABLE IF NOT EXISTS sick_days (
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -402,6 +412,31 @@ def set_sick(dates: list[str], sick: bool) -> None:
                 conn.execute("INSERT OR IGNORE INTO sick_days (user_id, date) VALUES (?, ?)", (uid(), d))
             else:
                 conn.execute("DELETE FROM sick_days WHERE user_id = ? AND date = ?", (uid(), d))
+
+
+def trips_between(from_date: str, to_date: str) -> list[dict]:
+    """Turer som overlapper perioden, eldste først."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            """SELECT * FROM trips WHERE user_id = ? AND start_date <= ? AND end_date >= ?
+               ORDER BY start_date""", (uid(), to_date, from_date))]
+
+
+def save_trip(trip: dict, trip_id: int | None = None) -> int | None:
+    """Ny tur, eller endre en (returnerer id, eller None hvis turen ikke fantes)."""
+    with connect() as conn:
+        if trip_id is None:
+            return conn.execute("INSERT INTO trips (user_id, name, start_date, end_date, notes) VALUES (?, ?, ?, ?, ?)",
+                                (uid(), trip["name"], trip["start_date"], trip["end_date"], trip.get("notes"))).lastrowid
+        n = conn.execute("""UPDATE trips SET name = ?, start_date = ?, end_date = ?, notes = ?
+                            WHERE id = ? AND user_id = ?""",
+                         (trip["name"], trip["start_date"], trip["end_date"], trip.get("notes"), trip_id, uid())).rowcount
+        return trip_id if n else None
+
+
+def delete_trip(trip_id: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM trips WHERE id = ? AND user_id = ?", (trip_id, uid())).rowcount > 0
 
 
 def exercise_history(name: str) -> list[dict]:
@@ -801,7 +836,7 @@ def update_user(user_id: int, fields: dict) -> None:
 def export_user() -> dict:
     """Alle dataene til innlogget bruker, for nedlasting (uten passord og API-nøkkel)."""
     tables = ["sessions", "plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
-              "weekly_checkins", "pinned_exercises", "sick_days"]
+              "weekly_checkins", "pinned_exercises", "sick_days", "trips"]
     with connect() as conn:
         data = {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t} WHERE user_id = ?", (uid(),))]
                 for t in tables}
@@ -821,7 +856,7 @@ def delete_user(user_id: int) -> None:
     """Sletter en bruker og alle dataene deres (ikke eieren)."""
     with connect() as conn:
         for table in ["plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
-                      "weekly_checkins", "pinned_exercises", "sick_days"]:
+                      "weekly_checkins", "pinned_exercises", "sick_days", "trips"]:
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))        # øvelser følger med
         conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))   # meldinger følger med

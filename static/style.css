@@ -14,6 +14,7 @@
   --accent-text: #ffffff;
   --danger: #b3412e;
   --sick: #a8614f;        /* dempet rødbrun: syk, ikke hvile */
+  --trip: #3a74c4;        /* klatretur */
   --shadow: 0 1px 2px rgba(29, 31, 28, 0.04), 0 2px 8px rgba(29, 31, 28, 0.04);
   --radius: 16px;
   --nav-h: 56px;
@@ -32,6 +33,7 @@
     --accent-text: #0d1a15;
     --danger: #e0715c;
     --sick: #d08f7c;
+    --trip: #6f9fdc;
     --shadow: none;
   }
 }
@@ -380,6 +382,10 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 /* Sykedager: dempet rødlig, så de skiller seg fra vanlig hvile */
 .diary-title.sick, .diary-sick { color: var(--sick); }
 .diary-sick { font-size: 0.86rem; font-weight: 600; margin-bottom: -6px; }
+/* Klatretur: planen viser bare stedet; i dagboka står stedet over dagens økter */
+.diary-title.trip { color: var(--trip); }
+.diary-trip { color: var(--trip); font-size: 0.86rem; font-weight: 600; margin-bottom: -6px; }
+.trip-day { display: flex; flex-direction: column; gap: 2px; }
 .diary-meta { color: var(--muted); font-size: 0.86rem; }
 .type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
   vertical-align: 1px; background: var(--muted); }

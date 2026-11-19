@@ -154,6 +154,15 @@ hvile, og lav belastning etter sykdom betyr ikke at kroppen tåler et stort hopp
 (kap. 7): ingen hard trening med feber eller symptomer i kroppen, og en gradvis vei tilbake.
 - Er siste sykedag nylig, spør kort hvordan det går før du foreslår harde økter.
 
+Klatreturer:
+- Når brukeren forteller om en klatretur (sted og datoer), lagre den med set_trip. På turen lages det ingen \
+plan: brukeren gjør det vær og energi tillater, og planen viser bare stedet. Legg aldri punkter på turdager \
+(heller ikke «når som helst» i uker som er helt på tur).
+- Brukeren logger trening på turen som vanlig – logg det hen forteller.
+- Før turen: bygg mot den etter håndboka (kap. 5.3 klatretur): formtopp og nedtrapping, uthvilte fingre og hud \
+de siste dagene. Etter turen: lettere dager først (mange klatredager på kort tid), så tilbake i rytmen.
+- Spør gjerne kort etter turen hvordan det gikk, og oppdater nivået i utøverprofilen.
+
 Ukentlig oppfølging:
 - Meldinger som starter med [Ukentlig oppfølging] kommer fra appen, ikke fra brukeren. Følg instruksjonene \
 der: still spørsmålene først, og vurder og juster planen når brukeren har svart.
@@ -426,6 +435,57 @@ def tool_set_warmup(args: SetWarmupInput):
     return "Lagret.", [{"kind": "note", "text": text}]
 
 
+class SetTripInput(BaseModel):
+    name: str = Field(description="Stedet, kort, f.eks. 'El Chorro'. Vises i planen.")
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="Første dag (YYYY-MM-DD)")
+    end_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="Siste dag (YYYY-MM-DD)")
+    notes: Optional[str] = Field(None, description="Kort om turen: klatrestil, hvem, mål for turen")
+    trip_id: Optional[int] = Field(None, description="Satt = endre en lagret tur")
+
+
+class RemoveTripInput(BaseModel):
+    trip_id: int
+
+
+def tool_set_trip(args: SetTripInput):
+    try:
+        start, end = date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
+    except ValueError as err:
+        raise ToolError(f"Ugyldig dato: {err}")
+    if end < start or (end - start).days > 120:
+        raise ToolError("Turen må være 1–120 dager, og end_date kan ikke være før start_date")
+    trip_id = db.save_trip(args.model_dump(exclude={"trip_id"}), args.trip_id)
+    if trip_id is None:
+        raise ToolError(f"Fant ikke tur {args.trip_id}")
+    # Åpne punkter som allerede ligger på turdagene, må flyttes eller fjernes
+    clash = [p for ws in {db.week_of((start + timedelta(days=i)).isoformat()) for i in range((end - start).days + 1)}
+             for p in db.plan_for_week(ws) if p["date"] and not p["done"] and args.start_date <= p["date"] <= args.end_date]
+    note = (" Disse planpunktene ligger på turdager og må fjernes med set_plan: "
+            + "; ".join(f"{p['date']} {p['title']}" for p in clash)) if clash else ""
+    return f"Tur lagret (id {trip_id}).{note}", [
+        {"kind": "note", "text": f"🧗 {args.name} {start:%d.%m}–{end:%d.%m}"}]
+
+
+def tool_remove_trip(args: RemoveTripInput):
+    if not db.delete_trip(args.trip_id):
+        raise ToolError(f"Fant ikke tur {args.trip_id}")
+    return "Fjernet.", [{"kind": "note", "text": "Klatretur fjernet"}]
+
+
+def trips_text(today: date) -> str:
+    trips = db.trips_between((today - timedelta(days=21)).isoformat(), (today + timedelta(days=366)).isoformat())
+    if not trips:
+        return "Klatreturer: ingen lagret."
+    lines = []
+    for t in trips:
+        start, end = date.fromisoformat(t["start_date"]), date.fromisoformat(t["end_date"])
+        when = (f"om {(start - today).days} dager" if start > today else
+                "pågår nå" if end >= today else f"kom hjem for {(today - end).days} dager siden")
+        lines.append(f"- [{t['id']}] {t['name']} {t['start_date']}–{t['end_date']} ({when})"
+                     + (f" – {t['notes']}" if t["notes"] else ""))
+    return "Klatreturer (ingen plan på turdager):\n" + "\n".join(lines)
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -530,6 +590,9 @@ TOOLS: dict[str, Tool] = {
     "remove_favorite": Tool("Fjern en øvelse fra Øvelser jeg liker.", RemoveFavoriteInput, tool_remove_favorite),
     "set_warmup": Tool("Marker en øvelse i en lagret økt som oppvarming (teller ikke i progresjonen), eller ikke.",
                        SetWarmupInput, tool_set_warmup),
+    "set_trip": Tool("Lagre eller endre en klatretur (sted og datoer). Turdager får ingen plan; planen viser stedet.",
+                     SetTripInput, tool_set_trip),
+    "remove_trip": Tool("Fjerne en lagret klatretur.", RemoveTripInput, tool_remove_trip),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
@@ -727,6 +790,7 @@ def context_snapshot(today: date, summaries: list[dict] | None = None) -> str:
     parts.append(endurance.summary_text(today))
     parts.append(load.summary_text(today))
     parts.append(sick_text(today))
+    parts.append(trips_text(today))
     parts.append(benchmarks.summary_text(today))
     parts.append(f"\nØkter siste {CONTEXT_DAYS} dager:")
     parts += [fmt_session(s) for s in recent] or ["(ingen)"]
@@ -792,6 +856,9 @@ def checkin_week(today: date) -> date:
 
 
 def checkin_due(today: date) -> bool:
+    # Ikke mens brukeren er på klatretur – oppfølgingen kommer når hen er hjemme igjen
+    if db.trips_between(today.isoformat(), today.isoformat()):
+        return False
     return not db.checkin_done(checkin_week(today).isoformat())
 
 
