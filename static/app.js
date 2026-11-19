@@ -222,15 +222,24 @@ function showDots() {
 }
 function hideDots() { $("#dots")?.remove(); }
 
+// Snarveier i en tom samtale. «Start …» åpner øktloggeren direkte (se sendMessage).
+const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+
 async function loadChat() {
   const { conversation_id, items } = await api("/api/chat");
   currentConvId = conversation_id;
   chatLog.innerHTML = items.length ? "" :
-    `<p class="empty-chat">Fortell hva du har trent,<br>eller spør om råd.</p>`;
-  appendItems(items);
+    `<div class="empty-chat"><p>Fortell hva du har trent,<br>eller spør om råd.</p>
+      <div class="quick-replies">${QUICK_REPLIES.map((q) => `<button class="quick" data-quick="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
+  if (items.length) appendItems(items);
 }
 
 chatLog.addEventListener("click", async (e) => {
+  const quick = e.target.closest("[data-quick]");
+  if (quick) {
+    input.value = quick.dataset.quick;
+    return sendMessage();
+  }
   const photo = e.target.closest("[data-photo]");
   if (photo) {
     openSheet("Bilde", `<img class="photo-full" src="${esc(photo.dataset.photo)}" alt="Bilde">`);
@@ -548,7 +557,8 @@ async function loadWeek() {
   const isThisWeek = isoDate(currentMonday) === isoDate(thisMonday);
   $("#prev-week").style.visibility = isThisWeek ? "hidden" : "visible";
   $("#week-label").textContent = isThisWeek ? "Denne uka" : `Uke ${isoWeek(currentMonday)}`;
-  const week = await api(`/api/week?start=${isoDate(currentMonday)}`);
+  const [week, sick] = await Promise.all([api(`/api/week?start=${isoDate(currentMonday)}`), api("/api/sick")]);
+  sickDays = new Set(sick);
   planItems = Object.fromEntries(week.plan.map((p) => [p.id, p]));
 
   const itemRow = (p) => {
@@ -559,18 +569,30 @@ async function loadWeek() {
       <span class="chev">›</span></button>`;
   };
 
+  // «I dag» øverst når dagen har noe som ikke er gjort ennå, med Start-knapp for øktloggeren
+  const todayItems = isThisWeek ? week.plan.filter((p) => p.date === todayIso) : [];
+  const todayOpen = todayItems.filter((p) => !p.done);
+  let hero = "";
+  if (todayOpen.length) {
+    const startable = todayOpen.find((p) => WORKOUT_TYPES[p.type]);
+    hero = `<h2 class="section-title">I dag</h2>
+      <div class="card today-card plan-days" data-day="${todayIso}">${todayItems.map(itemRow).join("")}
+        ${startable ? `<button class="primary" data-start-workout="${startable.id}">Start ${todayOpen.length > 1 ? esc(startable.title.toLowerCase()) : "økta"}</button>` : ""}</div>`;
+  }
+  const restLabel = (iso) => sickDays.has(iso) ? `<span class="diary-title sick">Syk</span>` : `<span class="diary-title">Hvile</span>`;
+
   let days = "";
   for (let i = 0; i < 7; i++) {
     const d = addDays(currentMonday, i), iso = isoDate(d);
-    if (iso < todayIso) continue;
+    if (iso < todayIso || (hero && iso === todayIso)) continue;
     const items = week.plan.filter((p) => p.date === iso);
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
     days += `<div class="diary-day ${iso === todayIso ? "today" : ""}" data-day="${iso}">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
-      <div class="diary-entries">${items.map(itemRow).join("") || `<span class="diary-title">Hvile</span>`}</div></div>`;
+      <div class="diary-entries">${items.length && sickDays.has(iso) ? `<span class="diary-sick">Syk</span>` : ""}${items.map(itemRow).join("") || restLabel(iso)}</div></div>`;
   }
 
-  let html = `<div class="card diary plan-days">${days}</div>`;
+  let html = hero + (days ? (hero ? `<h3 class="sub">Resten av uka</h3>` : "") + `<div class="card diary plan-days">${days}</div>` : "");
   const anytime = week.plan.filter((p) => !p.date && !p.done);
   if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
   if (!week.plan.length) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
@@ -776,7 +798,7 @@ async function makeExercise(name, type) {
 async function startWorkout(type, planItem = null) {
   if (workout) return openWorkout(); // én økt om gangen
   workout = { type, title: planItem?.title || WORKOUT_TYPES[type], start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
-  openSheet(workout.title, `<p class="hint">Gjør klar økta …</p>`);
+  openSheet("Pågående økt", `<p class="hint">Gjør klar økta …</p>`);
   const names = (planItem?.exercises || []).filter((e) => !["oppvarming", "avslutning"].includes(e.section)).map((e) => e.name);
   const [exercises, recent] = await Promise.all([
     Promise.all(names.map((n) => makeExercise(n, type))), api("/api/sessions?limit=80").catch(() => [])]);
@@ -792,7 +814,7 @@ let exerciseOverview = null;
 async function openWorkout() {
   if (!workout) return;
   exerciseOverview ??= await api("/api/progress/overview").catch(() => []);
-  openSheet(WORKOUT_TYPES[workout.type], workoutHtml());
+  openSheet("Pågående økt", workoutHtml());
 }
 
 function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
@@ -816,7 +838,8 @@ function workoutHtml() {
       <button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
     </div>`).join("");
   return `<div id="wo">
-    <div class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Tittel"></div>
+    <label class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Navn på økta">
+      <svg class="wo-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></label>
     ${blocks || `<p class="hint">Legg til den første øvelsen.</p>`}
     <form class="card wo-add" id="wo-add-form">
       <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
@@ -1021,11 +1044,14 @@ async function loadProgressList() {
   activityData = act;
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
-  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu);
+  // Rekkefølge: det du ser på hver uke øverst (aktivitet, belastning, øvelser), så klatrefordeling og
+  // fingre, og helt nederst testene og knappen for en totalvurdering.
+  const climbHtml = activityCard() + loadCard(load);
+  const moreHtml = climbingCards(climb) + enduranceCards(endu);
   const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
-      + testsCard(tests) + assessBtn;
+      + moreHtml + testsCard(tests) + assessBtn;
     return;
   }
   // Bare stjernemerkede øvelser vises. Før noe er stjernemerket: øvelser gjort minst 2 ganger siste 6 uker.
@@ -1062,7 +1088,7 @@ async function loadProgressList() {
     ${rest.length ? `<button class="link-btn show-all" id="show-all-ex">${showAllExercises ? "Skjul" : "Vis alle øvelser"} (${rest.length}) ${showAllExercises ? "‹" : "›"}</button>
       ${showAllExercises ? `<div class="card">${rest.map(rowHtml).join("")}</div>` : ""}` : ""}
 `
-    + testsCard(tests) + assessBtn;
+    + moreHtml + testsCard(tests) + assessBtn;
 }
 
 // ---------- Aktivitet (Strava-aktig) ----------
@@ -1243,9 +1269,10 @@ function loadBars(weeks, valueOf, avg, integer = false) {
     return `<rect class="load-bar${last ? " now" : ""}" x="${x}" y="${H - B - h}" width="${bw}" height="${h}" rx="4"><title>${fmt(v)}</title></rect>
       <text class="act-axis" x="${x + bw / 2}" y="${H - 4}" text-anchor="middle">${isoWeek(new Date(w.week_start + "T12:00"))}</text>`;
   }).join("");
-  const avgLine = avg ? `<line class="load-avg" x1="${L}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>
-    <text class="load-avg-label" x="${W}" y="${y(avg) - 4}" text-anchor="end">snitt</text>` : "";
-  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Per uke">${axis}${bars}${avgLine}</svg>`;
+  // Snittlinja forklares under grafen, så merket aldri kolliderer med søylene
+  const avgLine = avg ? `<line class="load-avg" x1="${L}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>` : "";
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Per uke">${axis}${bars}${avgLine}</svg>`
+    + (avg ? `<div class="load-legend"><svg viewBox="0 0 18 4"><line class="load-avg" x1="0" x2="18" y1="2" y2="2"/></svg>snitt per uke siste 4 uker</div>` : "");
 }
 
 function loadInner() {
@@ -1961,6 +1988,9 @@ async function openAccount() {
       <input id="pw-new" type="password" placeholder="Nytt passord (minst 8 tegn)" autocomplete="new-password" minlength="8" required>
       <div class="edit-actions"><span></span><button class="secondary small-btn" type="submit">Bytt</button></div>
       <p class="meta" id="pw-status"></p></form>
+    <h3 class="sub">Dataene dine</h3>
+    <div class="card"><p class="meta">Last ned alt du har logget (økter, plan, mål, tester, profil og samtaler) som én fil. Fint å ha som egen sikkerhetskopi.</p>
+      <a class="secondary-link" href="/api/export" download>Last ned dataene</a></div>
     <button class="secondary" id="logout-btn">Logg ut</button>`;
   const saveKey = async (key) => {
     $("#key-status").textContent = "Sjekker nøkkelen …";

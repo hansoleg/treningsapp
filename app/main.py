@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprettes
 
-from datetime import date, datetime, timedelta  # noqa: E402
+from datetime import date, datetime, timedelta, timezone  # noqa: E402
 
 from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, users  # noqa: E402
 
@@ -108,6 +108,16 @@ def logout(response: Response) -> dict:
 @app.get("/api/me")
 def me() -> dict:
     return users.public(db.get_user(db.uid()))
+
+
+@app.get("/api/export")
+def export() -> Response:
+    """Last ned alle dataene dine som én JSON-fil (egen sikkerhetskopi)."""
+    body = json.dumps({"exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                       **db.export_user()}, ensure_ascii=False, indent=1)
+    name = f"treningslogg-{date.today().isoformat()}.json"
+    return Response(body, media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 def check_api_key(key: str) -> None:

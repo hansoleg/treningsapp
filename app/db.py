@@ -789,6 +789,25 @@ def update_user(user_id: int, fields: dict) -> None:
             conn.execute(f"UPDATE users SET {sets} WHERE id = ?", (*fields.values(), user_id))
 
 
+def export_user() -> dict:
+    """Alle dataene til innlogget bruker, for nedlasting (uten passord og API-nøkkel)."""
+    tables = ["sessions", "plan_items", "tests", "goals", "favorites", "athlete_profile", "weekly_reports",
+              "weekly_checkins", "pinned_exercises", "sick_days"]
+    with connect() as conn:
+        data = {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t} WHERE user_id = ?", (uid(),))]
+                for t in tables}
+        for s in data["sessions"]:
+            s["exercises"] = [dict(r) for r in conn.execute(
+                "SELECT * FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
+        data["conversations"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM conversations WHERE user_id = ? ORDER BY id", (uid(),))]
+        for c in data["conversations"]:
+            c["messages"] = [dict(r) for r in conn.execute(
+                "SELECT role, content_json, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY id",
+                (c["id"],))]
+    return data
+
+
 def delete_user(user_id: int) -> None:
     """Sletter en bruker og alle dataene deres (ikke eieren)."""
     with connect() as conn:
