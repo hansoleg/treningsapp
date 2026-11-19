@@ -1044,14 +1044,12 @@ async function loadProgressList() {
   activityData = act;
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
-  // Rekkefølge: det du ser på hver uke øverst (aktivitet, belastning, øvelser), så klatrefordeling og
-  // fingre, og helt nederst testene og knappen for en totalvurdering.
-  const climbHtml = activityCard() + loadCard(load);
-  const moreHtml = climbingCards(climb) + enduranceCards(endu);
+  // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu);
   const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
-      + moreHtml + testsCard(tests) + assessBtn;
+      + testsCard(tests) + assessBtn;
     return;
   }
   // Bare stjernemerkede øvelser vises. Før noe er stjernemerket: øvelser gjort minst 2 ganger siste 6 uker.
@@ -1088,7 +1086,7 @@ async function loadProgressList() {
     ${rest.length ? `<button class="link-btn show-all" id="show-all-ex">${showAllExercises ? "Skjul" : "Vis alle øvelser"} (${rest.length}) ${showAllExercises ? "‹" : "›"}</button>
       ${showAllExercises ? `<div class="card">${rest.map(rowHtml).join("")}</div>` : ""}` : ""}
 `
-    + moreHtml + testsCard(tests) + assessBtn;
+    + testsCard(tests) + assessBtn;
 }
 
 // ---------- Aktivitet (Strava-aktig) ----------
