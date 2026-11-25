@@ -1,0 +1,151 @@
+"""Tester for reglene i appen: hva som teller som økt, anslag, belastning, planens kontroll,
+sykdom, turer, oppvarming og egne målinger.
+
+Kjør:  .venv/bin/python -m unittest discover tests
+
+Hver test får en tom database i en midlertidig mappe (DATA_DIR settes før appen importeres),
+så den ekte databasen aldri røres. Ingen kall til Claude.
+"""
+
+import os
+import tempfile
+import unittest
+from datetime import date
+
+_tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
+os.environ["DATA_DIR"] = _tmp
+os.environ["ANTHROPIC_API_KEY"] = ""
+
+from app import activity, chat, db, load, planning  # noqa: E402
+
+TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        if db.DB_PATH.exists():
+            db.DB_PATH.unlink()
+        db.init_db()
+        with db.connect() as conn:
+            conn.execute("INSERT INTO users (id, email, password_hash) VALUES (1, 't@t', 'x')")
+        self._user = db.as_user(1)
+        self._user.__enter__()
+
+    def tearDown(self):
+        self._user.__exit__(None, None, None)
+
+    def session(self, day, type_, minutes=None, **extra):
+        return db.save_session({"date": day, "type": type_, "title": extra.pop("title", type_),
+                                "duration_min": minutes, "exercises": extra.pop("exercises", []), **extra})
+
+    def week(self, key):
+        return next(a for a in activity.overview(TODAY) if a["key"] == key)["weeks"][-1]
+
+
+class TestDuration(Base):
+    def test_minutes_from_sets(self):
+        self.assertEqual(db.minutes_from_sets([{"sets": 6}, {"sets": 3}]), 37)
+        self.assertEqual(db.minutes_from_sets([{"sets": None}]), 13)  # rad uten sett = 1 sett
+
+    def test_fingerboard_without_time_gets_estimate(self):
+        sid = self.session("2026-11-24", "fingerbrett", exercises=[{"name": "Hang", "sets": 6}])
+        self.assertEqual(db.get_session(sid)["duration_min"], 28)
+
+    def test_given_time_is_kept(self):
+        sid = self.session("2026-11-24", "fingerbrett", 50, exercises=[{"name": "Hang", "sets": 6}])
+        self.assertEqual(db.get_session(sid)["duration_min"], 50)
+
+
+class TestActivity(Base):
+    def test_fingerboard_counts_under_climbing(self):
+        self.session("2026-11-23", "klatring", 90)
+        self.session("2026-11-24", "fingerbrett", 25)  # bare tid
+        self.session("2026-11-25", "fingerbrett", 45)  # egen økt (over 30 min)
+        w = self.week("klatring")
+        self.assertEqual((w["sessions"], w["minutes"]), (2, 160))
+
+    def test_no_hangs_not_in_climbing(self):
+        self.session("2026-11-23", "klatring", 60)
+        self.session("2026-11-24", "vedlikehold", 10)
+        self.assertEqual(self.week("klatring")["minutes"], 60)
+        self.assertEqual(self.week("totalt")["sessions"], 2)
+
+    def test_total_counts_everything(self):
+        self.session("2026-11-23", "løping", 40)
+        self.session("2026-11-24", "fingerbrett", 20)
+        w = self.week("totalt")
+        self.assertEqual((w["sessions"], w["minutes"]), (2, 60))
+
+
+class TestLoad(Base):
+    def test_finger_share(self):
+        self.assertEqual(load.finger_share({"type": "fingerbrett", "climb_focus": None}), 1)
+        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "prosjekt"}), 1)
+        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "volum"}), 0.5)
+        self.assertEqual(load.finger_share({"type": "løping", "climb_focus": None}), 0)
+
+
+class TestPlanning(Base):
+    def plan(self, items):
+        db.replace_open_plan("2026-11-23", items)
+        return planning.check_week("2026-11-23")
+
+    def test_needs_rest_day(self):
+        problems = self.plan([{"date": f"2026-11-{d}", "type": "løping", "title": "Rolig"} for d in range(23, 30)])
+        self.assertTrue(any("hviledag" in p for p in problems))
+
+    def test_finger_days_in_a_row(self):
+        problems = self.plan([{"date": "2026-11-24", "type": "fingerbrett", "title": "Max hangs"},
+                              {"date": "2026-11-25", "type": "klatring", "title": "Prosjekt"}])
+        self.assertTrue(any("to dager på rad" in p for p in problems))
+
+    def test_volume_is_not_finger_heavy(self):
+        problems = self.plan([{"date": "2026-11-24", "type": "fingerbrett", "title": "Max hangs"},
+                              {"date": "2026-11-25", "type": "klatring", "title": "Volumklatring"}])
+        self.assertFalse(any("to dager på rad" in p for p in problems))
+
+    def test_no_sessions_on_trips(self):
+        db.save_trip({"name": "Margalef", "start_date": "2026-11-27", "end_date": "2026-11-29"})
+        problems = self.plan([{"date": "2026-11-28", "type": "klatring", "title": "Tau"}])
+        self.assertTrue(any("Margalef" in p for p in problems))
+
+
+class TestTripsAndSickness(Base):
+    def test_trip_validation(self):
+        text, _, error = chat.execute_tool("set_trip", {"name": "X", "start_date": "2027-01-07", "end_date": "2026-12-27"})
+        self.assertTrue(error)
+
+    def test_no_checkin_during_trip(self):
+        db.save_trip({"name": "El Chorro", "start_date": "2026-12-27", "end_date": "2027-01-07"})
+        self.assertFalse(chat.checkin_due(date(2026, 12, 30)))
+        self.assertTrue(chat.checkin_due(date(2027, 1, 8)))
+
+    def test_sick_periods(self):
+        chat.execute_tool("set_sick", {"from_date": "2026-11-16", "to_date": "2026-11-17"})
+        chat.execute_tool("set_sick", {"from_date": "2026-11-24", "to_date": "2026-11-24"})
+        self.assertEqual(chat.sick_text(TODAY),
+                         "Syk siste 6 uker: 16.11–17.11, 24.11 (siste sykedag i går).")
+
+
+class TestWarmupAndTrackers(Base):
+    def test_warmup_not_in_progression(self):
+        self.session("2026-11-10", "fingerbrett", 30,
+                     exercises=[{"name": "Lifts", "sets": 3, "weight_kg": 60, "weight_mode": "trukket"}])
+        sid = self.session("2026-11-24", "klatring", 90,
+                           exercises=[{"name": "Lifts", "sets": 2, "weight_kg": 35, "weight_mode": "trukket"}])
+        db.set_exercise_warmup(sid, "Lifts", True)
+        self.assertEqual([h["weight_kg"] for h in db.exercise_history("Lifts")], [60])
+
+    def test_tracker_needs_one_value_per_field(self):
+        chat.execute_tool("create_tracker", {"name": "Falltrening", "fields": [
+            {"label": "Fall", "unit": "stk", "agg": "sum"}, {"label": "Nervøsitet", "unit": "1–10", "agg": "snitt"}]})
+        tid = db.list_trackers()[0]["id"]
+        _, _, error = chat.execute_tool("log_tracker", {"tracker_id": tid, "date": "2026-11-24", "values": [5]})
+        self.assertTrue(error)
+        _, _, error = chat.execute_tool("log_tracker", {"tracker_id": tid, "date": "2026-11-24", "values": [5, 4]})
+        self.assertFalse(error)
+        self.assertEqual(db.list_trackers()[0]["entries"][0]["values"], [5, 4])
+
+
+if __name__ == "__main__":
+    unittest.main()

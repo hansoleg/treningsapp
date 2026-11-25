@@ -108,6 +108,25 @@ function sessionFacts(s) {
 }
 
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
+// Klatreøkter fra loggeren: rutene som «6b ✓ → 6c ✓», én linje per gruppe på rad (samme som i loggeren)
+function isRouteList(s) {
+  return s.type === "klatring" && s.exercises.length
+    && s.exercises.every((e) => (e.name === "Rute" || e.name === "Problem") && e.grade);
+}
+function routesHtml(s) {
+  const groups = [];
+  for (const e of s.exercises) {
+    const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || "") };
+    if (/på rad/.test(e.notes || "") && groups.length) groups.at(-1).push(r); else groups.push([r]);
+  }
+  const boulder = s.discipline === "buldring";
+  const pill = (r) => `<span class="wo-pill ${r.topped ? "" : "miss"}">${boulder
+    ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(r.grade) ? "edge" : ""}" style="background:${esc(colorOf(r.grade))}"></i>` : ""}${esc(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></span>`;
+  const n = s.exercises.length;
+  return `<div class="route-list"><div class="meta">${n} ${boulder ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}</div>
+    ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}</div>`).join("")}</div>`;
+}
+
 function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
@@ -132,7 +151,7 @@ function sessionCard(s, action = "", editable = false) {
         <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
       ${climb.length ? `<div class="climb-line">${esc(climb.join(" · "))}</div>` : ""}
-      ${exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
+      ${isRouteList(s) ? routesHtml(s) : exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
       ${s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
     </div>`;
 }
@@ -1844,7 +1863,8 @@ function openEditSession(id) {
   const chips = [s.type, s.duration_min ? `${s.duration_min} min` : null, s.rpe ? `RPE ${s.rpe}` : null,
     ...sessionFacts(s)].filter(Boolean);
   const groups = exerciseGroups(s);
-  const exercises = groups.length ? `<h3 class="sub">Øvelser</h3><div class="card">${groups.map((g) => {
+  const exercises = isRouteList(s) ? `<h3 class="sub">${s.discipline === "buldring" ? "Problemer" : "Ruter"}</h3><div class="card">${routesHtml(s)}</div>`
+    : groups.length ? `<h3 class="sub">Øvelser</h3><div class="card">${groups.map((g) => {
     const notes = g.rows.map((r) => r.notes).filter(Boolean);
     const warm = g.rows.every((r) => r.warmup);
     return `<div class="entry-ex">

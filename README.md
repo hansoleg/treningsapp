@@ -35,6 +35,18 @@ cp .env.example .env                                                 # legg inn 
 alt går som bruker 1, og data ligger i `data/trening.db`. FastAPI lager API-dokumentasjon på
 http://localhost:8000/docs.
 
+### Tester
+
+Reglene (hva som teller som økt, anslag ut fra sett, belastning, planens kontroll, sykdom, turer,
+oppvarming og egne målinger) har tester som kjører på en tom database i en midlertidig mappe:
+
+```bash
+.venv/bin/python -m unittest discover tests
+```
+
+Start en lokal testserver med tom `ANTHROPIC_API_KEY=`, ellers kan den automatiske ukesoppfølgingen
+kalle Claude med nøkkelen i `.env`.
+
 ## Arkitektur
 
 ```

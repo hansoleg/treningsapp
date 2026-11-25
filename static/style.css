@@ -398,7 +398,8 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .diary-meta { color: var(--muted); font-size: 0.86rem; }
 .type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
   vertical-align: 1px; background: var(--muted); }
-.t-klatring { background: #2e6b57; }
+.t-klatring { background: #3b4a9c; }  /* samme indigo som klatring i aktivitetsgrafen */
+@media (prefers-color-scheme: dark) { .t-klatring { background: #7486d9; } }
 .t-fingerbrett { background: #6fa68f; }
 .t-styrke { background: #6e716a; }
 .t-løping, .t-ski { background: #d39b4a; }
@@ -644,3 +645,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-chain svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wo-chain.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .wo-chain-hint { margin: 6px 0 0; }
+
+/* Ruter i Logg og chatkort (samme piller som i loggeren) */
+.route-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.route-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
