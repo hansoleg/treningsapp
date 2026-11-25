@@ -940,14 +940,15 @@ function climbWorkoutHtml() {
       `<button type="button" class="act-chip${f === w.focus ? " on" : ""}" data-wo-focus="${f}">${f.charAt(0).toUpperCase() + f.slice(1)}</button>`).join("")}</div>
     <div class="card wo-routes">
       <div class="wo-ex-head"><span class="wo-name">${tau ? "Ruter" : "Problemer"}</span><span class="meta">${w.routes.length || ""}</span></div>
-      ${w.routes.map((r, i) => `<div class="wo-route${r.chain ? " chained" : ""}${w.routes[i + 1]?.chain ? " chain-start" : ""}" data-route="${i}">
-        <span class="wo-route-grade">${gradeChip(r.grade)}${r.chain ? `<span class="chain-label">på rad</span>` : ""}</span>
-        ${i ? `<button type="button" class="wo-chain ${r.chain ? "on" : ""}" data-wo-chain aria-pressed="${!!r.chain}"
-          aria-label="På rad med forrige" title="På rad med forrige"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
-        <button type="button" class="wo-top ${r.topped ? "on" : ""}" data-wo-top>${r.topped ? "Toppet ✓" : "Ikke toppet"}</button>
-        <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern">✕</button></div>`).join("")
+      ${routeGroups().map(([a, b], gi) => `<div class="wo-group" data-gstart="${a}" data-gend="${b}">
+        <div class="wo-group-routes">${w.routes.slice(a, b + 1).map((r, k) =>
+          `${k ? `<span class="wo-arrow">→</span>` : ""}<button type="button" class="wo-pill ${r.topped ? "" : "miss"}" data-route="${a + k}" data-wo-top
+            aria-label="${esc(r.grade)} ${r.topped ? "toppet" : "ikke toppet"}">${gradeChip(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></button>`).join("")}</div>
+        ${gi || b > a ? `<button type="button" class="wo-chain ${b > a ? "on" : ""}" data-wo-chain aria-pressed="${b > a}"
+          aria-label="${b > a ? "Del opp" : "På rad med forrige"}"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
+        <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern siste">✕</button></div>`).join("")
         || `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`}
-      ${w.routes.length > 1 ? `<p class="meta wo-chain-hint">Trykk på lenken for ${tau ? "ruter" : "problemer"} du gjorde på rad uten pause.</p>` : ""}
+      ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}.</p>` : ""}
       <div class="wo-grades">${grades.map((g) =>
         `<button type="button" class="grade-chip" data-wo-grade="${esc(g)}">${gradeChip(g)}</button>`).join("")}</div>
     </div>
@@ -961,6 +962,13 @@ function climbWorkoutHtml() {
     <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
     <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
   </div>`;
+}
+
+// Ruter på rad: [første, siste] indeks for hver gruppe
+function routeGroups() {
+  const groups = [];
+  workout.routes.forEach((r, i) => (r.chain && groups.length ? (groups.at(-1)[1] = i) : groups.push([i, i])));
+  return groups;
 }
 
 // Hardeste toppede grad (tau: fransk skala, buldring: rekkefølgen på senterets farger)
@@ -1094,7 +1102,7 @@ $("#sheet-body").addEventListener("click", (e) => {
   const quick = e.target.closest("[data-wo-quick]");
   if (quick) return addWorkoutExercise(quick.dataset.woQuick);
   const disc = e.target.closest("[data-wo-disc]"), focus = e.target.closest("[data-wo-focus]");
-  const grade = e.target.closest("[data-wo-grade]"), route = e.target.closest("[data-route]");
+  const grade = e.target.closest("[data-wo-grade]"), route = e.target.closest("[data-route]"), group = e.target.closest("[data-gstart]");
   if (disc) {
     if (disc.dataset.woDisc !== workout.discipline && workout.routes.length
         && !confirm("Bytte disiplin? Rutene du har ført, fjernes.")) return;
@@ -1104,18 +1112,19 @@ $("#sheet-body").addEventListener("click", (e) => {
     workout.focus = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
   } else if (grade) {
     workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
-  } else if (route && e.target.closest("[data-wo-chain]")) {
-    const r = workout.routes[route.dataset.route];
-    r.chain = !r.chain;
-  } else if (route && e.target.closest("[data-wo-top]")) {
+  } else if (route) { // trykk på en rute: toppet / ikke toppet
     const r = workout.routes[route.dataset.route];
     r.topped = !r.topped;
-  } else if (route && e.target.closest("[data-wo-route-remove]")) {
-    const i = Number(route.dataset.route);
-    workout.routes.splice(i, 1);
-    if (i === 0 && workout.routes[0]) workout.routes[0].chain = false; // første kan ikke være «på rad»
+  } else if (group && e.target.closest("[data-wo-chain]")) {
+    // Lenken: koble raden til raden over, eller dele den siste ruta ut av en gruppe igjen
+    const a = Number(group.dataset.gstart), b = Number(group.dataset.gend);
+    if (b > a) workout.routes[b].chain = false; else workout.routes[a].chain = true;
+  } else if (group && e.target.closest("[data-wo-route-remove]")) { // ✕: fjern siste rute i raden
+    const b = Number(group.dataset.gend);
+    workout.routes.splice(b, 1);
+    if (workout.routes[0]) workout.routes[0].chain = false; // første kan ikke være «på rad»
   }
-  if (disc || focus || grade || (route && e.target.closest("[data-wo-top], [data-wo-route-remove], [data-wo-chain]"))) {
+  if (disc || focus || grade || route || (group && e.target.closest("[data-wo-chain], [data-wo-route-remove]"))) {
     saveWorkout();
     return rerenderWorkout();
   }
