@@ -568,7 +568,9 @@ def workout_save(req: WorkoutIn) -> dict:
     if req.type == "klatring":
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
     data["id"] = db.save_session(data)
-    linked = bool(req.plan_item_id and db.link_plan_item(req.plan_item_id, data["id"]))
+    # Startet fra chatten (ikke fra planen): huk av et åpent planpunkt av samme type samme dag, hvis det finnes
+    item_id = req.plan_item_id or db.open_plan_item_on(data["date"], req.type)
+    linked = bool(item_id and db.link_plan_item(item_id, data["id"]))
     return {"session": data, "linked": linked}
 
 
@@ -600,8 +602,13 @@ def week(start: str) -> dict:
     has_next = (nxt <= this_monday + timedelta(weeks=PLAN_WEEKS_AHEAD)
                 and bool(db.plan_for_week(nxt.isoformat())
                          or db.trips_between(nxt.isoformat(), (nxt + timedelta(days=6)).isoformat())))
-    return {"start": start, "end": end, "plan": db.plan_for_week(start), "trips": db.trips_between(start, end),
-            "has_next": has_next}
+    plan = db.plan_for_week(start)
+    linked = {p["session_id"] for p in plan if p["session_id"]}
+    # Økter som er gjort i uka uten å være koblet til planen, vises også (med ✓) i Gjøremål
+    extra = [{"id": s["id"], "date": s["date"], "type": s["type"], "title": s["title"], "duration_min": s["duration_min"]}
+             for s in db.sessions_between(start, end) if s["id"] not in linked]
+    return {"start": start, "end": end, "plan": plan, "trips": db.trips_between(start, end),
+            "has_next": has_next, "sessions": extra}
 
 
 @app.get("/api/trackers")

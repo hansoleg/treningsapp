@@ -110,6 +110,18 @@ class TestPlanning(Base):
         self.assertTrue(any("Margalef" in p for p in problems))
 
 
+class TestPlanDone(Base):
+    def test_open_item_found_on_same_day_and_type(self):
+        db.replace_open_plan("2026-11-23", [{"date": "2026-11-25", "type": "fingerbrett", "title": "Max hangs"},
+                                            {"date": "2026-11-25", "type": "løping", "title": "Rolig"}])
+        item = db.open_plan_item_on("2026-11-25", "fingerbrett")
+        self.assertIsNotNone(item)
+        self.assertIsNone(db.open_plan_item_on("2026-11-25", "styrke"))
+        sid = self.session("2026-11-25", "fingerbrett", 35)
+        db.link_plan_item(item, sid)
+        self.assertIsNone(db.open_plan_item_on("2026-11-25", "fingerbrett"))  # allerede huket av
+
+
 class TestTripsAndSickness(Base):
     def test_trip_validation(self):
         text, _, error = chat.execute_tool("set_trip", {"name": "X", "start_date": "2027-01-07", "end_date": "2026-12-27"})

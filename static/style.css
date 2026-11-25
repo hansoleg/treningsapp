@@ -649,3 +649,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 /* Ruter i Logg og chatkort (samme piller som i loggeren) */
 .route-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .route-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Økt gjort uten å stå i planen (vises i Gjøremål med ✓) */
+.plan-item.extra-done { cursor: default; }
+.plan-item.extra-done .details { margin-left: 30px; }

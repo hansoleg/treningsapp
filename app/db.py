@@ -657,6 +657,15 @@ def plan_for_week(week_start: str) -> list[dict]:
     return rows
 
 
+def open_plan_item_on(day: str, type_: str) -> int | None:
+    """Første åpne planpunkt av en type på en bestemt dag (for å huke av når økta føres i appen)."""
+    with connect() as conn:
+        row = conn.execute("""SELECT id FROM plan_items WHERE user_id = ? AND date = ? AND type = ?
+                              AND session_id IS NULL AND done_manual = 0 ORDER BY sort, id LIMIT 1""",
+                           (uid(), day, type_)).fetchone()
+        return row["id"] if row else None
+
+
 def plan_item_week(item_id: int) -> str | None:
     with connect() as conn:
         row = conn.execute("SELECT week_start FROM plan_items WHERE id = ? AND user_id = ?",

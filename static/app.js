@@ -611,9 +611,21 @@ async function loadWeek() {
   };
 
   const restLabel = (iso) => sickDays.has(iso) ? `<span class="diary-title sick">Syk</span>` : `<span class="diary-title">Hvile</span>`;
+  // Økter gjort den dagen som ikke står i planen: vises med ✓, sammen med det som er gjort fra planen
+  const CHECK = `<span class="done-check" aria-label="Gjort"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>`;
+  const doneRow = (x) => `<div class="plan-item done extra-done"><div class="plan-main"><div class="title">${CHECK}${esc(x.title)}</div>
+      <div class="details">${esc([x.type, x.duration_min ? `${x.duration_min} min` : ""].filter(Boolean).join(" · "))}</div></div></div>`;
   // En dag i planen: på klatretur står bare stedet (ingen plan), ellers øktene eller Hvile/Syk
-  const dayEntries = (iso, items) => {
+  const dayEntries = (iso, planned) => {
+    const extra = (week.sessions || []).filter((x) => x.date === iso);
+    // Gjort først (fra planen og ekstra), så det som gjenstår
+    const items = [...planned.filter((p) => p.done), ...planned.filter((p) => !p.done)];
     const trip = tripOn(iso), sick = sickDays.has(iso);
+    if (extra.length) {
+      return (trip ? `<span class="diary-trip">${esc(trip.name)}</span>` : "") + (sick ? `<span class="diary-sick">Syk</span>` : "")
+        + items.filter((p) => p.done).map(itemRow).join("") + extra.map(doneRow).join("")
+        + items.filter((p) => !p.done).map(itemRow).join("");
+    }
     if (trip && !items.length) {
       return sick ? `<span class="diary-trip">${esc(trip.name)}</span><span class="diary-title sick">Syk</span>`
         : `<span class="diary-title trip">${esc(trip.name)}</span>`;
