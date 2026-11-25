@@ -57,7 +57,9 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
 enn å gjette.
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
-eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen). Slike økter er allerede lagret; \
+eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen), og klatreøkter inne rute for rute \
+med grad og toppet/ikke («start klatreøkt»). Kommentarer brukeren skriver på en øvelse, står i notatet og bør \
+brukes (f.eks. «vondt i venstre ringfinger»). Slike økter er allerede lagret; \
 du får beskjed «[Fra appen …]» – ikke logg dem på nytt. Foreslå gjerne øktloggeren når brukeren skal trene styrke.
 - Oppvarming: avgjør selv ut fra sammenhengen om en øvelse var oppvarming eller arbeidssett (f.eks. lette \
 lifts eller heng før buldring, «varmet opp med», mye lavere vekt enn vanlig og ingen hoveddel med øvelsen). \

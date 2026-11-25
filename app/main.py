@@ -544,20 +544,29 @@ def goal_delete(goal_id: int) -> dict:
 # ---------- Øktloggeren (styrke og fingerbrett, sett for sett underveis) ----------
 
 class WorkoutIn(BaseModel):
-    type: Literal["styrke", "fingerbrett"]
+    type: Literal["styrke", "fingerbrett", "klatring"]
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
     rpe: int | None = Field(None, ge=1, le=10)
     plan_item_id: int | None = None
-    exercises: list[ai.Exercise] = Field(min_length=1, max_length=60)
+    exercises: list[ai.Exercise] = Field(default_factory=list, max_length=100)
+    # Bare klatreøkter
+    discipline: Literal["tau", "buldring"] | None = None
+    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
+    max_grade: str | None = Field(None, max_length=20)
+    notes: str | None = Field(None, max_length=2000)
 
 
 @app.post("/api/workout")
 def workout_save(req: WorkoutIn) -> dict:
     """Lagrer en økt ført i appen. Gir økta tilbake (som kortet i chatten), og om planen ble huket av."""
+    if req.type != "klatring" and not req.exercises:
+        raise HTTPException(422, "Økta har ingen sett")
     data = {"date": datetime.now(chat.TZ).date().isoformat(), "type": req.type, "title": req.title.strip(),
-            "duration_min": req.duration_min, "rpe": req.rpe,
+            "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes,
             "exercises": [e.model_dump() for e in req.exercises]}
+    if req.type == "klatring":
+        data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
     data["id"] = db.save_session(data)
     linked = bool(req.plan_item_id and db.link_plan_item(req.plan_item_id, data["id"]))
     return {"session": data, "linked": linked}

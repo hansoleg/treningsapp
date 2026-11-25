@@ -210,6 +210,7 @@ function renderItem(item) {
 function appendItems(items) {
   chatLog.querySelector(".empty-chat")?.remove();
   chatLog.insertAdjacentHTML("beforeend", items.map(renderItem).join(""));
+  renderQuickRow();
   scrollToBottom();
 }
 
@@ -223,7 +224,15 @@ function showDots() {
 function hideDots() { $("#dots")?.remove(); }
 
 // Snarveier i en tom samtale. «Start …» åpner øktloggeren direkte (se sendMessage).
-const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+
+// Samme snarveier som en smal rad over skrivefeltet når samtalen er i gang; borte mens du skriver
+function renderQuickRow() {
+  const row = $("#quick-row");
+  if (!row) return;
+  if (!row.innerHTML) row.innerHTML = QUICK_REPLIES.map((q) => `<button type="button" class="quick" data-quick="${esc(q)}">${esc(q)}</button>`).join("");
+  row.hidden = sending || !!input.value.trim() || !chatLog.children.length || !!chatLog.querySelector(".empty-chat");
+}
 
 async function loadChat() {
   const { conversation_id, items } = await api("/api/chat");
@@ -232,6 +241,7 @@ async function loadChat() {
     `<div class="empty-chat"><p>Fortell hva du har trent,<br>eller spør om råd.</p>
       <div class="quick-replies">${QUICK_REPLIES.map((q) => `<button class="quick" data-quick="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
   if (items.length) appendItems(items);
+  renderQuickRow();
 }
 
 chatLog.addEventListener("click", async (e) => {
@@ -277,12 +287,13 @@ async function sendMessage() {
   const text = input.value.trim();
   if ((!text && !pendingImages.length) || sending) return;
   // «start styrkeøkt», «start fingerbrett» …: åpner øktloggeren i stedet for å spørre treneren
-  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(styrke|fingerbrett|lifts?|heng|hangs?|økt)/i);
+  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(styrke|fingerbrett|lifts?|heng|hangs?|klatr|buldr|tau|økt)/i);
   if (start) {
     input.value = "";
     autosize();
     input.blur();
-    return startWorkout(/finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : "styrke");
+    const type = /finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : /klatr|buldr|tau/i.test(start[1]) ? "klatring" : "styrke";
+    return startWorkout(type, null, /buldr/i.test(start[1]) ? "buldring" : null);
   }
   const pics = pendingImages;
   input.value = "";
@@ -374,6 +385,7 @@ async function streamChat(body, userItem) {
   if (sending) return false;
   let ok = false;
   sending = true;
+  renderQuickRow();
   if (userItem) appendItems([userItem]);
   showDots();
 
@@ -442,6 +454,7 @@ async function streamChat(body, userItem) {
   } finally {
     hideDots();
     sending = false;
+    renderQuickRow();
   }
   return ok;
 }
@@ -462,6 +475,13 @@ function autosize() {
   input.style.height = Math.min(input.scrollHeight, 140) + "px";
 }
 input.addEventListener("input", autosize);
+input.addEventListener("input", renderQuickRow);
+$("#quick-row").addEventListener("click", (e) => {
+  const q = e.target.closest("[data-quick]");
+  if (!q) return;
+  input.value = q.dataset.quick;
+  sendMessage();
+});
 
 // Tastaturet på iPhone: skjul menyen mens du skriver, og legg skrivefeltet rett over tastaturet.
 // visualViewport er den delen av siden som faktisk synes (uten tastaturet). iPhone både krymper
@@ -747,7 +767,13 @@ function openPlanItem(id) {
 // nettleseren til du trykker Ferdig, så den overlever at appen lukkes. Hengetid (f.eks. 7 s) tas
 // med fra forrige gang øvelsen ble logget. Treneren får beskjed med neste melding du sender.
 
-const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett" };
+const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatring: "Klatreøkt" };
+const MAX_AUTO_SETS = 3; // ✓ på siste sett gir et nytt, til og med sett 3; flere med «+ Sett»
+// Klatreøkt: grader på tau (fransk) og typer per disiplin (samme som i climbing.py)
+const ROUTE_GRADES = ["5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+",
+  "8a", "8a+", "8b", "8b+"];
+const CLIMB_FOCUSES = { tau: ["prosjekt", "utholdenhet", "volum"], buldring: ["hard", "brett", "volum"] };
+let climbColors = null; // buldrefargene på brukerens senter
 let workout = null;
 
 function storeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -771,6 +797,10 @@ const elapsedMinutes = () => Math.max(1, Math.round((Date.now() - workout.start)
 // fra antall sett: 10 min oppvarming + ca. 3 min per sett (sett + pause), både styrke og fingerbrett.
 function workoutMinutes() {
   if (workout.duration) return { minutes: Number(workout.duration), estimated: false };
+  if (workout.type === "klatring") { // tiden siden start; ført i etterkant eller glemt åpen: anslag ut fra rutene
+    const estimate = Math.min(180, Math.max(45, 20 + 8 * workout.routes.length)), elapsed = elapsedMinutes();
+    return elapsed >= 20 && elapsed <= 300 ? { minutes: elapsed, estimated: false } : { minutes: estimate, estimated: true };
+  }
   const sets = workout.exercises.reduce((a, ex) => a + Math.max(1, ex.sets.filter((st) => st.done).length), 0);
   const estimate = 10 + sets * 3;
   const elapsed = elapsedMinutes();
@@ -778,14 +808,16 @@ function workoutMinutes() {
   return plausible ? { minutes: elapsed, estimated: false } : { minutes: estimate, estimated: true };
 }
 
-// Settene fra siste dag øvelsen ble gjort
+// Settene fra siste dag øvelsen ble gjort, og siste kommentar du skrev på øvelsen
 async function lastTime(name) {
   const { history } = await api(`/api/progress?name=${encodeURIComponent(name)}`);
-  return history.length ? history.filter((h) => h.date === history.at(-1).date) : [];
+  const noted = [...history].reverse().find((h) => h.notes);
+  return { last: history.length ? history.filter((h) => h.date === history.at(-1).date) : [],
+           note: noted ? { date: noted.date, text: noted.notes } : null };
 }
 
 async function makeExercise(name, type) {
-  const last = await lastTime(name).catch(() => []);
+  const { last, note } = await lastTime(name).catch(() => ({ last: [], note: null }));
   const sides = last.some((h) => h.side);
   const heaviest = (rows) => rows.reduce((a, h) => (a == null || (h.weight_kg ?? -1e9) > (a.weight_kg ?? -1e9) ? h : a), null);
   const ref = heaviest(sides ? last.filter((h) => h.side === "høyre") : last) || last[0] || {};
@@ -796,14 +828,21 @@ async function makeExercise(name, type) {
     duration_s: ref.duration_s ?? null,
     last: last.length ? `${formatDate(last[0].date)}: ${last.map((h) => setsText(h, h.type, false)).join(" · ")}` : "",
     sets: [{ reps: ref.reps ?? "", kg: ref.weight_kg ?? "", kgL: refL.weight_kg ?? "", done: false }],
+    lastNote: note, note: "",
   };
 }
 
-async function startWorkout(type, planItem = null) {
+async function startWorkout(type, planItem = null, discipline = null) {
   if (workout) return openWorkout(); // én økt om gangen
-  workout = { type, title: planItem?.title || WORKOUT_TYPES[type], start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
+  workout = { type, planTitle: planItem?.title || null, start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
+  if (type === "klatring") {
+    workout.discipline = discipline || (/buldr|brett|moon|kilter|tension/i.test(planItem?.title || "") ? "buldring" : "tau");
+    workout.focus = null;
+    workout.routes = [];
+    workout.notes = "";
+  }
   openSheet("Pågående økt", `<p class="hint">Gjør klar økta …</p>`);
-  const names = (planItem?.exercises || []).filter((e) => !["oppvarming", "avslutning"].includes(e.section)).map((e) => e.name);
+  const names = type === "klatring" ? [] : (planItem?.exercises || []).filter((e) => !["oppvarming", "avslutning"].includes(e.section)).map((e) => e.name);
   const [exercises, recent] = await Promise.all([
     Promise.all(names.map((n) => makeExercise(n, type))), api("/api/sessions?limit=80").catch(() => [])]);
   workout.exercises = exercises;
@@ -818,12 +857,34 @@ let exerciseOverview = null;
 async function openWorkout() {
   if (!workout) return;
   exerciseOverview ??= await api("/api/progress/overview").catch(() => []);
+  if (workout.type === "klatring") climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
   openSheet("Pågående økt", workoutHtml());
+  tickClock();
 }
 
 function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
 
+// Øverst i loggeren: hva slags økt (navnet settes når økta lagres), og stoppeklokke på fingerbrett
+function workoutHead() {
+  return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span>
+    ${workout.type === "fingerbrett" ? `<span class="wo-clock" id="wo-clock">${clockText()}</span>` : ""}</div>`;
+}
+
+function clockText() {
+  const sec = Math.max(0, Math.floor((Date.now() - workout.start) / 1000));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = String(sec % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+// Stoppeklokka teller oppover så lenge loggeren er åpen
+function tickClock() {
+  const el = $("#wo-clock");
+  if (!el || !workout || $("#sheet").hidden) return;
+  el.textContent = clockText();
+  setTimeout(tickClock, 1000 - (Date.now() - workout.start) % 1000);
+}
+
 function workoutHtml() {
+  if (workout.type === "klatring") return climbWorkoutHtml();
   const w = workout, reps = w.type === "styrke";
   const used = new Set(w.exercises.map((e) => e.name));
   const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
@@ -831,6 +892,7 @@ function workoutHtml() {
       <div class="wo-ex-head"><span class="wo-name">${esc(ex.name)}</span>
         <button class="link-btn" data-wo-remove>Fjern</button></div>
       ${ex.last ? `<div class="meta">Sist ${esc(ex.last)}</div>` : ""}
+      ${ex.lastNote ? `<div class="wo-last-note">«${esc(ex.lastNote.text)}» <span class="meta">${esc(formatDate(ex.lastNote.date))}</span></div>` : ""}
       <div class="wo-set wo-cols"><span></span>${reps ? "<span>Reps</span>" : ""}
         ${ex.sides ? `<span>Høyre</span><span>Venstre</span>` : `<span>${kgLabel(ex)}</span>`}<span></span></div>
       ${ex.sets.map((st, j) => `<div class="wo-set ${st.done ? "done" : ""}" data-set="${j}">
@@ -839,11 +901,11 @@ function workoutHtml() {
         <input inputmode="decimal" data-f="kg" value="${esc(String(st.kg))}" aria-label="${ex.sides ? "Høyre" : "Vekt"}">
         ${ex.sides ? `<input inputmode="decimal" data-f="kgL" value="${esc(String(st.kgL))}" aria-label="Venstre">` : ""}
         <button class="wo-check" data-wo-check aria-label="Sett ferdig">✓</button></div>`).join("")}
-      <button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
+      <div class="wo-ex-foot"><button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
+        <input class="wo-note" data-wo-note value="${esc(ex.note || "")}" placeholder="Kommentar …" aria-label="Kommentar til ${esc(ex.name)}"></div>
     </div>`).join("");
   return `<div id="wo">
-    <label class="wo-head"><input id="wo-title" value="${esc(w.title)}" aria-label="Navn på økta">
-      <svg class="wo-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></label>
+    ${workoutHead()}
     ${blocks || `<p class="hint">Legg til den første øvelsen.</p>`}
     <form class="card wo-add" id="wo-add-form">
       <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
@@ -863,10 +925,53 @@ function workoutHtml() {
   </div>`;
 }
 
+// Klatreøkt: tau eller buldring, type økt, og hver rute/problem med grad (tau) eller farge (buldring).
+function climbWorkoutHtml() {
+  const w = workout, tau = w.discipline === "tau";
+  const grades = tau ? ROUTE_GRADES : climbColors || [];
+  const gradeChip = (g) => tau ? esc(g)
+    : `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}`;
+  return `<div id="wo">
+    ${workoutHead()}
+    <div class="act-chips wo-climb-chips">${["tau", "buldring"].map((d) =>
+      `<button type="button" class="act-chip${d === w.discipline ? " on" : ""}" data-wo-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>
+    <div class="wo-label">Type økt</div>
+    <div class="act-chips">${CLIMB_FOCUSES[w.discipline].map((f) =>
+      `<button type="button" class="act-chip${f === w.focus ? " on" : ""}" data-wo-focus="${f}">${f.charAt(0).toUpperCase() + f.slice(1)}</button>`).join("")}</div>
+    <div class="card wo-routes">
+      <div class="wo-ex-head"><span class="wo-name">${tau ? "Ruter" : "Problemer"}</span><span class="meta">${w.routes.length || ""}</span></div>
+      ${w.routes.map((r, i) => `<div class="wo-route" data-route="${i}">
+        <span class="wo-route-grade">${gradeChip(r.grade)}</span>
+        <button type="button" class="wo-top ${r.topped ? "on" : ""}" data-wo-top>${r.topped ? "Toppet ✓" : "Ikke toppet"}</button>
+        <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern">✕</button></div>`).join("")
+        || `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`}
+      <div class="wo-grades">${grades.map((g) =>
+        `<button type="button" class="grade-chip" data-wo-grade="${esc(g)}">${gradeChip(g)}</button>`).join("")}</div>
+    </div>
+    <input class="wo-note wide" id="wo-notes" value="${esc(w.notes || "")}" placeholder="Kommentar til økta …">
+    <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
+      <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+        `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    <label class="wo-duration"><span class="wo-label">Varighet</span>
+      <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
+      ${workoutMinutes().estimated ? `<span class="meta">anslått</span>` : ""}</label>
+    <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
+    <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
+  </div>`;
+}
+
+// Hardeste toppede grad (tau: fransk skala, buldring: rekkefølgen på senterets farger)
+function hardestTopped() {
+  const order = workout.discipline === "tau" ? ROUTE_GRADES : climbColors || [];
+  const topped = workout.routes.filter((r) => r.topped).map((r) => r.grade);
+  return topped.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] || null;
+}
+
 function rerenderWorkout() {
   const panel = $(".sheet-panel"), top = panel.scrollTop;
   $("#sheet-body").innerHTML = workoutHtml();
   panel.scrollTop = top;
+  tickClock();
 }
 
 async function addWorkoutExercise(name) {
@@ -882,6 +987,7 @@ function workoutRows() {
   const rows = [];
   for (const ex of workout.exercises) {
     const done = ex.sets.filter((s) => s.done);
+    const first = rows.length;
     for (const [side, key] of ex.sides ? [["høyre", "kg"], ["venstre", "kgL"]] : [[null, "kg"]]) {
       for (const st of done) {
         const reps = workout.type === "styrke" ? toNum(st.reps) : null, w = toNum(st[key]);
@@ -890,11 +996,50 @@ function workoutRows() {
         else rows.push({ name: ex.name, side, sets: 1, reps, weight_kg: w, weight_mode: ex.mode, duration_s: ex.duration_s });
       }
     }
+    if (rows.length > first && ex.note?.trim()) rows[first].notes = ex.note.trim();
   }
   return rows;
 }
 
+// Navnet på økta: planens navn hvis den ble startet derfra, ellers øvelsene (eller tau/buldring + type)
+function workoutTitle(rows) {
+  if (workout.planTitle) return workout.planTitle;
+  if (workout.type === "klatring") {
+    const max = hardestTopped();
+    return `${workout.discipline === "tau" ? "Tau" : "Buldring"}${workout.focus ? `: ${workout.focus}` : ""}${max ? `, ${max}` : ""}`;
+  }
+  const names = [...new Set(rows.map((r) => r.name))];
+  return (names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "")).slice(0, 80);
+}
+
+async function finishClimb() {
+  const btn = $("#wo-finish");
+  btn.disabled = true;
+  const w = workout, tau = w.discipline === "tau";
+  try {
+    const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
+    const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade, notes: r.topped ? "toppet" : "ikke toppet" }));
+    const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
+      type: "klatring", title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
+      discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
+    const routes = w.routes.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}`).join(", ");
+    setCoachNote([coachNote(), `Brukeren førte selv denne klatreøkta i øktloggeren (allerede lagret, ikke logg den på nytt): `
+      + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${w.rpe ?? "ikke satt"} – `
+      + `${w.routes.length} ${tau ? "ruter" : "problemer"}${routes ? ` (${routes})` : ""}${w.notes.trim() ? `. Kommentar: ${w.notes.trim()}` : ""}.`].join("\n").trim());
+    workout = null;
+    saveWorkout();
+    closeSheet();
+    showView("chat");
+    appendItems([{ kind: "session_saved", session: res.session },
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+  } catch (err) {
+    btn.disabled = false;
+    alert(err.message);
+  }
+}
+
 async function finishWorkout() {
+  if (workout.type === "klatring") return finishClimb();
   const rows = workoutRows();
   if (!rows.length) return alert("Huk av minst ett sett (✓) før du lagrer.");
   const btn = $("#wo-finish");
@@ -902,9 +1047,9 @@ async function finishWorkout() {
   try {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: workout.type, title: workout.title.trim() || WORKOUT_TYPES[workout.type], duration_min: minutes,
+      type: workout.type, title: workoutTitle(rows), duration_min: minutes,
       rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
-    const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}`).join("; ");
+    const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}${r.notes ? ` (kommentar: ${r.notes})` : ""}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${workout.rpe ?? "ikke satt"} – ${summary}.`].filter(Boolean).join("\n"));
     workout = null;
@@ -921,7 +1066,11 @@ async function finishWorkout() {
 
 $("#sheet-body").addEventListener("input", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
-  if (e.target.id === "wo-title") { workout.title = e.target.value; return saveWorkout(); }
+  if (e.target.id === "wo-notes") { workout.notes = e.target.value; return saveWorkout(); }
+  if (e.target.matches("[data-wo-note]")) {
+    workout.exercises[e.target.closest("[data-ex]").dataset.ex].note = e.target.value;
+    return saveWorkout();
+  }
   if (e.target.id === "wo-duration") { workout.duration = e.target.value.trim() || null; return saveWorkout(); }
   const f = e.target.dataset.f, set = e.target.closest("[data-set]"), ex = e.target.closest("[data-ex]");
   if (!f || !set || !ex) return;
@@ -934,6 +1083,27 @@ $("#sheet-body").addEventListener("click", (e) => {
   const exEl = e.target.closest("[data-ex]"), ex = exEl && workout.exercises[exEl.dataset.ex];
   const quick = e.target.closest("[data-wo-quick]");
   if (quick) return addWorkoutExercise(quick.dataset.woQuick);
+  const disc = e.target.closest("[data-wo-disc]"), focus = e.target.closest("[data-wo-focus]");
+  const grade = e.target.closest("[data-wo-grade]"), route = e.target.closest("[data-route]");
+  if (disc) {
+    if (disc.dataset.woDisc !== workout.discipline && workout.routes.length
+        && !confirm("Bytte disiplin? Rutene du har ført, fjernes.")) return;
+    if (disc.dataset.woDisc !== workout.discipline) { workout.routes = []; workout.focus = null; }
+    workout.discipline = disc.dataset.woDisc;
+  } else if (focus) {
+    workout.focus = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
+  } else if (grade) {
+    workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
+  } else if (route && e.target.closest("[data-wo-top]")) {
+    const r = workout.routes[route.dataset.route];
+    r.topped = !r.topped;
+  } else if (route && e.target.closest("[data-wo-route-remove]")) {
+    workout.routes.splice(Number(route.dataset.route), 1);
+  }
+  if (disc || focus || grade || (route && e.target.closest("[data-wo-top], [data-wo-route-remove]"))) {
+    saveWorkout();
+    return rerenderWorkout();
+  }
   const rpe = e.target.closest("[data-wo-rpe]");
   if (rpe) {
     workout.rpe = Number(rpe.dataset.woRpe);
@@ -943,7 +1113,7 @@ $("#sheet-body").addEventListener("click", (e) => {
   if (e.target.closest("[data-wo-check]")) {
     const j = Number(e.target.closest("[data-set]").dataset.set), st = ex.sets[j];
     st.done = !st.done;
-    if (st.done && j === ex.sets.length - 1) ex.sets.push({ ...st, done: false }); // neste sett, ferdig utfylt
+    if (st.done && j === ex.sets.length - 1 && ex.sets.length < MAX_AUTO_SETS) ex.sets.push({ ...st, done: false }); // neste sett, ferdig utfylt
     if (!st.done && j === ex.sets.length - 2 && !ex.sets.at(-1).done) ex.sets.pop();
   } else if (e.target.closest("[data-wo-add-set]")) {
     ex.sets.push({ ...(ex.sets.at(-1) || { reps: "", kg: "", kgL: "" }), done: false });
@@ -980,8 +1150,10 @@ function renderResume() {
   if (!b) return;
   b.hidden = !workout;
   if (workout) {
-    const n = workout.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done).length, 0);
-    b.innerHTML = `<span><strong>${esc(WORKOUT_TYPES[workout.type])} pågår</strong> · ${n} sett ført</span><span>Fortsett ›</span>`;
+    const climb = workout.type === "klatring";
+    const n = climb ? workout.routes.length : workout.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done).length, 0);
+    const unit = climb ? (workout.discipline === "tau" ? "ruter" : "problemer") : "sett";
+    b.innerHTML = `<span><strong>${esc(WORKOUT_TYPES[workout.type])} pågår</strong> · ${n} ${unit} ført</span><span>Fortsett ›</span>`;
   }
 }
 renderResume();
