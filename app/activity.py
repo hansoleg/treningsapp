@@ -1,8 +1,9 @@
 """Aktivitet: tid per uke for hver aktivitet (Strava-aktig graf), og statistikk for året og totalt.
 
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
-buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med,
-men som egen økt bare når den varte mer enn FINGER_SESSION_MIN minutter. Grader vises ikke her (ruter logges i 8a.nu).
+buldring er slått sammen til klatring. Fingerbrett og no hangs hører også til klatring: tiden telles alltid med. Fingerbrett teller som
+egen økt bare når den varte mer enn FINGER_SESSION_MIN minutter, no hangs aldri. Fingerbrett uten
+oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (ruter logges i 8a.nu).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
 
@@ -39,7 +40,11 @@ def _minutes(s: dict) -> int:
 
 def _counts_as_session(s: dict, key: str) -> bool:
     # I klatring telles korte fingerbrettøkter bare som tid, ikke som en egen økt
-    return not (key == "klatring" and s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
+    if key != "klatring":
+        return True
+    if s["type"] == "vedlikehold":
+        return False
+    return not (s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
 
 
 def _totals(sessions: list[dict], key: str = "") -> dict:
@@ -58,7 +63,7 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     result = []
     groups = [("totalt", "Totalt", rows, False)] if rows else []
     groups += [(key, title, [s for s in rows if s["type"] == type_
-                             or (key == "klatring" and s["type"] == "fingerbrett")], distance)
+                             or (key == "klatring" and s["type"] in ("fingerbrett", "vedlikehold"))], distance)
                for key, (title, type_, distance) in ACTIVITIES.items()]
     for key, title, sessions, distance in groups:
         if not sessions:

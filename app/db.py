@@ -274,6 +274,11 @@ def init_db() -> None:
         if "test_edge" in add_missing_columns(conn, "users", {"test_edge": "TEXT", "boulder_colors": "TEXT"}):
             conn.execute("UPDATE users SET test_edge = 'MX22' WHERE id = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
+        # Eldre fingerbrett-/styrkeøkter uten tid får anslaget ut fra settene (bare de som mangler tid)
+        conn.execute("""UPDATE sessions SET duration_min = 10 + 3 * (
+                            SELECT SUM(COALESCE(e.sets, 1)) FROM exercises e WHERE e.session_id = sessions.id)
+                        WHERE duration_min IS NULL AND type IN ('fingerbrett', 'styrke')
+                          AND EXISTS (SELECT 1 FROM exercises e WHERE e.session_id = sessions.id)""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_plan_user ON plan_items(user_id, week_start)")
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
@@ -351,10 +356,21 @@ def intensity_from_rpe(rpe: int | None) -> str | None:
     return "rolig" if rpe <= 4 else "moderat" if rpe <= 6 else "hard"
 
 
+# Fingerbrett og styrke uten oppgitt tid: anslag ut fra settene (samme regel som øktloggeren)
+SET_TIMED_TYPES = ("fingerbrett", "styrke")
+
+
+def minutes_from_sets(exercises: list[dict]) -> int:
+    """10 min oppvarming + ca. 3 min per sett (sett + pause)."""
+    return 10 + 3 * sum(e.get("sets") or 1 for e in exercises)
+
+
 def save_session(session: dict, raw_text: str | None = None) -> int:
     """Lagrer en økt med øvelser i én transaksjon. Returnerer ny id."""
     if session.get("type") != "klatring" and session.get("rpe"):
         session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
+    if not session.get("duration_min") and session.get("type") in SET_TIMED_TYPES and session.get("exercises"):
+        session = {**session, "duration_min": minutes_from_sets(session["exercises"])}
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,

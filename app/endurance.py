@@ -10,7 +10,8 @@ from datetime import date, timedelta
 from . import db
 
 ENDURANCE_TYPES = ("løping", "fjelltur", "ski")
-DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15, "styrke": 60, "fingerbrett": 30}
+DEFAULT_MINUTES = {"løping": 45, "fjelltur": 180, "ski": 120, "mobilitet": 15, "styrke": 60, "fingerbrett": 30,
+                   "vedlikehold": 10}
 
 
 def _minutes(s: dict) -> int:
