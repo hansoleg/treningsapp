@@ -1,7 +1,8 @@
 """Aktivitet: tid per uke for hver aktivitet (Strava-aktig graf), og statistikk for året og totalt.
 
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
-buldring er slått sammen til klatring. Grader vises ikke her (ruter logges i 8a.nu).
+buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med,
+men som egen økt bare når den varte mer enn FINGER_SESSION_MIN minutter. Grader vises ikke her (ruter logges i 8a.nu).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
 
@@ -20,6 +21,9 @@ ACTIVITIES = {
 }
 
 
+FINGER_SESSION_MIN = 30
+
+
 def _all_sessions() -> list[dict]:
     with db.connect() as conn:
         return [dict(r) for r in conn.execute(
@@ -33,8 +37,13 @@ def _minutes(s: dict) -> int:
     return s["duration_min"] or endurance.DEFAULT_MINUTES.get(s["type"], 60)
 
 
-def _totals(sessions: list[dict]) -> dict:
-    return {"sessions": len(sessions), "minutes": sum(_minutes(s) for s in sessions),
+def _counts_as_session(s: dict, key: str) -> bool:
+    # I klatring telles korte fingerbrettøkter bare som tid, ikke som en egen økt
+    return not (key == "klatring" and s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
+
+
+def _totals(sessions: list[dict], key: str = "") -> dict:
+    return {"sessions": sum(_counts_as_session(s, key) for s in sessions), "minutes": sum(_minutes(s) for s in sessions),
             "km": round(sum(s["distance_km"] or 0 for s in sessions), 1),
             "elevation_m": sum(s["elevation_m"] or 0 for s in sessions)}
 
@@ -48,7 +57,8 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
     groups = [("totalt", "Totalt", rows, False)] if rows else []
-    groups += [(key, title, [s for s in rows if s["type"] == type_], distance)
+    groups += [(key, title, [s for s in rows if s["type"] == type_
+                             or (key == "klatring" and s["type"] == "fingerbrett")], distance)
                for key, (title, type_, distance) in ACTIVITIES.items()]
     for key, title, sessions, distance in groups:
         if not sessions:
@@ -58,15 +68,15 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
             start = (first + timedelta(weeks=i)).isoformat()
             end = (first + timedelta(weeks=i, days=6)).isoformat()
             week_rows.append({"week_start": start,
-                              **_totals([s for s in sessions if start <= s["date"] <= end])})
-        recent = _totals([s for s in sessions if avg_start <= s["date"] < monday.isoformat()])
+                              **_totals([s for s in sessions if start <= s["date"] <= end], key)})
+        recent = _totals([s for s in sessions if avg_start <= s["date"] < monday.isoformat()], key)
         result.append({
             "key": key, "title": title, "distance": distance,
             "weeks": week_rows,
             "average": {"weeks": avg_weeks, "sessions": round(recent["sessions"] / avg_weeks, 1),
                         "minutes": round(recent["minutes"] / avg_weeks), "km": round(recent["km"] / avg_weeks, 1),
                         "elevation_m": round(recent["elevation_m"] / avg_weeks)},
-            "year": _totals([s for s in sessions if s["date"] >= year_start]),
-            "all": {**_totals(sessions), "since": sessions[0]["date"]},
+            "year": _totals([s for s in sessions if s["date"] >= year_start], key),
+            "all": {**_totals(sessions, key), "since": sessions[0]["date"]},
         })
     return result
