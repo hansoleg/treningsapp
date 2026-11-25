@@ -301,7 +301,8 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .c-strength { fill: #c25b72; background: #c25b72; }
 
 /* Aktivitetsboksen (Strava-aktig). --c = aktivitetens farge */
-.act-klatring { --c: #2e6b57; } .act-løping { --c: #d0702a; }
+.act-totalt { --c: #4a4d48; } .act-klatring { --c: #2e6b57; } .act-løping { --c: #d0702a; }
+@media (prefers-color-scheme: dark) { .act-totalt { --c: #c9cbc4; } }
 .act-fjelltur { --c: #7a8f3a; } .act-ski { --c: #3f8fb0; } .act-styrke { --c: #c25b72; } .act-mobilitet { --c: #8a7bbd; }
 .act-chips { display: flex; gap: 8px; overflow-x: auto; margin: -2px -16px 14px; padding: 2px 0 2px 16px; scrollbar-width: none; }
 .act-chips::-webkit-scrollbar { display: none; }
@@ -605,8 +606,11 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 
 /* Øktloggeren: type øverst, stoppeklokke (fingerbrett), kommentarer per øvelse */
 .wo-type { flex: 1; font-weight: 700; font-size: 1.15rem; padding: 4px 0; }
-.wo-clock { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.15rem; color: var(--accent);
-  background: var(--accent-soft); padding: 4px 12px; border-radius: 99px; }
+/* Stor nok til å leses med telefonen et stykke unna; blir stående øverst når du scroller */
+.wo-clock { position: sticky; top: 0; z-index: 2; text-align: center; font-variant-numeric: tabular-nums;
+  font-weight: 700; font-size: 4.2rem; line-height: 1; letter-spacing: -0.02em; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg)); padding: 16px 12px; border-radius: 20px;
+  margin: 4px 0 12px; }
 .wo-last-note { font-size: 0.86rem; color: var(--muted); font-style: italic; margin-top: 2px; }
 .wo-last-note .meta { font-style: normal; }
 .wo-ex-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
@@ -630,3 +634,14 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .grade-chip:active { transform: scale(0.95); background: var(--accent-soft); }
+
+/* Ruter på rad: en strek binder dem sammen */
+.wo-route.chained { border-top-color: transparent; padding-left: 12px; position: relative; }
+.wo-route.chained::before { content: ""; position: absolute; left: 2px; top: -10px; bottom: 50%; width: 2px;
+  background: var(--accent); border-radius: 2px; }
+.chain-label { font-size: 0.75rem; font-weight: 600; color: var(--accent); margin-left: 8px; }
+.wo-chain { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1px solid var(--border); background: none; color: var(--muted); }
+.wo-chain svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.wo-chain.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.wo-chain-hint { margin: 6px 0 0; }

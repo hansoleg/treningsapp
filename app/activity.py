@@ -40,15 +40,17 @@ def _totals(sessions: list[dict]) -> dict:
 
 
 def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
-    """Aktivitetene som har minst én økt, med uker (eldste først) og statistikk."""
+    """Totalt (alle økter), og så aktivitetene som har minst én økt, med uker (eldste først) og statistikk."""
     rows = _all_sessions()
     monday = today - timedelta(days=today.weekday())
     first = monday - timedelta(weeks=weeks - 1)
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    for key, (title, type_, distance) in ACTIVITIES.items():
-        sessions = [s for s in rows if s["type"] == type_]
+    groups = [("totalt", "Totalt", rows, False)] if rows else []
+    groups += [(key, title, [s for s in rows if s["type"] == type_], distance)
+               for key, (title, type_, distance) in ACTIVITIES.items()]
+    for key, title, sessions, distance in groups:
         if not sessions:
             continue
         week_rows = []

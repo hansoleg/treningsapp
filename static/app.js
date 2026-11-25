@@ -811,9 +811,9 @@ function workoutMinutes() {
 // Settene fra siste dag øvelsen ble gjort, og siste kommentar du skrev på øvelsen
 async function lastTime(name) {
   const { history } = await api(`/api/progress?name=${encodeURIComponent(name)}`);
-  const noted = [...history].reverse().find((h) => h.notes);
-  return { last: history.length ? history.filter((h) => h.date === history.at(-1).date) : [],
-           note: noted ? { date: noted.date, text: noted.notes } : null };
+  const last = history.length ? history.filter((h) => h.date === history.at(-1).date) : [];
+  const noted = last.find((h) => h.notes); // bare kommentaren fra forrige gang, ikke eldre
+  return { last, note: noted ? { date: noted.date, text: noted.notes } : null };
 }
 
 async function makeExercise(name, type) {
@@ -866,8 +866,8 @@ function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode ===
 
 // Øverst i loggeren: hva slags økt (navnet settes når økta lagres), og stoppeklokke på fingerbrett
 function workoutHead() {
-  return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span>
-    ${workout.type === "fingerbrett" ? `<span class="wo-clock" id="wo-clock">${clockText()}</span>` : ""}</div>`;
+  return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span></div>
+    ${workout.type === "fingerbrett" ? `<div class="wo-clock" id="wo-clock">${clockText()}</div>` : ""}`;
 }
 
 function clockText() {
@@ -940,11 +940,14 @@ function climbWorkoutHtml() {
       `<button type="button" class="act-chip${f === w.focus ? " on" : ""}" data-wo-focus="${f}">${f.charAt(0).toUpperCase() + f.slice(1)}</button>`).join("")}</div>
     <div class="card wo-routes">
       <div class="wo-ex-head"><span class="wo-name">${tau ? "Ruter" : "Problemer"}</span><span class="meta">${w.routes.length || ""}</span></div>
-      ${w.routes.map((r, i) => `<div class="wo-route" data-route="${i}">
-        <span class="wo-route-grade">${gradeChip(r.grade)}</span>
+      ${w.routes.map((r, i) => `<div class="wo-route${r.chain ? " chained" : ""}${w.routes[i + 1]?.chain ? " chain-start" : ""}" data-route="${i}">
+        <span class="wo-route-grade">${gradeChip(r.grade)}${r.chain ? `<span class="chain-label">på rad</span>` : ""}</span>
+        ${i ? `<button type="button" class="wo-chain ${r.chain ? "on" : ""}" data-wo-chain aria-pressed="${!!r.chain}"
+          aria-label="På rad med forrige" title="På rad med forrige"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
         <button type="button" class="wo-top ${r.topped ? "on" : ""}" data-wo-top>${r.topped ? "Toppet ✓" : "Ikke toppet"}</button>
         <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern">✕</button></div>`).join("")
         || `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`}
+      ${w.routes.length > 1 ? `<p class="meta wo-chain-hint">Trykk på lenken for ${tau ? "ruter" : "problemer"} du gjorde på rad uten pause.</p>` : ""}
       <div class="wo-grades">${grades.map((g) =>
         `<button type="button" class="grade-chip" data-wo-grade="${esc(g)}">${gradeChip(g)}</button>`).join("")}</div>
     </div>
@@ -1018,11 +1021,18 @@ async function finishClimb() {
   const w = workout, tau = w.discipline === "tau";
   try {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
-    const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade, notes: r.topped ? "toppet" : "ikke toppet" }));
+    const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
+      notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "klatring", title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
-    const routes = w.routes.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}`).join(", ");
+    // Ruter på rad skrives som én gruppe: [6c ✓ → 6c+ ✓] på rad
+    const groups = [];
+    w.routes.forEach((r) => (r.chain && groups.length ? groups.at(-1).push(r) : groups.push([r])));
+    const routes = groups.map((g) => {
+      const t = g.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}`).join(" → ");
+      return g.length > 1 ? `[${t}] ${g.length} på rad` : t;
+    }).join(", ");
     setCoachNote([coachNote(), `Brukeren førte selv denne klatreøkta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${w.rpe ?? "ikke satt"} – `
       + `${w.routes.length} ${tau ? "ruter" : "problemer"}${routes ? ` (${routes})` : ""}${w.notes.trim() ? `. Kommentar: ${w.notes.trim()}` : ""}.`].join("\n").trim());
@@ -1094,13 +1104,18 @@ $("#sheet-body").addEventListener("click", (e) => {
     workout.focus = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
   } else if (grade) {
     workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
+  } else if (route && e.target.closest("[data-wo-chain]")) {
+    const r = workout.routes[route.dataset.route];
+    r.chain = !r.chain;
   } else if (route && e.target.closest("[data-wo-top]")) {
     const r = workout.routes[route.dataset.route];
     r.topped = !r.topped;
   } else if (route && e.target.closest("[data-wo-route-remove]")) {
-    workout.routes.splice(Number(route.dataset.route), 1);
+    const i = Number(route.dataset.route);
+    workout.routes.splice(i, 1);
+    if (i === 0 && workout.routes[0]) workout.routes[0].chain = false; // første kan ikke være «på rad»
   }
-  if (disc || focus || grade || (route && e.target.closest("[data-wo-top], [data-wo-route-remove]"))) {
+  if (disc || focus || grade || (route && e.target.closest("[data-wo-top], [data-wo-route-remove], [data-wo-chain]"))) {
     saveWorkout();
     return rerenderWorkout();
   }
