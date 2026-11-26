@@ -1867,7 +1867,7 @@ function climbingCards(c) {
 // ofte per uke – vekta følges per øvelse og i testene. Kortet vises når minst én av dem er logget.
 let fingerData = null;
 let fingerKind = "total";
-const FINGER_TARGET = 5; // økter i uka som belaster fingrene: fra ca. 5–7 svarer senene best (Torr/Baar)
+const FINGER_TARGET = 6; // mål: 6–8 økter i uka som belaster fingrene (senene svarer best på hyppig belastning)
 const FINGER_KINDS = {
   total: { label: "Totalt", count: (w) => w.finger_total_count, n: (s) => s.finger_total, last: (s) => s.finger_total_last,
            unit: ["økt", "økter"] },
@@ -1889,7 +1889,7 @@ function fingerInner() {
         ${fingerKind === "total" ? `<span class="meta">${num(Math.round((n / 4) * 10) / 10)} per uke</span>` : ""}</div>
       <div class="meta load-status">${fingerKind === "total" ? "Klatring, fingerbrett og no hangs"
         : k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
-      ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–7 økter i uka for senene`)
+      ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–8 økter i uka`)
         : loadBars(e.weeks, k.count, null, true)}
     </div>`;
 }

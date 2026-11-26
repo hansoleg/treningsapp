@@ -97,5 +97,5 @@ def summary_text(today: date) -> str:
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
     return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} økter." \
-        + f" Fingerøkter totalt (klatring + fingerbrett + no hangs, mål for senene ca. 5–7 i uka): {s['finger_total']} " \
+        + f" Fingerøkter totalt (klatring + fingerbrett + no hangs, brukerens mål 6–8 i uka): {s['finger_total']} " \
         + f"siste {s['days']} dager (snitt {s['finger_total'] * 7 / s['days']:.1f} per uke)."
