@@ -1744,7 +1744,7 @@ function niceTop(max, integer) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-function loadBars(weeks, valueOf, avg, integer = false) {
+function loadBars(weeks, valueOf, avg, integer = false, avgLabel = "snitt per uke siste 4 uker") {
   const W = 320, H = 130, B = 18, T = 8, L = 34;
   const top = niceTop(Math.max(1, avg || 0, ...weeks.map(valueOf)), integer);
   const slot = (W - L) / weeks.length, bw = slot * 0.6;
@@ -1762,7 +1762,7 @@ function loadBars(weeks, valueOf, avg, integer = false) {
   // Snittlinja forklares under grafen, så merket aldri kolliderer med søylene
   const avgLine = avg ? `<line class="load-avg" x1="${L}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/>` : "";
   return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Per uke">${axis}${bars}${avgLine}</svg>`
-    + (avg ? `<div class="load-legend"><svg viewBox="0 0 18 4"><line class="load-avg" x1="0" x2="18" y1="2" y2="2"/></svg>snitt per uke siste 4 uker</div>` : "");
+    + (avg ? `<div class="load-legend"><svg viewBox="0 0 18 4"><line class="load-avg" x1="0" x2="18" y1="2" y2="2"/></svg>${esc(avgLabel)}</div>` : "");
 }
 
 function loadInner() {
@@ -1866,12 +1866,15 @@ function climbingCards(c) {
 // Fingre: fingerbrett (lifts, max hangs) og no hangs, to grafer du bytter mellom. Begge viser hvor
 // ofte per uke – vekta følges per øvelse og i testene. Kortet vises når minst én av dem er logget.
 let fingerData = null;
-let fingerKind = "board";
+let fingerKind = "total";
+const FINGER_TARGET = 5; // økter i uka som belaster fingrene: fra ca. 5–7 svarer senene best (Torr/Baar)
 const FINGER_KINDS = {
+  total: { label: "Totalt", count: (w) => w.finger_total_count, n: (s) => s.finger_total, last: (s) => s.finger_total_last,
+           unit: ["økt", "økter"] },
   board: { label: "Fingerbrett", count: (w) => w.finger_count, n: (s) => s.finger_sessions, last: (s) => s.finger_last,
            unit: ["økt", "økter"] },
   nohang: { label: "No hangs", count: (w) => w.maintenance_count, n: (s) => s.maintenance_count, last: (s) => s.maintenance_last,
-            unit: ["gang", "ganger"] },
+            unit: ["økt", "økter"] },
 };
 
 function fingerInner() {
@@ -1882,19 +1885,22 @@ function fingerInner() {
     <div class="finger-${fingerKind}">
       <div class="meta">Siste 4 uker</div>
       <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
-        ${fingerKind === "board" && s.finger_min ? `<span class="meta">${hours(s.finger_min)}</span>` : ""}</div>
-      <div class="meta load-status">${k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
-      ${loadBars(e.weeks, k.count, null, true)}
+        ${fingerKind === "board" && s.finger_min ? `<span class="meta">${hours(s.finger_min)}</span>` : ""}
+        ${fingerKind === "total" ? `<span class="meta">${num(Math.round((n / 4) * 10) / 10)} per uke</span>` : ""}</div>
+      <div class="meta load-status">${fingerKind === "total" ? "Klatring, fingerbrett og no hangs"
+        : k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
+      ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–7 økter i uka for senene`)
+        : loadBars(e.weeks, k.count, null, true)}
     </div>`;
 }
 
 function enduranceCards(e) {
   const s = e.summary;
-  const has = s.finger_sessions || s.maintenance_count || e.weeks.some((w) => w.finger_count || w.maintenance_count);
+  const has = s.finger_total || e.weeks.some((w) => w.finger_total_count);
   if (!has) return "";
   fingerData = e;
-  // Velg den som er i bruk hvis bare én av dem har økter
-  if (!e.weeks.some((w) => FINGER_KINDS[fingerKind].count(w))) fingerKind = fingerKind === "board" ? "nohang" : "board";
+  // Har det valgte ingen økter (fingerbrett eller no hangs), vis totalen
+  if (!e.weeks.some((w) => FINGER_KINDS[fingerKind].count(w))) fingerKind = "total";
   return `<div class="card" id="finger-card">${fingerInner()}</div>`;
 }
 

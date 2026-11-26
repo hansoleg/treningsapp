@@ -28,6 +28,10 @@ def _sessions(start: date, end: date, types) -> list[dict]:
     return [s for s in rows if s["type"] in types]
 
 
+# Alle økter som belaster fingrene (sener og ringbånd svarer på hvor ofte de belastes: mål ca. 5–7 i uka)
+FINGER_LOAD_TYPES = ("klatring", "fingerbrett", "vedlikehold")
+
+
 def overview(today: date, weeks: int = 8) -> dict:
     monday = today - timedelta(days=today.weekday())
     first = monday - timedelta(weeks=weeks - 1)
@@ -36,6 +40,7 @@ def overview(today: date, weeks: int = 8) -> dict:
     maintenance = _sessions(first, today, ("vedlikehold",))
     strength = _sessions(first, today, ("styrke",))
     finger = _sessions(first, today, ("fingerbrett",))
+    finger_all = _sessions(first, today, FINGER_LOAD_TYPES)
 
     week_rows = []
     for i in range(weeks):
@@ -54,6 +59,7 @@ def overview(today: date, weeks: int = 8) -> dict:
             "maintenance_count": sum(1 for s in maintenance if start.isoformat() <= s["date"] <= end),
             "strength_min": sum(_minutes(s) for s in strength if start.isoformat() <= s["date"] <= end),
             "finger_count": sum(1 for s in finger if start.isoformat() <= s["date"] <= end),
+            "finger_total_count": sum(1 for s in finger_all if start.isoformat() <= s["date"] <= end),
         })
     return {"weeks": week_rows, "summary": summary(today)}
 
@@ -65,6 +71,7 @@ def summary(today: date, days: int = 28) -> dict:
     maintenance = _sessions(start, today, ("vedlikehold",))
     strength = _sessions(start, today, ("styrke",))
     finger = _sessions(start, today, ("fingerbrett",))
+    finger_all = _sessions(start, today, FINGER_LOAD_TYPES)
     minutes = {"rolig": 0, "moderat": 0, "hard": 0}
     for s in endurance:
         minutes[_intensity(s)] += _minutes(s)
@@ -76,6 +83,7 @@ def summary(today: date, days: int = 28) -> dict:
             "strength_sessions": len(strength), "strength_min": sum(_minutes(s) for s in strength),
             "finger_sessions": len(finger), "finger_min": sum(_minutes(s) for s in finger),
             "finger_last": finger[-1]["date"] if finger else None,
+            "finger_total": len(finger_all), "finger_total_last": finger_all[-1]["date"] if finger_all else None,
             "maintenance_last": maintenance[-1]["date"] if maintenance else None}
 
 
@@ -88,4 +96,6 @@ def summary_text(today: date) -> str:
                  f"hard {hours(s['minutes']['hard'])}), "
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
-    return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} ganger."
+    return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} økter." \
+        + f" Fingerøkter totalt (klatring + fingerbrett + no hangs, mål for senene ca. 5–7 i uka): {s['finger_total']} " \
+        + f"siste {s['days']} dager (snitt {s['finger_total'] * 7 / s['days']:.1f} per uke)."

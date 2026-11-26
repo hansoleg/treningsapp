@@ -16,7 +16,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, load, nohang, planning  # noqa: E402
+from app import activity, chat, db, endurance, load, nohang, planning  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -75,6 +75,16 @@ class TestActivity(Base):
         self.session("2026-11-24", "fingerbrett", 20)
         w = self.week("totalt")
         self.assertEqual((w["sessions"], w["minutes"]), (2, 60))
+
+
+class TestFingerSessions(Base):
+    def test_total_counts_climbing_board_and_no_hangs(self):
+        for d, t in [("2026-11-23", "klatring"), ("2026-11-24", "vedlikehold"), ("2026-11-24", "fingerbrett"),
+                     ("2026-11-25", "løping"), ("2026-11-25", "styrke")]:
+            self.session(d, t, 30)
+        week = endurance.overview(TODAY)["weeks"][-1]
+        self.assertEqual(week["finger_total_count"], 3)
+        self.assertEqual(endurance.summary(TODAY)["finger_total"], 3)
 
 
 class TestLoad(Base):
