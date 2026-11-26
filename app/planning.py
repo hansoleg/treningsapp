@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from . import db
 
 WEEKDAYS = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
-LIGHT_TYPES = {"mobilitet", "vedlikehold"}  # teller ikke mot hviledag
+LIGHT_TYPES = {"mobilitet"}  # teller ikke mot hviledag (no hangs gjør det: én dag i uka helt uten fingerbelastning)
 FINGER_CLIMB = re.compile(r"prosjekt|brett|moon|kilter|tension|hard|utholdenhet|4x4|pump", re.IGNORECASE)
 HARD_RUN = re.compile(r"intervall|motbakke|terskel|hard", re.IGNORECASE)
 
@@ -53,7 +53,7 @@ def check_week(week_start: str) -> list[str]:
         if whole_week and any(not p["date"] for p in db.plan_for_week(week_start)):
             problems.append(f"Hele uka er klatreturen {trip['name']} – fjern «når som helst»-punktene.")
 
-    # 1) Minst én hviledag i uka (bare lett mobilitet/no hangs teller som hvile)
+    # 1) Minst én hviledag i uka (bare lett mobilitet teller som hvile; no hangs er fingerbelastning)
     if all(any(p["type"] not in LIGHT_TYPES for p in by_day.get(d, [])) for d in week_days):
         problems.append(f"Uka {week_start} har ingen hviledag – legg inn minst én.")
 

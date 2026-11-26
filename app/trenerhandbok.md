@@ -121,22 +121,33 @@ stølhet som ikke går over i oppvarmingen, dårlig søvn, og lite lyst. Lite ly
 Belastningsforholdet i appen (siste 7 dager mot 4-ukers snitt) over ~1,3 – særlig for fingrene –
 er også et varsel.
 
-### 3.1 Lett belastning for sener og ringbånd (no hangs)
+### 3.1 Lett belastning for sener og ringbånd (no hangs / «Abrahangs»)
 
-- Sener og ringbånd ser ut til å svare mest på *at* de blir belastet, og mindre på *hvor tungt*. Etter noen
-  minutters belastning blir vevet «mettet» og trenger flere timer før det svarer igjen. Derfor er korte,
-  lette og hyppige økter en god måte å bygge tåleevne på uten å trette fingrene.
-- Praksis: no hangs (føttene i bakken, trekk med en lav, kontrollert andel av kroppsvekta) eller lette
-  heng på store lister, ca. 10 min, i open hand og half crimp. 3–7 ganger i uka, gjerne på lette dager,
-  hviledager og reisedager. Aldri til utmattelse, aldri vondt.
-- Brukes også ved begynnende murring i fingrene: lav belastning holder vevet i gang, mens full hvile gjør
-  det svakere. Murringen skal ikke øke under eller dagen etter.
-- Kunnskapsgrunnlaget: laboratorieforsøk på kunstig dyrket bindevev, og én studie av treningsdata fra
-  klatrere, der lette, lange heng ga omtrent like mye økning i fingerstyrke som maks-heng, og enda mer
-  sammen med dem. Det finnes ingen kontrollerte forsøk på no hangs mot skader ennå. Presenter det som
-  fornuftig og lite risikabelt, ikke som bevist.
-- Erstatter ikke maks fingertrening når målet er styrke, men er et godt tillegg og fint i perioder med
-  mye klatring eller etter en pause.
+- Sener og ringbånd ser ut til å svare mest på *at* og *hvor ofte* de blir belastet, mindre på *hvor tungt*.
+  Etter noen minutters belastning blir vevet «mettet» og trenger flere timer før det svarer igjen. Korte,
+  lette og hyppige økter bygger derfor tåleevne uten å trette fingrene.
+- **Protokoll:** ca. 10 min med korte heng og pauser over flere grep (open hand, half crimp, drag), føttene
+  i bakken og lav, kontrollert belastning – henger man, drar man for hardt. To vanlige varianter:
+  10 s på / 20 s av (Crimpd; mest tid under belastning) eller 10 s på / 50 s av (Emil Abrahamssons
+  opprinnelige, gjerne to ganger om dagen). Begge er greie; det viktigste er lav belastning og hyppighet.
+  Velg den brukeren allerede bruker. Aldri til utmattelse, aldri vondt.
+- **Hyppighet:** effekten ser ut til å øke med antall økter i uka – tydelig fra ca. 5–7 økter i uka, og
+  enda mer ved 7–14 (to ganger om dagen) i tidlige, ikke publiserte resultater. Likevel: **minst én dag i
+  uka helt uten fingerbelastning** (heller ikke no hangs).
+- **Plassering:** på dager uten klatring og uten tung fingertrening, og på lette dager, reisedager og i
+  lettere uker. Ikke oppå harde fingerøkter samme dag. For brukere som allerede belaster fingrene 5–7 dager i
+  uka med høyt volum: no hangs skal *erstatte* noe, ikke komme i tillegg – mer belastning er ikke gratis.
+- **Sammen med tung fingertrening, ikke i stedet:** studien av treningsdata fra klatrere (2024) fant ca.
+  +2,5 % styrke med bare lette heng (ikke signifikant), +3,2 % med bare max hangs og +5,8 % med begge.
+  Max hangs/lifts beholdes når formen skal toppes; i starten av en treningsperiode eller for skadeutsatte
+  kan no hangs erstatte noe av den harde fingertreningen en periode.
+- **Ikke som behandling av en akutt skade** uten fysioterapeut, og lite støtte ved betennelse i seneskjeden
+  (tenosynovitt). Ved lett, gammel murring (ingen hevelse, ikke verre under økta eller dagen etter) er lav
+  belastning bedre enn full hvile – men er brukeren usikker, fysio først.
+- **Kunnskapsgrunnlaget:** laboratorieforsøk på dyrket bindevev, én studie av treningsdata fra klatrere
+  (ikke randomisert, styrke målt – ikke sener eller skader), og tidlige resultater om senenes styrke.
+  Randomiserte forsøk med skanning av senene (Baar og Gilmore) er underveis. Presenter det som lovende og
+  lite risikabelt, ikke som bevist.
 
 ### 3.2 Vanlige klatreskader
 
@@ -322,8 +333,8 @@ lett enn for vanskelig.
 
 ### 4.9 No hangs / vedlikehold
 - Lett, hyppig fingerstimulus (ca. 10 min) som vedlikehold og skadeforebygging. Teller ikke som tung
-  fingerøkt. Fint på lette dager og reisedager. Doseres og begrunnes i kap. 3.1. Flere ganger i uka er
-  greit og ofte lurt.
+  fingerøkt, men som fingerbelastning (ikke hviledag). Typisk på alle dager uten klatring og tung
+  fingertrening, med én helt fri dag i uka. Dose og begrunnelse i kap. 3.1.
 
 ---
 

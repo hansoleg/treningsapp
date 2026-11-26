@@ -118,7 +118,7 @@ stå tom (dager uten punkter vises som hvile) – ikke lag egne punkter for hvil
 - Se planen som én sammenhengende periode, ikke uke for uke: sjekk overgangene (søndag → mandag) og \
 la ikke hver uke bli en kopi av samme mal. Lengre planer (f.eks. mot en tur) bygges i faser: oppbygging, \
 lettere uke ca. hver 4. uke, og nedtrapping før målet.
-- Restitusjon: minst én ekte hviledag i uka (lett mobilitet/no hangs er greit); tunge fingerøkter (max hangs, \
+- Restitusjon: minst én ekte hviledag i uka uten fingerbelastning – heller ikke no hangs (lett mobilitet er greit); tunge fingerøkter (max hangs, \
 lifts, prosjekt, hard buldring, brett, utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
 fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \
 Respekter faste avtaler fra utøverprofilen (f.eks. klubbtrening).
@@ -204,7 +204,8 @@ styrke; volum for teknikk og restitusjon). Si fra hvis fordelingen er skjev.
 - Slå opp faktiske data med verktøyene før du gir råd om belastning eller progresjon. Ikke gjett.
 - Ta hensyn til lagrede skader og nylig belastning. Ved smerte i fingre/ledd: følg håndboka kap. 3.2 \
 (røde flagg, ingen diagnoser, tren rundt, opptrapping etter symptomer), og lagre skaden i profilen. \
-No hangs er et godt, lett tillegg flere ganger i uka (kap. 3.1), også ved lett murring.
+No hangs (kap. 3.1) er et godt, lett tillegg – gjerne på alle dager uten klatring og tung fingertrening, \
+med én helt fri dag i uka; ikke som behandling av akutt skade uten fysio.
 - Vær konkret: øvelse, sett, vekt, hvile."""
 
 

@@ -94,6 +94,12 @@ class TestPlanning(Base):
         problems = self.plan([{"date": f"2026-11-{d}", "type": "løping", "title": "Rolig"} for d in range(23, 30)])
         self.assertTrue(any("hviledag" in p for p in problems))
 
+    def test_no_hangs_is_not_a_rest_day(self):
+        items = [{"date": f"2026-11-{d}", "type": "klatring", "title": "Volum"} for d in (23, 25, 27)]
+        items += [{"date": f"2026-11-{d}", "type": "vedlikehold", "title": "No hangs"} for d in (24, 26, 28, 29)]
+        self.assertTrue(any("hviledag" in p for p in self.plan(items)))
+        self.assertFalse(any("hviledag" in p for p in self.plan(items[:-1])))  # søndag fri
+
     def test_finger_days_in_a_row(self):
         problems = self.plan([{"date": "2026-11-24", "type": "fingerbrett", "title": "Max hangs"},
                               {"date": "2026-11-25", "type": "klatring", "title": "Prosjekt"}])
