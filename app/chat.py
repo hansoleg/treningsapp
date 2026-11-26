@@ -115,9 +115,9 @@ i styrker_svakheter.
 skader og rammer, og foreslå en test når nivået i noe viktig er ukjent.
 
 Planlegging (dagplan for uka):
-- Brukeren vil ha en plan dag for dag: legg punktene på dager (date). Du kan bruke date = null ("når som \
-helst denne uka") når det er hensiktsmessig – f.eks. lette eller fleksible økter (mobilitet, no hangs), \
-væravhengige turer ute, eller når rekkefølgen ikke betyr noe. Planlegg hviledager ved å la dagen \
+- Brukeren vil ha en plan dag for dag: legg alle punktene på en dag (date). Fleksible økter (mobilitet, \
+væravhengige turer ute) legges på den mest sannsynlige dagen; skriv gjerne i details at den kan flyttes – \
+brukeren kan dra den til en annen dag selv. Planlegg hviledager ved å la dagen \
 stå tom (dager uten punkter vises som hvile) – ikke lag egne punkter for hvile.
 - Se planen som én sammenhengende periode, ikke uke for uke: sjekk overgangene (søndag → mandag) og \
 la ikke hver uke bli en kopi av samme mal. Lengre planer (f.eks. mot en tur) bygges i faser: oppbygging, \
@@ -186,7 +186,7 @@ endres, og foreslå neste steg.
 Klatreturer:
 - Når brukeren forteller om en klatretur (sted og datoer), lagre den med set_trip. På turen lages det ingen \
 plan: brukeren gjør det vær og energi tillater, og planen viser bare stedet. Legg aldri punkter på turdager \
-(heller ikke «når som helst» i uker som er helt på tur).
+.
 - Brukeren logger trening på turen som vanlig – logg det hen forteller.
 - Før turen: bygg mot den etter håndboka (kap. 5.3 klatretur): formtopp og nedtrapping, uthvilte fingre og hud \
 de siste dagene. Etter turen: lettere dager først (mange klatredager på kort tid), så tilbake i rytmen.
@@ -392,7 +392,7 @@ class PlannedExercise(BaseModel):
 
 
 class PlannedItem(BaseModel):
-    date: Optional[str] = Field(None, description="Planlagt dag YYYY-MM-DD, eller null = når som helst i uka")
+    date: str = Field(description="Planlagt dag YYYY-MM-DD (alle punkter skal ha en dag)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     type: ai.SessionType
     title: str = Field(description="Kort, f.eks. 'Max hangs + pull'")
     duration_min: Optional[int] = Field(None, description="Omtrentlig varighet for hele økta")

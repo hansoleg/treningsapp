@@ -275,6 +275,12 @@ def init_db() -> None:
         if "test_edge" in add_missing_columns(conn, "users", {"test_edge": "TEXT", "boulder_colors": "TEXT"}):
             conn.execute("UPDATE users SET test_edge = 'MX22' WHERE id = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
+        # «Når som helst denne uka» finnes ikke lenger: punkter uten dag legges på i dag (denne uka)
+        # eller mandagen i uka de hører til
+        conn.execute("""UPDATE plan_items SET date = CASE
+                            WHEN week_start <= date('now') AND date('now') <= date(week_start, '+6 days') THEN date('now')
+                            ELSE week_start END
+                        WHERE date IS NULL""")
         # Eldre fingerbrett-/styrkeøkter uten tid får anslaget ut fra settene (bare de som mangler tid)
         conn.execute("""UPDATE sessions SET duration_min = 10 + 3 * (
                             SELECT SUM(COALESCE(e.sets, 1)) FROM exercises e WHERE e.session_id = sessions.id)

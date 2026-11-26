@@ -5,6 +5,7 @@
 // Dataene (/api/…) hentes alltid fra serveren – appen viser plassholdere mens de lastes.
 
 const CACHE = "app-v1";
+// Når serveren svarer med en ny versjon, sendes «app-updated» til siden (se app.js).
 const SHELL = ["/", "/app.js", "/style.css", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 const WAIT_MS = 800; // så lenge vi venter på nettet før vi bruker kopien
 
@@ -25,12 +26,20 @@ self.addEventListener("fetch", (e) => {
     const cache = await caches.open(CACHE);
     const key = url.pathname === "/index.html" ? "/" : url.pathname;
     // Nettet hentes uansett, og en fersk versjon lagres til neste gang
+    const cachedNow = await cache.match(key);
     const network = fetch(e.request).then((res) => {
-      if (res.ok) cache.put(key, res.clone());
+      if (res.ok) {
+        cache.put(key, res.clone());
+        // Ny versjon av appen (annen ETag enn kopien): si fra, så siden kan laste seg på nytt
+        const was = cachedNow?.headers.get("etag"), now = res.headers.get("etag");
+        if (was && now && was !== now) {
+          self.clients.matchAll().then((list) => list.forEach((c) => c.postMessage("app-updated")));
+        }
+      }
       return res;
     });
     network.catch(() => {}); // feil håndteres under; unngår «uhåndtert feil» når kopien allerede er brukt
-    const cached = await cache.match(key);
+    const cached = cachedNow;
     if (!cached) return network;
     const timeout = new Promise((resolve) => setTimeout(() => resolve(null), WAIT_MS));
     try {

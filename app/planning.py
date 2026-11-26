@@ -49,9 +49,6 @@ def check_week(week_start: str) -> list[str]:
         if on_trip:
             problems.append(f"«{on_trip[0]['title']}» ligger i klatreturen {trip['name']} "
                             f"({trip['start_date']}–{trip['end_date']}) – ikke planlegg økter på turer.")
-        whole_week = trip["start_date"] <= week_days[0].isoformat() and trip["end_date"] >= week_days[-1].isoformat()
-        if whole_week and any(not p["date"] for p in db.plan_for_week(week_start)):
-            problems.append(f"Hele uka er klatreturen {trip['name']} – fjern «når som helst»-punktene.")
 
     # 1) Minst én hviledag i uka (bare lett mobilitet teller som hvile; no hangs er fingerbelastning)
     if all(any(p["type"] not in LIGHT_TYPES for p in by_day.get(d, [])) for d in week_days):

@@ -648,8 +648,6 @@ async function loadWeek() {
   }
 
   let html = `<div class="card diary plan-days">${days}</div>`;
-  const anytime = week.plan.filter((p) => !p.date && !p.done);
-  if (anytime.length) html += `<h3 class="sub">Når som helst denne uka</h3><div class="card" data-day="">${anytime.map(itemRow).join("")}</div>`;
   // Ingen plan-hint når resten av uka er klatretur (da skal det ikke være plan)
   const allTrip = [...Array(7).keys()].map((i) => isoDate(addDays(currentMonday, i))).filter((iso) => iso >= todayIso).every(tripOn);
   if (!week.plan.length && !allTrip) html += `<p class="hint">Ingen plan for denne uka. Be treneren om en, f.eks. «lag plan for uka».</p>`;
@@ -2757,7 +2755,19 @@ loadChat().then(maybeCheckin).then(maybeShowGuide).catch(() => {}); // ved 401 v
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !inviteToken) maybeCheckin(); });
 
 // PWA: registrer service worker
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+  // Kopien på telefonen brukes hvis serveren er treg; har den hentet en nyere versjon av appen i bakgrunnen,
+  // lastes appen på nytt når det ikke forstyrrer (ingenting skrives, arket er lukket), eller når den skjules.
+  let updateReady = false;
+  const reloadIfQuiet = (force = false) => {
+    if (updateReady && (force || (!input.value.trim() && !sending && $("#sheet").hidden))) location.reload();
+  };
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data === "app-updated") { updateReady = true; reloadIfQuiet(); }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) reloadIfQuiet(!sending && !input.value.trim()); });
+}
 
 // ---------- Målemodus (feilsøking av tastaturet på iPhone) ----------
 // Trykk 5 ganger raskt på overskriften for å slå av/på. Viser tallene iPhone faktisk gir,
