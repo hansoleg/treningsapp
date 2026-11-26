@@ -1235,7 +1235,9 @@ async function finishNohang() {
   const w = workout, v = NOHANG_VARIANTS[w.variant];
   const seq = nohangSequence(w.variant).slice(0, done);
   const exercises = groupRuns(seq).map(([g, n]) => ({ name: g, sets: n, duration_s: v.on }));
-  const minutes = Math.max(1, Math.round(nohangElapsed() / 60000));
+  // Med mobilitet deles tiden likt: halvparten no hangs, halvparten mobilitet (full økt: 10 + 10 min)
+  const total = Math.max(1, Math.round(nohangElapsed() / 60000));
+  const minutes = w.variant === "mobilitet" ? Math.max(1, Math.round(total / 2)) : total;
   try {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "vedlikehold", title: "No hangs", duration_min: minutes, rpe: 3, plan_item_id: w.planItemId, exercises }) });
@@ -1246,7 +1248,7 @@ async function finishNohang() {
       const used = [...new Set(Array.from({ length: pauses }, (_, k) => mob[k % mob.length]).filter(Boolean))];
       if (pauses) {
         const m = await api("/api/workout", { method: "POST", body: JSON.stringify({
-          type: "mobilitet", title: "Beinmobilitet", duration_min: Math.max(1, Math.round((pauses * v.off) / 60)), rpe: 2,
+          type: "mobilitet", title: "Beinmobilitet", duration_min: Math.max(1, total - minutes), rpe: 2,
           exercises: used.map((name) => ({ name })) }) });
         items.push({ kind: "session_saved", session: m.session });
         mobText = ` Pluss beinmobilitet i pausene (${used.join(", ")}), lagret som egen mobilitetsøkt.`;
