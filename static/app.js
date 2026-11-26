@@ -1015,13 +1015,13 @@ function hardestTopped() {
 }
 
 // ---------- No hangs: tidtaker ----------
-// 10 s heng / 20 s pause × 20 (vanlig) eller 10 s / 50 s × 10 med beinmobilitet i pausene. Grepene går på
+// 10 s heng / 20 s pause × 20 (vanlig) eller 10 s / 50 s × 20 med beinmobilitet i pausene (tar lengre tid). Grepene går på
 // rundgang etter brukerens oppsett (treneren kan endre det). Tiden regnes fra tidsstempler, så den stemmer
 // selv om telefonen låses en stund. Lyd ved start/slutt på hvert heng; skjermen holdes på mens økta går.
 
 const NOHANG_VARIANTS = {
   vanlig: { label: "Vanlig", on: 10, off: 20, reps: 20, desc: "10 s på · 20 s av · 20 heng" },
-  mobilitet: { label: "Med mobilitet", on: 10, off: 50, reps: 10, desc: "10 s på · 50 s av · 10 heng, beinmobilitet i pausene" },
+  mobilitet: { label: "Med mobilitet", on: 10, off: 50, reps: 20, desc: "10 s på · 50 s av · 20 heng (ca. 20 min), beinmobilitet i pausene" },
 };
 const NOHANG_PREP = 5; // nedtelling før første heng
 let nohangSetup = null, nohangTimer = null, nohangWake = null, nohangAudio = null, nohangLast = "";
@@ -1068,7 +1068,8 @@ function nohangHtml() {
           <strong>${v.label}</strong><span>${v.desc}</span></button>`).join("")}</div>
       <div class="card nh-grips"><div class="wo-label">Grep</div>
         ${groupRuns(nohangSequence(w.preferred)).map(([g, n]) => `<div class="nh-grip-row"><span>${esc(g)}</span><span class="meta">${n} ×</span></div>`).join("")}</div>
-      <p class="hint">Føttene i bakken, lav belastning – henger du, drar du for hardt. Lyd når hvert heng starter og slutter.</p>
+      <p class="hint">18–22 mm kant, føttene i bakken hele tiden, og så lett at du bare kjenner et lite drag i
+        underarmene. Minst 6 timer til klatring eller annen fingertrening. Lyd når hvert heng starter og slutter.</p>
       <button class="primary" data-nh-start>Start</button>
       <button class="link-btn wo-cancel" id="wo-cancel">Avbryt</button>
     </div>`;

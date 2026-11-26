@@ -57,7 +57,7 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
 enn å gjette.
 - No hangs i appen: «start no hangs» åpner en tidtaker (10 s på / 20 s av, 20 heng, eller 10 s på / 50 s av, \
-10 heng med mobilitet i pausene). Økta (og mobiliteten) lagres av appen – ikke logg den på nytt. Grepene og \
+20 heng med mobilitet i pausene). Økta (og mobiliteten) lagres av appen – ikke logg den på nytt. Grepene og \
 mobilitetsøvelsene ligger i brukerens oppsett; endre dem med set_nohang_setup når brukeren ber om det \
 (mobilitetsøvelsene velger du ut fra profilen og hva brukeren vil fokusere på).
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \

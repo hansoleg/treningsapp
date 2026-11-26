@@ -2,8 +2,8 @@
 
 Treneren kan endre oppsettet (set_nohang_setup). Uten eget oppsett brukes standarden under:
 fire fingre først og sist, tofingergrepene i midten når fingrene er varme. Antallet er for den vanlige
-varianten (10 s på / 20 s av, 20 heng); varianten med mobilitet (10 s på / 50 s av, 10 heng) bruker samme
-rekkefølge med halvparten av hengene.
+varianten (10 s på / 20 s av, 20 heng); varianten med mobilitet (10 s på / 50 s av) har like mange heng
+og tar bare lengre tid.
 """
 
 import json

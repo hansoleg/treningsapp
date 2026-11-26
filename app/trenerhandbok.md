@@ -130,18 +130,24 @@ er også et varsel.
   i bakken og lav, kontrollert belastning – henger man, drar man for hardt. To vanlige varianter:
   10 s på / 20 s av (Crimpd; mest tid under belastning) eller 10 s på / 50 s av (Emil Abrahamssons
   opprinnelige, gjerne to ganger om dagen). Begge er greie; det viktigste er lav belastning og hyppighet.
-  Velg den brukeren allerede bruker. Aldri til utmattelse, aldri vondt.
+  Velg den brukeren allerede bruker. Kant ca. 18–22 mm, og så lett at det bare kjennes et lite drag i
+  underarmene. Aldri til utmattelse, aldri vondt.
+- **6 timer:** vevet trenger ca. 6 timer før det svarer på ny belastning, så hold minst 6 timer mellom no hangs
+  og klatring eller annen fingertrening (f.eks. morgen og kveld), og mellom to no hangs-økter samme dag.
+  Økta skal være så lett at den ikke påvirker klatringen 6 timer senere.
+- **Oppkjøring før tur eller konkurranse:** start 4–6 uker før, gjerne med litt høyere (fortsatt lav)
+  belastning, sammen med vanlig tung fingertrening.
 - **Hyppighet:** effekten ser ut til å øke med antall økter i uka – tydelig fra ca. 5–7 økter i uka, og
   enda mer ved 7–14 (to ganger om dagen) i tidlige, ikke publiserte resultater. Likevel: **minst én dag i
   uka helt uten fingerbelastning** (heller ikke no hangs).
-- **Plassering:** på dager uten klatring og uten tung fingertrening, og på lette dager, reisedager og i
-  lettere uker. Ikke oppå harde fingerøkter samme dag. For brukere som allerede belaster fingrene 5–7 dager i
+- **Plassering:** helst på dager uten klatring og uten tung fingertrening, og på lette dager, reisedager og i
+  lettere uker; andre dager bare med minst 6 timer imellom. Ikke oppå harde fingerøkter samme dag. For brukere som allerede belaster fingrene 5–7 dager i
   uka med høyt volum: no hangs skal *erstatte* noe, ikke komme i tillegg – mer belastning er ikke gratis.
 - **Sammen med tung fingertrening, ikke i stedet:** studien av treningsdata fra klatrere (2024) fant ca.
   +2,5 % styrke med bare lette heng (ikke signifikant), +3,2 % med bare max hangs og +5,8 % med begge.
   Max hangs/lifts beholdes når formen skal toppes; i starten av en treningsperiode eller for skadeutsatte
   kan no hangs erstatte noe av den harde fingertreningen en periode.
-- **Ikke som behandling av en akutt skade** uten fysioterapeut, og lite støtte ved betennelse i seneskjeden
+- **Opptrening etter skade:** kan brukes med svært lav belastning, men ikke ved en akutt skade uten fysioterapeut, og lite støtte ved betennelse i seneskjeden
   (tenosynovitt). Ved lett, gammel murring (ingen hevelse, ikke verre under økta eller dagen etter) er lav
   belastning bedre enn full hvile – men er brukeren usikker, fysio først.
 - **Kunnskapsgrunnlaget:** laboratorieforsøk på dyrket bindevev, én studie av treningsdata fra klatrere
