@@ -544,7 +544,7 @@ def goal_delete(goal_id: int) -> dict:
 # ---------- Øktloggeren (styrke og fingerbrett, sett for sett underveis) ----------
 
 class WorkoutIn(BaseModel):
-    type: Literal["styrke", "fingerbrett", "klatring"]
+    type: Literal["styrke", "fingerbrett", "klatring", "vedlikehold", "mobilitet"]
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
     rpe: int | None = Field(None, ge=1, le=10)
@@ -560,7 +560,7 @@ class WorkoutIn(BaseModel):
 @app.post("/api/workout")
 def workout_save(req: WorkoutIn) -> dict:
     """Lagrer en økt ført i appen. Gir økta tilbake (som kortet i chatten), og om planen ble huket av."""
-    if req.type != "klatring" and not req.exercises:
+    if req.type in ("styrke", "fingerbrett") and not req.exercises:
         raise HTTPException(422, "Økta har ingen sett")
     data = {"date": datetime.now(chat.TZ).date().isoformat(), "type": req.type, "title": req.title.strip(),
             "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes,

@@ -653,3 +653,26 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 /* Økt gjort uten å stå i planen (vises i Gjøremål med ✓) */
 .plan-item.extra-done { cursor: default; }
 .plan-item.extra-done .details { margin-left: 30px; }
+
+/* No hangs: valg av variant og stor tidtaker som kan leses på avstand */
+.nh-variants { display: grid; gap: 8px; margin: 6px 0 12px; }
+.nh-variant { text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.nh-variant span { color: var(--muted); font-size: 0.86rem; }
+.nh-variant.on { border-color: var(--accent); background: var(--accent-soft); }
+.nh-grips { padding-top: 10px; padding-bottom: 10px; }
+.nh-grip-row { display: flex; justify-content: space-between; padding: 3px 0; }
+.nh-timer { text-align: center; border-radius: 24px; padding: 22px 16px 18px; margin: 4px 0 12px;
+  background: var(--card); border: 1px solid var(--border); transition: background 0.2s; }
+.nh-phase { font-size: 1.3rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.nh-num { font-size: 8.5rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.04em;
+  margin: 6px 0 4px; }
+.nh-rep { color: var(--muted); font-weight: 600; }
+.nh-grip { font-size: 1.5rem; font-weight: 700; margin-top: 10px; min-height: 1.9rem; }
+.nh-mob { font-size: 1.1rem; font-weight: 600; color: var(--alt); margin-top: 6px; min-height: 1.4rem; }
+.nh-bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 14px; overflow: hidden; }
+.nh-bar i { display: block; height: 100%; width: 0; background: currentColor; transition: width 0.2s linear; }
+.nh-heng { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+.nh-heng .nh-phase, .nh-heng .nh-rep { color: inherit; opacity: 0.85; }
+.nh-pause .nh-num, .nh-klar .nh-num { color: var(--accent); }
+.nh-timer.paused { opacity: 0.6; }

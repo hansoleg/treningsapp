@@ -243,7 +243,7 @@ function showDots() {
 function hideDots() { $("#dots")?.remove(); }
 
 // Snarveier i en tom samtale. «Start …» åpner øktloggeren direkte (se sendMessage).
-const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start no hangs", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
 
 // Samme snarveier som en smal rad over skrivefeltet når samtalen er i gang; borte mens du skriver
 function renderQuickRow() {
@@ -304,16 +304,17 @@ chatLog.addEventListener("click", async (e) => {
 // serveren sender "data: {...}"-linjer etter hvert som Claude skriver.
 async function sendMessage() {
   const text = input.value.trim();
-  if ((!text && !pendingImages.length) || sending) return;
+  if (!text && !pendingImages.length) return;
   // «start styrkeøkt», «start fingerbrett» …: åpner øktloggeren i stedet for å spørre treneren
-  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(styrke|fingerbrett|lifts?|heng|hangs?|klatr|buldr|tau|økt)/i);
+  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(no\s*-?\s*hangs?|abrahangs?|styrke|fingerbrett|lifts?|heng|hangs?|klatr|buldr|tau|økt)/i);
   if (start) {
     input.value = "";
     autosize();
     input.blur();
-    const type = /finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : /klatr|buldr|tau/i.test(start[1]) ? "klatring" : "styrke";
+    const type = /^no|abrahang/i.test(start[1]) ? "vedlikehold" : /finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : /klatr|buldr|tau/i.test(start[1]) ? "klatring" : "styrke";
     return startWorkout(type, null, /buldr/i.test(start[1]) ? "buldring" : null);
   }
+  if (sending) return; // «start …» virker også mens treneren svarer; vanlige meldinger venter
   const pics = pendingImages;
   input.value = "";
   pendingImages = [];
@@ -798,7 +799,7 @@ function openPlanItem(id) {
 // nettleseren til du trykker Ferdig, så den overlever at appen lukkes. Hengetid (f.eks. 7 s) tas
 // med fra forrige gang øvelsen ble logget. Treneren får beskjed med neste melding du sender.
 
-const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatring: "Klatreøkt" };
+const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatring: "Klatreøkt", vedlikehold: "No hangs" };
 const MAX_AUTO_SETS = 3; // ✓ på siste sett gir et nytt, til og med sett 3; flere med «+ Sett»
 // Klatreøkt: grader på tau (fransk) og typer per disiplin (samme som i climbing.py)
 const ROUTE_GRADES = ["5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+",
@@ -865,6 +866,7 @@ async function makeExercise(name, type) {
 
 async function startWorkout(type, planItem = null, discipline = null) {
   if (workout) return openWorkout(); // én økt om gangen
+  if (type === "vedlikehold") return startNohang(planItem);
   workout = { type, planTitle: planItem?.title || null, start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
   if (type === "klatring") {
     workout.discipline = discipline || (/buldr|brett|moon|kilter|tension/i.test(planItem?.title || "") ? "buldring" : "tau");
@@ -889,8 +891,10 @@ async function openWorkout() {
   if (!workout) return;
   exerciseOverview ??= await api("/api/progress/overview").catch(() => []);
   if (workout.type === "klatring") climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
+  if (workout.type === "vedlikehold") nohangSetup ??= (await api("/api/me").catch(() => ({}))).nohang;
   openSheet("Pågående økt", workoutHtml());
   tickClock();
+  if (workout.type === "vedlikehold" && workout.variant) { if (workout.running) nohangRun(); else nohangRender(); }
 }
 
 function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
@@ -916,6 +920,7 @@ function tickClock() {
 
 function workoutHtml() {
   if (workout.type === "klatring") return climbWorkoutHtml();
+  if (workout.type === "vedlikehold") return nohangHtml();
   const w = workout, reps = w.type === "styrke";
   const used = new Set(w.exercises.map((e) => e.name));
   const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
@@ -1009,11 +1014,253 @@ function hardestTopped() {
   return topped.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] || null;
 }
 
+// ---------- No hangs: tidtaker ----------
+// 10 s heng / 20 s pause × 20 (vanlig) eller 10 s / 50 s × 10 med beinmobilitet i pausene. Grepene går på
+// rundgang etter brukerens oppsett (treneren kan endre det). Tiden regnes fra tidsstempler, så den stemmer
+// selv om telefonen låses en stund. Lyd ved start/slutt på hvert heng; skjermen holdes på mens økta går.
+
+const NOHANG_VARIANTS = {
+  vanlig: { label: "Vanlig", on: 10, off: 20, reps: 20, desc: "10 s på · 20 s av · 20 heng" },
+  mobilitet: { label: "Med mobilitet", on: 10, off: 50, reps: 10, desc: "10 s på · 50 s av · 10 heng, beinmobilitet i pausene" },
+};
+const NOHANG_PREP = 5; // nedtelling før første heng
+let nohangSetup = null, nohangTimer = null, nohangWake = null, nohangAudio = null, nohangLast = "";
+
+// Grep per heng: oppsettet er for 20 heng; med færre heng skaleres antallet ned i samme rekkefølge
+function nohangSequence(variant) {
+  const grips = nohangSetup?.grips || [], v = NOHANG_VARIANTS[variant];
+  const total = grips.reduce((a, g) => a + g.reps, 0) || 1;
+  const scaled = grips.map((g) => (g.reps * v.reps) / total), counts = scaled.map(Math.floor);
+  let left = v.reps - counts.reduce((a, b) => a + b, 0);
+  scaled.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+    .forEach(([, i]) => { if (left > 0) { counts[i]++; left--; } });
+  return grips.flatMap((g, i) => Array(counts[i]).fill(g.grip));
+}
+
+async function startNohang(planItem = null) {
+  let variant = null;
+  try { variant = localStorage.getItem("nohangVariant"); } catch { /* privat modus */ }
+  workout = { type: "vedlikehold", planTitle: null, planItemId: planItem?.id || null, start: Date.now(),
+              variant: null, preferred: NOHANG_VARIANTS[variant] ? variant : "vanlig", running: false, acc: 0, t0: null };
+  saveWorkout();
+  openWorkout();
+}
+
+const nohangElapsed = () => workout.acc + (workout.running ? Date.now() - workout.t0 : 0);
+
+function nohangState() {
+  const v = NOHANG_VARIANTS[workout.variant], cycle = v.on + v.off, sec = nohangElapsed() / 1000 - NOHANG_PREP;
+  const base = { reps: v.reps, on: v.on, off: v.off };
+  if (sec < 0) return { ...base, phase: "klar", left: Math.ceil(-sec), i: 0 };
+  const i = Math.floor(sec / cycle), within = sec - i * cycle;
+  if (i >= v.reps || (i === v.reps - 1 && within >= v.on)) return { ...base, phase: "ferdig", left: 0, i: v.reps };
+  return within < v.on ? { ...base, phase: "heng", left: Math.ceil(v.on - within), i }
+    : { ...base, phase: "pause", left: Math.ceil(cycle - within), i };
+}
+
+function nohangHtml() {
+  const w = workout;
+  if (!w.variant) {
+    return `<div id="wo">
+      <div class="wo-head"><span class="wo-type">No hangs</span></div>
+      <div class="nh-variants">${Object.entries(NOHANG_VARIANTS).map(([k, v]) =>
+        `<button type="button" class="nh-variant ${k === w.preferred ? "on" : ""}" data-nh-variant="${k}">
+          <strong>${v.label}</strong><span>${v.desc}</span></button>`).join("")}</div>
+      <div class="card nh-grips"><div class="wo-label">Grep</div>
+        ${groupRuns(nohangSequence(w.preferred)).map(([g, n]) => `<div class="nh-grip-row"><span>${esc(g)}</span><span class="meta">${n} ×</span></div>`).join("")}</div>
+      <p class="hint">Føttene i bakken, lav belastning – henger du, drar du for hardt. Lyd når hvert heng starter og slutter.</p>
+      <button class="primary" data-nh-start>Start</button>
+      <button class="link-btn wo-cancel" id="wo-cancel">Avbryt</button>
+    </div>`;
+  }
+  return `<div id="wo"><div class="nh-timer" id="nh-timer">
+      <div class="nh-phase" id="nh-phase"></div>
+      <div class="nh-num" id="nh-num"></div>
+      <div class="nh-rep" id="nh-rep"></div>
+      <div class="nh-grip" id="nh-grip"></div>
+      <div class="nh-mob" id="nh-mob"></div>
+      <div class="nh-bar"><i id="nh-bar"></i></div>
+    </div>
+    <button class="secondary" data-nh-toggle id="nh-toggle">${w.running ? "Pause" : "Fortsett"}</button>
+    <button class="primary" data-nh-finish>Avslutt og lagre</button>
+    <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
+  </div>`;
+}
+
+// [["Half crimp", 3], ...] for like grep etter hverandre
+function groupRuns(list) {
+  const runs = [];
+  for (const g of list) runs.length && runs.at(-1)[0] === g ? runs.at(-1)[1]++ : runs.push([g, 1]);
+  return runs;
+}
+
+function nohangClick(e) {
+  const variant = e.target.closest("[data-nh-variant]");
+  if (variant) {
+    workout.preferred = variant.dataset.nhVariant;
+    saveWorkout();
+    rerenderWorkout();
+    return true;
+  }
+  if (e.target.closest("[data-nh-start]")) {
+    workout.variant = workout.preferred;
+    try { localStorage.setItem("nohangVariant", workout.variant); } catch { /* privat modus */ }
+    nohangAudioInit(); // lyd må startes fra et trykk (iPhone)
+    nohangResume();
+    rerenderWorkout();
+    return true;
+  }
+  if (e.target.closest("[data-nh-toggle]")) {
+    if (workout.running) nohangPause(); else { nohangAudioInit(); nohangResume(); }
+    $("#nh-toggle").textContent = workout.running ? "Pause" : "Fortsett";
+    nohangRender();
+    return true;
+  }
+  if (e.target.closest("[data-nh-finish]")) {
+    finishNohang();
+    return true;
+  }
+  return false;
+}
+
+function nohangResume() {
+  workout.running = true;
+  workout.t0 = Date.now();
+  saveWorkout();
+  nohangRun();
+}
+function nohangPause() {
+  workout.acc = nohangElapsed();
+  workout.running = false;
+  saveWorkout();
+  nohangStop(false);
+}
+function nohangRun() {
+  clearInterval(nohangTimer);
+  nohangTimer = setInterval(nohangTick, 200);
+  nohangKeepAwake();
+  nohangTick();
+}
+function nohangStop(full = true) {
+  clearInterval(nohangTimer);
+  nohangTimer = null;
+  nohangWake?.release?.().catch(() => {});
+  nohangWake = null;
+  if (full) nohangLast = "";
+}
+async function nohangKeepAwake() {
+  try { if (!nohangWake && navigator.wakeLock) nohangWake = await navigator.wakeLock.request("screen"); } catch { /* ikke støttet */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") { nohangWake = null; return; } // låsen slippes når appen skjules
+  if (workout?.type === "vedlikehold" && workout.running) nohangRun();
+});
+
+function nohangAudioInit() {
+  try {
+    nohangAudio ??= new (window.AudioContext || window.webkitAudioContext)();
+    nohangAudio.resume?.();
+  } catch { /* uten lyd */ }
+}
+function beep(freq = 880, ms = 120, times = 1) {
+  if (!nohangAudio) return;
+  for (let k = 0; k < times; k++) {
+    const t = nohangAudio.currentTime + k * (ms / 1000 + 0.08);
+    const osc = nohangAudio.createOscillator(), gain = nohangAudio.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    osc.connect(gain).connect(nohangAudio.destination);
+    osc.start(t);
+    osc.stop(t + ms / 1000 + 0.02);
+  }
+}
+
+function nohangTick() {
+  if (!workout || workout.type !== "vedlikehold" || !workout.variant) return nohangStop();
+  const st = nohangState();
+  // Lyd: tikk de tre siste sekundene før et heng, lang tone når heng starter, to korte når det slutter
+  const key = `${st.phase}-${st.i}-${st.left}`;
+  if (key !== nohangLast) {
+    const [prevPhase] = nohangLast.split("-");
+    if (st.phase === "heng" && prevPhase !== "heng") beep(1100, 350);
+    else if (st.phase === "pause" && prevPhase === "heng") beep(660, 120, 2);
+    else if ((st.phase === "klar" || st.phase === "pause") && st.left <= 3 && st.left > 0) beep(880, 80);
+    else if (st.phase === "ferdig" && prevPhase && prevPhase !== "ferdig") beep(1100, 200, 3);
+    nohangLast = key;
+  }
+  nohangRender(st);
+  renderResume();
+  if (st.phase === "ferdig") finishNohang();
+}
+
+function nohangRender(st = nohangState()) {
+  const el = $("#nh-timer");
+  if (!el) return;
+  const seq = nohangSequence(workout.variant), mob = nohangSetup?.mobility || [];
+  el.className = `nh-timer nh-${st.phase}${workout.running ? "" : " paused"}`;
+  $("#nh-phase").textContent = !workout.running ? "Pause" : { klar: "Gjør deg klar", heng: "Heng", pause: "Hvil", ferdig: "Ferdig" }[st.phase];
+  $("#nh-num").textContent = st.left || "✓";
+  $("#nh-rep").textContent = st.phase === "ferdig" ? "" : `Heng ${Math.min(st.i + 1, st.reps)} av ${st.reps}`;
+  const next = st.phase === "pause" ? seq[st.i + 1] : seq[st.i];
+  $("#nh-grip").textContent = next ? (st.phase === "heng" ? next : `Neste: ${next}`) : "";
+  $("#nh-mob").textContent = workout.variant === "mobilitet" && st.phase === "pause" && mob.length ? mob[st.i % mob.length] : "";
+  const span = st.phase === "heng" ? st.on : st.phase === "pause" ? st.off : NOHANG_PREP;
+  $("#nh-bar").style.width = `${st.phase === "ferdig" ? 100 : Math.max(0, 100 - (st.left / span) * 100)}%`;
+}
+
+let nohangSaving = false;
+async function finishNohang() {
+  if (nohangSaving || !workout) return;
+  const st = workout.variant ? nohangState() : null;
+  const done = st ? (st.phase === "ferdig" ? st.reps : st.phase === "pause" ? st.i + 1 : st.i) : 0;
+  if (!done) {
+    if (!confirm("Ingen heng er fullført. Avbryte økta?")) return;
+    nohangStop(); workout = null; saveWorkout(); return closeSheet();
+  }
+  nohangSaving = true;
+  nohangStop();
+  const w = workout, v = NOHANG_VARIANTS[w.variant];
+  const seq = nohangSequence(w.variant).slice(0, done);
+  const exercises = groupRuns(seq).map(([g, n]) => ({ name: g, sets: n, duration_s: v.on }));
+  const minutes = Math.max(1, Math.round(nohangElapsed() / 60000));
+  try {
+    const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
+      type: "vedlikehold", title: "No hangs", duration_min: minutes, rpe: 3, plan_item_id: w.planItemId, exercises }) });
+    const items = [{ kind: "session_saved", session: res.session }, ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])];
+    let mobText = "";
+    if (w.variant === "mobilitet") {
+      const mob = nohangSetup?.mobility || [], pauses = Math.max(0, done - (st.phase === "ferdig" ? 1 : 0));
+      const used = [...new Set(Array.from({ length: pauses }, (_, k) => mob[k % mob.length]).filter(Boolean))];
+      if (pauses) {
+        const m = await api("/api/workout", { method: "POST", body: JSON.stringify({
+          type: "mobilitet", title: "Beinmobilitet", duration_min: Math.max(1, Math.round((pauses * v.off) / 60)), rpe: 2,
+          exercises: used.map((name) => ({ name })) }) });
+        items.push({ kind: "session_saved", session: m.session });
+        mobText = ` Pluss beinmobilitet i pausene (${used.join(", ")}), lagret som egen mobilitetsøkt.`;
+      }
+    }
+    setCoachNote([coachNote(), `Brukeren gjorde no hangs i appen (allerede lagret, ikke logg på nytt): ${res.session.date}, `
+      + `${v.on} s på / ${v.off} s av, ${done} av ${v.reps} heng (${groupRuns(seq).map(([g, n]) => `${g} ${n}`).join(", ")}), ${minutes} min.${mobText}`].join("\n").trim());
+    workout = null;
+    saveWorkout();
+    closeSheet();
+    showView("chat");
+    appendItems(items);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    nohangSaving = false;
+  }
+}
+
 function rerenderWorkout() {
   const panel = $(".sheet-panel"), top = panel.scrollTop;
   $("#sheet-body").innerHTML = workoutHtml();
   panel.scrollTop = top;
   tickClock();
+  if (workout?.type === "vedlikehold" && workout.variant) nohangRender();
 }
 
 async function addWorkoutExercise(name) {
@@ -1089,6 +1336,7 @@ async function finishClimb() {
 
 async function finishWorkout() {
   if (workout.type === "klatring") return finishClimb();
+  if (workout.type === "vedlikehold") return finishNohang();
   const rows = workoutRows();
   if (!rows.length) return alert("Huk av minst ett sett (✓) før du lagrer.");
   const btn = $("#wo-finish");
@@ -1129,6 +1377,7 @@ $("#sheet-body").addEventListener("input", (e) => {
 
 $("#sheet-body").addEventListener("click", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
+  if (workout.type === "vedlikehold" && nohangClick(e)) return;
   const exEl = e.target.closest("[data-ex]"), ex = exEl && workout.exercises[exEl.dataset.ex];
   const quick = e.target.closest("[data-wo-quick]");
   if (quick) return addWorkoutExercise(quick.dataset.woQuick);
@@ -1179,6 +1428,7 @@ $("#sheet-body").addEventListener("click", (e) => {
     return finishWorkout();
   } else if (e.target.id === "wo-cancel") {
     if (!confirm("Avbryte økta? Det du har ført inn, blir slettet.")) return;
+    nohangStop();
     workout = null;
     saveWorkout();
     return closeSheet();
@@ -1205,6 +1455,12 @@ function renderResume() {
   if (!b) return;
   b.hidden = !workout;
   if (workout) {
+    if (workout.type === "vedlikehold") {
+      const st = workout.variant ? nohangState() : null;
+      b.innerHTML = `<span><strong>No hangs ${!workout.variant ? "klar" : workout.running ? "pågår" : "på pause"}</strong>${st && st.phase !== "klar"
+        ? ` · heng ${Math.min(st.i + 1, st.reps)} av ${st.reps}` : ""}</span><span>Fortsett ›</span>`;
+      return;
+    }
     const climb = workout.type === "klatring";
     const n = climb ? workout.routes.length : workout.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done).length, 0);
     const unit = climb ? (workout.discipline === "tau" ? "ruter" : "problemer") : "sett";
@@ -1212,6 +1468,11 @@ function renderResume() {
   }
 }
 renderResume();
+// Lastet appen på nytt midt i no hangs: hent oppsettet og la tidtakeren fortsette
+if (workout?.type === "vedlikehold" && workout.variant) {
+  api("/api/me").then((m) => { nohangSetup = m.nohang; }).catch(() => {});
+  if (workout.running) setTimeout(nohangRun, 0);
+}
 
 // ---------- Ark (glir opp fra bunnen) ----------
 

@@ -13,7 +13,7 @@ import hmac
 import os
 import secrets
 
-from . import climbing, db
+from . import climbing, db, nohang
 
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
 AUTH_ENABLED = bool(SESSION_SECRET)  # lokalt uten SESSION_SECRET: ingen innlogging, alt er bruker 1
@@ -78,4 +78,5 @@ def public(user: dict) -> dict:
             "uses_server_key": bool(user["is_admin"] and not key),
             "invited": bool(user.get("invite_token")),
             "test_edge": user.get("test_edge") or "",
-            "boulder_colors": climbing.parse_colors(user.get("boulder_colors"))}
+            "boulder_colors": climbing.parse_colors(user.get("boulder_colors")),
+            "nohang": nohang.setup(user.get("nohang_json"))}

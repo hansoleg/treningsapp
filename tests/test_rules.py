@@ -16,7 +16,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, load, planning  # noqa: E402
+from app import activity, chat, db, load, nohang, planning  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -126,6 +126,24 @@ class TestPlanDone(Base):
         sid = self.session("2026-11-25", "fingerbrett", 35)
         db.link_plan_item(item, sid)
         self.assertIsNone(db.open_plan_item_on("2026-11-25", "fingerbrett"))  # allerede huket av
+
+
+class TestNohang(Base):
+    def test_default_setup_is_20_hangs(self):
+        setup = nohang.setup(None)
+        self.assertEqual(sum(g["reps"] for g in setup["grips"]), 20)
+        self.assertTrue(setup["mobility"])
+
+    def test_coach_can_change_mobility_only(self):
+        chat.execute_tool("set_nohang_setup", {"mobility": ["Dyp knebøy", "Froskestilling"]})
+        setup = nohang.setup(db.get_user(1)["nohang_json"])
+        self.assertEqual(setup["mobility"], ["Dyp knebøy", "Froskestilling"])
+        self.assertEqual(setup["grips"], nohang.DEFAULT_GRIPS)  # grepene står som før
+
+    def test_app_saves_no_hangs_without_exercise_check(self):
+        sid = self.session("2026-11-25", "vedlikehold", 10, title="No hangs",
+                           exercises=[{"name": "Half crimp", "sets": 3, "duration_s": 10}])
+        self.assertEqual(db.get_session(sid)["duration_min"], 10)
 
 
 class TestTripsAndSickness(Base):

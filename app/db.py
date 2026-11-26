@@ -271,6 +271,7 @@ def init_db() -> None:
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
         # Senter og utstyr per bruker. Eieren hadde MX22 som fast testkant før dette ble en innstilling.
+        add_missing_columns(conn, "users", {"nohang_json": "TEXT"})
         if "test_edge" in add_missing_columns(conn, "users", {"test_edge": "TEXT", "boulder_colors": "TEXT"}):
             conn.execute("UPDATE users SET test_edge = 'MX22' WHERE id = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
@@ -907,7 +908,7 @@ def add_user(email: str, password_hash: str | None = None, is_admin: bool = Fals
 
 def update_user(user_id: int, fields: dict) -> None:
     fields = {k: v for k, v in fields.items()
-              if k in ("password_hash", "api_key", "invite_token", "email", "test_edge", "boulder_colors")}
+              if k in ("password_hash", "api_key", "invite_token", "email", "test_edge", "boulder_colors", "nohang_json")}
     if fields:
         with connect() as conn:
             sets = ", ".join(f"{k} = ?" for k in fields)

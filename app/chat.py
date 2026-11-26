@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, benchmarks, climbing, db, endurance, images, load, planning, profile, progression
+from . import ai, benchmarks, climbing, db, endurance, images, load, nohang, planning, profile, progression
 
 log = logging.getLogger("uvicorn.error")
 
@@ -56,6 +56,10 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Bilder: brukeren kan sende bilder (skjermbilder fra Tindeq, klokke eller Strava, bilde av et problem, \
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
 enn å gjette.
+- No hangs i appen: «start no hangs» åpner en tidtaker (10 s på / 20 s av, 20 heng, eller 10 s på / 50 s av, \
+10 heng med mobilitet i pausene). Økta (og mobiliteten) lagres av appen – ikke logg den på nytt. Grepene og \
+mobilitetsøvelsene ligger i brukerens oppsett; endre dem med set_nohang_setup når brukeren ber om det \
+(mobilitetsøvelsene velger du ut fra profilen og hva brukeren vil fokusere på).
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
 eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen), og klatreøkter inne rute for rute \
 med grad og toppet/ikke («start klatreøkt»). Kommentarer brukeren skriver på en øvelse, står i notatet og bør \
@@ -582,6 +586,28 @@ def trackers_text() -> str:
     return "\n".join(lines)
 
 
+class NohangGrip(BaseModel):
+    grip: str = Field(description="Grepet, f.eks. 'Half crimp', 'Front 2 drag'")
+    reps: int = Field(ge=1, le=10, description="Antall heng i den vanlige varianten (20 heng totalt)")
+
+
+class SetNohangInput(BaseModel):
+    grips: Optional[list[NohangGrip]] = Field(
+        None, description="Grepene i rekkefølge for den vanlige varianten (10 s på / 20 s av); summen bør være 20")
+    mobility: Optional[list[str]] = Field(None, description="Mobilitetsøvelser i pausene (varianten med mobilitet)")
+
+
+def tool_set_nohang_setup(args: SetNohangInput):
+    current = nohang.setup((db.get_user(db.uid()) or {}).get("nohang_json"))
+    if args.grips:
+        current["grips"] = [g.model_dump() for g in args.grips]
+    if args.mobility:
+        current["mobility"] = [m.strip() for m in args.mobility if m.strip()]
+    db.update_user(db.uid(), {"nohang_json": json.dumps(current, ensure_ascii=False)})
+    total = sum(g["reps"] for g in current["grips"])
+    return f"Lagret. {total} heng i den vanlige varianten.", [{"kind": "note", "text": "No hangs-økta er oppdatert"}]
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -696,6 +722,8 @@ TOOLS: dict[str, Tool] = {
                            TrackerIdInput, tool_delete_tracker),
     "delete_tracker_entry": Tool("Slett én registrering i en egen måling (ved retting).",
                                  TrackerEntryIdInput, tool_delete_tracker_entry),
+    "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang og/eller mobilitetsøvelsene i pausene.",
+                             SetNohangInput, tool_set_nohang_setup),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
