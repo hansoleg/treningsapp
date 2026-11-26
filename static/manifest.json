@@ -3,6 +3,7 @@
   "short_name": "Trening",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f3f2ee",
   "theme_color": "#f3f2ee",
   "icons": [

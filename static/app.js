@@ -1338,18 +1338,23 @@ function molleHtml() {
     </div>`;
   }
   return `<div id="wo"><div class="ml-run" id="ml-run">
-      <div class="ml-clock" id="ml-clock"></div>
-      <div class="ml-seg-label" id="ml-label"></div>
+      <div class="ml-left">
+        <div class="ml-seg-label" id="ml-label"></div>
+        <div class="ml-clock" id="ml-clock"></div>
+        <div class="ml-total-time" id="ml-total"></div>
+      </div>
+      <div class="ml-right">
       <div class="ml-big">
         <div class="ml-dial"><button type="button" class="ml-adj" data-ml-speed="-0.5" aria-label="Lavere fart">–</button>
           <div><span id="ml-speed"></span><small>km/t</small></div>
           <button type="button" class="ml-adj" data-ml-speed="0.5" aria-label="Høyere fart">+</button></div>
         <div class="ml-dial"><button type="button" class="ml-adj" data-ml-inc="-1" aria-label="Lavere stigning">–</button>
-          <div><span id="ml-inc"></span><small>% stigning</small></div>
+          <div><span id="ml-inc"></span><small>% stign.</small></div>
           <button type="button" class="ml-adj" data-ml-inc="1" aria-label="Høyere stigning">+</button></div>
       </div>
       <div class="ml-next" id="ml-next"></div>
       <div class="nh-bar"><i id="ml-bar"></i></div>
+      </div>
     </div>
     <button class="secondary" data-ml-toggle id="ml-toggle">${w.running ? "Pause" : "Fortsett"}</button>
     <button class="primary" data-ml-finish>Ferdig</button>
@@ -1458,17 +1463,20 @@ function molleTick() {
 function molleRender() {
   if (!$("#ml-run")) return;
   const sec = molleElapsed() / 1000, segs = workout.plan.segments, i = molleSegIndex(sec / 60), v = segValue(i);
+  const left = Math.max(0, segs[i].end_min * 60 - sec);
   $("#ml-run").classList.toggle("paused", !workout.running);
-  $("#ml-clock").textContent = mmss(sec);
+  $("#ml-run").classList.toggle("ending", left <= 5 && i < segs.length - 1); // blinker før bytte
+  $("#ml-clock").textContent = mmss(Math.ceil(left));
   $("#ml-label").textContent = `${segs[i].label}${workout.running ? "" : " · pause"}`;
+  $("#ml-total").textContent = `${mmss(sec)} av ${mmss(molleTotal() * 60)}`;
   $("#ml-speed").textContent = kmh(v.speed);
   $("#ml-inc").textContent = num(v.incline);
   const next = segs[i + 1];
   if (next) {
     const nv = segValue(i + 1);
-    $("#ml-next").innerHTML = `Om <strong>${mmss(Math.max(0, segs[i].end_min * 60 - sec))}</strong>: ${esc(next.label)} · ${kmh(nv.speed)} km/t · ${num(nv.incline)} %`;
+    $("#ml-next").innerHTML = `Neste: <strong>${esc(next.label)}</strong> · ${kmh(nv.speed)} km/t · ${num(nv.incline)} %`;
   } else {
-    $("#ml-next").innerHTML = `Ferdig om <strong>${mmss(Math.max(0, molleTotal() * 60 - sec))}</strong>`;
+    $("#ml-next").innerHTML = `Siste del – så er du ferdig`;
   }
   $("#ml-bar").style.width = `${Math.min(100, (sec / (molleTotal() * 60)) * 100)}%`;
 }
@@ -2157,17 +2165,19 @@ const FINGER_KINDS = {
             unit: ["økt", "økter"] },
 };
 
+// Tallet øverst er denne uka (det du kan gjøre noe med); søylene viser ukene bak
 function fingerInner() {
-  const e = fingerData, k = FINGER_KINDS[fingerKind], s = e.summary, n = k.n(s);
+  const e = fingerData, k = FINGER_KINDS[fingerKind], s = e.summary, n = k.count(e.weeks.at(-1)) || 0;
+  const left = Math.max(0, FINGER_TARGET - n);
   return `<div class="session-head"><span class="tag">fingre</span></div>
     <div class="act-chips">${Object.entries(FINGER_KINDS).map(([key, v]) =>
       `<button class="act-chip finger-${key}${key === fingerKind ? " on" : ""}" data-finger-kind="${key}">${v.label}</button>`).join("")}</div>
     <div class="finger-${fingerKind}">
-      <div class="meta">Siste 4 uker</div>
+      <div class="meta">Denne uka</div>
       <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
-        ${fingerKind === "board" && s.finger_min ? `<span class="meta">${hours(s.finger_min)}</span>` : ""}
-        ${fingerKind === "total" ? `<span class="meta">${num(Math.round((n / 4) * 10) / 10)} per uke</span>` : ""}</div>
-      <div class="meta load-status">${fingerKind === "total" ? "Klatring, fingerbrett og no hangs"
+        ${fingerKind === "total" ? `<span class="meta">av ${FINGER_TARGET}–8</span>` : ""}</div>
+      <div class="meta load-status">${fingerKind === "total"
+        ? (left ? `${left} til for å nå ${FINGER_TARGET} · klatring, fingerbrett og no hangs` : "Målet er nådd denne uka ✓")
         : k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
       ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–8 økter i uka`)
         : loadBars(e.weeks, k.count, null, true)}
