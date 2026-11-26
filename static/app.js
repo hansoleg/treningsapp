@@ -243,7 +243,13 @@ function showDots() {
 function hideDots() { $("#dots")?.remove(); }
 
 // Snarveier i en tom samtale. «Start …» åpner øktloggeren direkte (se sendMessage).
-const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Start no hangs", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Se over planen", "Start no hangs", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+// Snarveier som sender en lengre melding enn det som står på knappen
+const QUICK_TEXT = {
+  "Se over planen": "Se over planen min framover: passer den med målene mine, belastningen og hvordan de siste ukene "
+    + "faktisk har gått (det jeg har gjort og hoppet over, fingerøkter per uke, turer, sykdom og vondter)? "
+    + "Juster det som bør justeres, og si kort hva du endret og hvorfor.",
+};
 
 // Samme snarveier som en smal rad over skrivefeltet når samtalen er i gang; borte mens du skriver
 function renderQuickRow() {
@@ -266,7 +272,7 @@ async function loadChat() {
 chatLog.addEventListener("click", async (e) => {
   const quick = e.target.closest("[data-quick]");
   if (quick) {
-    input.value = quick.dataset.quick;
+    input.value = QUICK_TEXT[quick.dataset.quick] || quick.dataset.quick;
     return sendMessage();
   }
   const photo = e.target.closest("[data-photo]");
@@ -499,7 +505,7 @@ input.addEventListener("input", renderQuickRow);
 $("#quick-row").addEventListener("click", (e) => {
   const q = e.target.closest("[data-quick]");
   if (!q) return;
-  input.value = q.dataset.quick;
+  input.value = QUICK_TEXT[q.dataset.quick] || q.dataset.quick;
   sendMessage();
 });
 
