@@ -676,3 +676,35 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .nh-heng .nh-phase, .nh-heng .nh-rep { color: inherit; opacity: 0.85; }
 .nh-pause .nh-num, .nh-klar .nh-num { color: var(--accent); }
 .nh-timer.paused { opacity: 0.6; }
+
+/* Mølleøkt */
+.ml-desc { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--card);
+  border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; resize: vertical; }
+.ml-summary { margin: 4px 0 10px; color: var(--muted); }
+.ml-plan { padding-top: 6px; padding-bottom: 8px; }
+.ml-row { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border);
+  font-size: 0.92rem; align-items: baseline; }
+.ml-row:first-child { border-top: none; }
+.ml-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ml-label { font-weight: 600; }
+.ml-vals { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ml-total { padding-top: 8px; border-top: 1px solid var(--border); }
+.ml-run { text-align: center; border-radius: 24px; padding: 18px 14px 16px; margin: 4px 0 12px;
+  background: var(--card); border: 1px solid var(--border); }
+.ml-run.paused { opacity: 0.6; }
+.ml-clock { font-size: 4.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.ml-seg-label { font-size: 1.3rem; font-weight: 700; color: var(--accent); margin: 8px 0 12px; }
+.ml-big { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ml-dial { display: flex; align-items: center; justify-content: space-between; gap: 4px; background: var(--accent-soft);
+  border-radius: 16px; padding: 10px 6px; }
+.ml-dial span { display: block; font-size: 2.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.ml-dial small { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 600; margin-top: 2px; }
+.ml-adj { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--card);
+  color: var(--text); font-size: 1.3rem; font-weight: 700; line-height: 1; }
+.ml-adj:active { transform: scale(0.94); }
+.ml-next { margin-top: 14px; font-size: 1.02rem; }
+.ml-run .nh-bar i { background: var(--accent); }
+.ml-done { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 14px; text-align: center; }
+.ml-done div { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 4px; }
+.ml-done strong { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.ml-done span { color: var(--muted); font-size: 0.8rem; }

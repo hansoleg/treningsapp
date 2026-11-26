@@ -16,7 +16,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, endurance, load, nohang, planning  # noqa: E402
+from app import activity, chat, db, endurance, load, nohang, planning, treadmill  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -154,6 +154,19 @@ class TestNohang(Base):
         sid = self.session("2026-11-25", "vedlikehold", 10, title="No hangs",
                            exercises=[{"name": "Half crimp", "sets": 3, "duration_s": 10}])
         self.assertEqual(db.get_session(sid)["duration_min"], 10)
+
+
+class TestTreadmill(unittest.TestCase):
+    def test_plan_is_cleaned_to_cover_the_whole_session(self):
+        plan = treadmill._clean({"summary": "x", "segments": [
+            {"start_min": 5, "end_min": 10, "speed_kmh": 12, "incline_pct": 1.3, "label": "Drag"},
+            {"start_min": 0, "end_min": 5, "speed_kmh": 25, "incline_pct": 1, "label": "Oppvarming"},
+            {"start_min": 10, "end_min": 38, "speed_kmh": 9, "incline_pct": 20, "label": "Rolig"}]}, 40)
+        segs = plan["segments"]
+        self.assertEqual([s["label"] for s in segs], ["Oppvarming", "Drag", "Rolig"])  # sortert
+        self.assertEqual((segs[0]["start_min"], segs[-1]["end_min"]), (0, 40))     # hele økta
+        self.assertEqual((segs[0]["speed_kmh"], segs[2]["incline_pct"]), (20, 15))  # innenfor grensene
+        self.assertEqual(segs[1]["incline_pct"], 1.5)                               # halve prosent
 
 
 class TestTripsAndSickness(Base):

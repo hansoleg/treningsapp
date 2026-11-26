@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta, timezone  # noqa: E402
 
-from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, users  # noqa: E402
+from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, treadmill, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -544,7 +544,7 @@ def goal_delete(goal_id: int) -> dict:
 # ---------- Øktloggeren (styrke og fingerbrett, sett for sett underveis) ----------
 
 class WorkoutIn(BaseModel):
-    type: Literal["styrke", "fingerbrett", "klatring", "vedlikehold", "mobilitet"]
+    type: Literal["styrke", "fingerbrett", "klatring", "vedlikehold", "mobilitet", "løping"]
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
     rpe: int | None = Field(None, ge=1, le=10)
@@ -554,7 +554,10 @@ class WorkoutIn(BaseModel):
     discipline: Literal["tau", "buldring"] | None = None
     climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
     max_grade: str | None = Field(None, max_length=20)
-    notes: str | None = Field(None, max_length=2000)
+    notes: str | None = Field(None, max_length=4000)
+    # Bare mølle/løping
+    distance_km: float | None = Field(None, ge=0, le=100)
+    elevation_m: int | None = Field(None, ge=0, le=10000)
 
 
 @app.post("/api/workout")
@@ -567,6 +570,8 @@ def workout_save(req: WorkoutIn) -> dict:
             "exercises": [e.model_dump() for e in req.exercises]}
     if req.type == "klatring":
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
+    if req.type == "løping":
+        data.update(distance_km=req.distance_km, elevation_m=req.elevation_m)
     data["id"] = db.save_session(data)
     # Startet fra chatten (ikke fra planen): huk av et åpent planpunkt av samme type samme dag, hvis det finnes
     item_id = req.plan_item_id or db.open_plan_item_on(data["date"], req.type)
@@ -609,6 +614,21 @@ def week(start: str) -> dict:
              for s in db.sessions_between(start, end) if s["id"] not in linked]
     return {"start": start, "end": end, "plan": plan, "trips": db.trips_between(start, end),
             "has_next": has_next, "sessions": extra}
+
+
+class TreadmillIn(BaseModel):
+    description: str = Field("", max_length=1000)
+    minutes: int = Field(ge=5, le=180)
+    effort: int = Field(ge=1, le=10)
+
+
+@app.post("/api/treadmill/plan")
+def treadmill_plan(req: TreadmillIn) -> dict:
+    """Lag et mølleopplegg (deler med fart og stigning) ut fra ønsket økt, tid og hardhet."""
+    try:
+        return treadmill.plan(req.description, req.minutes, req.effort, datetime.now(chat.TZ).date())
+    except Exception as e:  # noqa: BLE001 – vis en forståelig melding i appen
+        raise HTTPException(502, friendly_error(e))
 
 
 @app.get("/api/trackers")

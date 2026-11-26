@@ -243,7 +243,7 @@ function showDots() {
 function hideDots() { $("#dots")?.remove(); }
 
 // Snarveier i en tom samtale. «Start …» åpner øktloggeren direkte (se sendMessage).
-const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Se over planen", "Start no hangs", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
+const QUICK_REPLIES = ["Hva skal jeg gjøre i dag?", "Se over planen", "Start no hangs", "Start mølleøkt", "Start klatreøkt", "Start fingerbrett", "Start styrkeøkt", "Jeg er syk"];
 // Snarveier som sender en lengre melding enn det som står på knappen
 const QUICK_TEXT = {
   "Se over planen": "Se over planen min framover: passer den med målene mine, belastningen og hvordan de siste ukene "
@@ -312,12 +312,12 @@ async function sendMessage() {
   const text = input.value.trim();
   if (!text && !pendingImages.length) return;
   // «start styrkeøkt», «start fingerbrett» …: åpner øktloggeren i stedet for å spørre treneren
-  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(no\s*-?\s*hangs?|abrahangs?|styrke|fingerbrett|lifts?|heng|hangs?|klatr|buldr|tau|økt)/i);
+  const start = !pendingImages.length && text.match(/^start\s+(?:en\s+|ny\s+)?(mølle|no\s*-?\s*hangs?|abrahangs?|styrke|fingerbrett|lifts?|heng|hangs?|klatr|buldr|tau|økt)/i);
   if (start) {
     input.value = "";
     autosize();
     input.blur();
-    const type = /^no|abrahang/i.test(start[1]) ? "vedlikehold" : /finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : /klatr|buldr|tau/i.test(start[1]) ? "klatring" : "styrke";
+    const type = /^mølle/i.test(start[1]) ? "mølle" : /^no|abrahang/i.test(start[1]) ? "vedlikehold" : /finger|lift|heng|hang/i.test(start[1]) ? "fingerbrett" : /klatr|buldr|tau/i.test(start[1]) ? "klatring" : "styrke";
     return startWorkout(type, null, /buldr/i.test(start[1]) ? "buldring" : null);
   }
   if (sending) return; // «start …» virker også mens treneren svarer; vanlige meldinger venter
@@ -789,6 +789,7 @@ function planSheetHtml(p) {
   }
   if (!p.exercises.length && !tips.length && !facts.length) html += `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`;
   if (WORKOUT_TYPES[p.type] && !p.done) html += `<button class="primary" data-start-workout="${p.id}">Start økta</button>`;
+  else if (p.type === "løping" && !p.done) html += `<button class="primary" data-start-molle="${p.id}">Start på mølle</button>`;
   return html;
 }
 
@@ -803,7 +804,8 @@ function openPlanItem(id) {
 // nettleseren til du trykker Ferdig, så den overlever at appen lukkes. Hengetid (f.eks. 7 s) tas
 // med fra forrige gang øvelsen ble logget. Treneren får beskjed med neste melding du sender.
 
-const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatring: "Klatreøkt", vedlikehold: "No hangs" };
+const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatring: "Klatreøkt", vedlikehold: "No hangs",
+                        mølle: "Mølleøkt" };
 const MAX_AUTO_SETS = 3; // ✓ på siste sett gir et nytt, til og med sett 3; flere med «+ Sett»
 // Klatreøkt: grader på tau (fransk) og typer per disiplin (samme som i climbing.py)
 const ROUTE_GRADES = ["5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+",
@@ -871,6 +873,7 @@ async function makeExercise(name, type) {
 async function startWorkout(type, planItem = null, discipline = null) {
   if (workout) return openWorkout(); // én økt om gangen
   if (type === "vedlikehold") return startNohang(planItem);
+  if (type === "mølle") return startMolle(planItem);
   workout = { type, planTitle: planItem?.title || null, start: Date.now(), planItemId: planItem?.id || null, exercises: [] };
   if (type === "klatring") {
     workout.discipline = discipline || (/buldr|brett|moon|kilter|tension/i.test(planItem?.title || "") ? "buldring" : "tau");
@@ -899,6 +902,7 @@ async function openWorkout() {
   openSheet("Pågående økt", workoutHtml());
   tickClock();
   if (workout.type === "vedlikehold" && workout.variant) { if (workout.running) nohangRun(); else nohangRender(); }
+  if (workout.type === "mølle" && workout.stage === "run") { if (workout.running) molleRun(); else molleRender(); }
 }
 
 function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
@@ -925,6 +929,7 @@ function tickClock() {
 function workoutHtml() {
   if (workout.type === "klatring") return climbWorkoutHtml();
   if (workout.type === "vedlikehold") return nohangHtml();
+  if (workout.type === "mølle") return molleHtml();
   const w = workout, reps = w.type === "styrke";
   const used = new Set(w.exercises.map((e) => e.name));
   const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
@@ -1159,6 +1164,7 @@ async function nohangKeepAwake() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") { nohangWake = null; return; } // låsen slippes når appen skjules
   if (workout?.type === "vedlikehold" && workout.running) nohangRun();
+  if (workout?.type === "mølle" && workout.stage === "run" && workout.running) molleRun();
 });
 
 function nohangAudioInit() {
@@ -1260,12 +1266,266 @@ async function finishNohang() {
   }
 }
 
+// ---------- Mølleøkt ----------
+// Du beskriver økta, velger tid og hardhet; treneren lager deler med fart og stigning (ut fra mølletesten og
+// løpeøktene dine). Klokka teller oppover, delen du er i vises stort med +/– for fart og stigning, og det
+// piper før hver endring. Det du faktisk løp (med justeringer) lagres som løping med distanse og høydemeter.
+
+const MOLLE_FROM_INTENSITY = { rolig: 3, moderat: 5, hard: 8 };
+let molleTimer = null, molleLast = "";
+
+function startMolle(planItem = null) {
+  const parts = planItem ? [planItem.title, ...(planItem.exercises || []).map((e) =>
+    [e.name, e.amount, e.load].filter(Boolean).join(" ")), (planItem.details || "").replace(/\n/g, ". ")] : [];
+  workout = { type: "mølle", planTitle: planItem?.title || null, planItemId: planItem?.id || null, start: Date.now(),
+              stage: "setup", description: parts.filter(Boolean).join(". "), minutes: planItem?.duration_min || 45,
+              effort: MOLLE_FROM_INTENSITY[planItem?.intensity] || 5, plan: null, adj: {}, running: false, acc: 0, t0: null,
+              error: "" };
+  saveWorkout();
+  openWorkout();
+}
+
+const kmh = (v) => num(Math.round(v * 10) / 10);
+const molleElapsed = () => workout.acc + (workout.running ? Date.now() - workout.t0 : 0);
+const molleTotal = () => workout.plan.segments.at(-1).end_min;
+const segValue = (i) => ({ speed: workout.adj[i]?.speed ?? workout.plan.segments[i].speed_kmh,
+                           incline: workout.adj[i]?.incline ?? workout.plan.segments[i].incline_pct });
+const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+
+function molleHtml() {
+  const w = workout;
+  const effort = `<div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+    `<button type="button" class="rpe ${n === (w.stage === "done" ? w.rpe : w.effort) ? "on" : ""}" data-ml-effort="${n}">${n}</button>`).join("")}</div>`;
+  if (w.stage === "setup" || w.stage === "loading") {
+    return `<div id="wo">
+      <div class="wo-head"><span class="wo-type">${esc(w.planTitle || "Mølleøkt")}</span></div>
+      <label class="wo-label" for="ml-desc">Hva vil du gjøre?</label>
+      <textarea id="ml-desc" class="ml-desc" rows="3" placeholder="F.eks. rolig langtur med noen motbakker, eller 4×4 min terskel">${esc(w.description)}</textarea>
+      <label class="wo-duration"><span class="wo-label">Tid</span>
+        <input id="ml-min" inputmode="numeric" value="${w.minutes}" aria-label="Tid i minutter"> min</label>
+      <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>${effort}</div>
+      ${w.error ? `<p class="error">${esc(w.error)}</p>` : ""}
+      <button class="primary" data-ml-make ${w.stage === "loading" ? "disabled" : ""}>${w.stage === "loading" ? "Lager økta …" : "Lag økta"}</button>
+      <button class="link-btn wo-cancel" id="wo-cancel">Avbryt</button>
+    </div>`;
+  }
+  if (w.stage === "preview") {
+    const segs = w.plan.segments;
+    const dist = segs.reduce((a, s) => a + s.speed_kmh * (s.end_min - s.start_min) / 60, 0);
+    return `<div id="wo">
+      <div class="wo-head"><span class="wo-type">${esc(w.planTitle || "Mølleøkt")}</span></div>
+      ${w.plan.summary ? `<p class="ml-summary">${esc(w.plan.summary)}</p>` : ""}
+      <div class="card ml-plan">${segs.map((s) => `<div class="ml-row">
+          <span class="ml-time">${num(s.start_min)}–${num(s.end_min)}</span><span class="ml-label">${esc(s.label)}</span>
+          <span class="ml-vals">${kmh(s.speed_kmh)} km/t · ${num(s.incline_pct)} %</span></div>`).join("")}
+        <div class="meta ml-total">${num(molleTotal())} min · ca. ${num(Math.round(dist * 10) / 10)} km</div></div>
+      <button class="primary" data-ml-start>Start</button>
+      <button class="secondary" data-ml-make>Lag på nytt</button>
+      <button class="link-btn wo-cancel" data-ml-edit>Endre ønsket</button>
+    </div>`;
+  }
+  if (w.stage === "done") {
+    const a = molleActual();
+    return `<div id="wo">
+      <div class="wo-head"><span class="wo-type">Ferdig løpt</span></div>
+      <div class="ml-done"><div><strong>${mmss(a.minutes * 60)}</strong><span>tid</span></div>
+        <div><strong>${num(Math.round(a.km * 100) / 100)}</strong><span>km</span></div>
+        <div><strong>${a.elevation}</strong><span>høydemeter</span></div></div>
+      <div class="wo-rpe"><span class="wo-label">Hvor hard var den? 1–10</span>${effort}</div>
+      <button class="primary" data-ml-save>Lagre økta</button>
+      <button class="secondary" data-ml-resume>Fortsett å løpe</button>
+      <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
+    </div>`;
+  }
+  return `<div id="wo"><div class="ml-run" id="ml-run">
+      <div class="ml-clock" id="ml-clock"></div>
+      <div class="ml-seg-label" id="ml-label"></div>
+      <div class="ml-big">
+        <div class="ml-dial"><button type="button" class="ml-adj" data-ml-speed="-0.5" aria-label="Lavere fart">–</button>
+          <div><span id="ml-speed"></span><small>km/t</small></div>
+          <button type="button" class="ml-adj" data-ml-speed="0.5" aria-label="Høyere fart">+</button></div>
+        <div class="ml-dial"><button type="button" class="ml-adj" data-ml-inc="-1" aria-label="Lavere stigning">–</button>
+          <div><span id="ml-inc"></span><small>% stigning</small></div>
+          <button type="button" class="ml-adj" data-ml-inc="1" aria-label="Høyere stigning">+</button></div>
+      </div>
+      <div class="ml-next" id="ml-next"></div>
+      <div class="nh-bar"><i id="ml-bar"></i></div>
+    </div>
+    <button class="secondary" data-ml-toggle id="ml-toggle">${w.running ? "Pause" : "Fortsett"}</button>
+    <button class="primary" data-ml-finish>Ferdig</button>
+  </div>`;
+}
+
+async function molleMake() {
+  const w = workout;
+  w.stage = "loading";
+  w.error = "";
+  saveWorkout();
+  rerenderWorkout();
+  try {
+    w.plan = await api("/api/treadmill/plan", { method: "POST", body: JSON.stringify({
+      description: w.description, minutes: Math.max(5, Math.min(180, Math.round(w.minutes))), effort: w.effort }) });
+    w.adj = {};
+    w.stage = "preview";
+  } catch (err) {
+    w.error = err.message;
+    w.stage = "setup";
+  }
+  if (workout !== w) return; // avbrutt mens den ble laget
+  saveWorkout();
+  rerenderWorkout();
+}
+
+function molleClick(e) {
+  const w = workout;
+  const effort = e.target.closest("[data-ml-effort]");
+  if (effort) {
+    if (w.stage === "done") w.rpe = Number(effort.dataset.mlEffort); else w.effort = Number(effort.dataset.mlEffort);
+    $("#wo").querySelectorAll("[data-ml-effort]").forEach((b) => b.classList.toggle("on", b === effort));
+    saveWorkout();
+    return true;
+  }
+  if (e.target.closest("[data-ml-make]")) { molleMake(); return true; }
+  if (e.target.closest("[data-ml-edit]")) { w.stage = "setup"; saveWorkout(); rerenderWorkout(); return true; }
+  if (e.target.closest("[data-ml-start]")) {
+    w.stage = "run";
+    w.start = Date.now();
+    nohangAudioInit();
+    molleResume();
+    rerenderWorkout();
+    return true;
+  }
+  if (e.target.closest("[data-ml-toggle]")) {
+    if (w.running) molleSetPaused(); else { nohangAudioInit(); molleResume(); }
+    $("#ml-toggle").textContent = w.running ? "Pause" : "Fortsett";
+    molleRender();
+    return true;
+  }
+  const sp = e.target.closest("[data-ml-speed]"), inc = e.target.closest("[data-ml-inc]");
+  if (sp || inc) {
+    const i = molleSegIndex(), v = segValue(i);
+    w.adj[i] = { speed: sp ? Math.max(2, Math.min(20, Math.round((v.speed + Number(sp.dataset.mlSpeed)) * 10) / 10)) : v.speed,
+                 incline: inc ? Math.max(0, Math.min(15, v.incline + Number(inc.dataset.mlInc))) : v.incline };
+    saveWorkout();
+    molleRender();
+    return true;
+  }
+  if (e.target.closest("[data-ml-finish]")) { molleDone(); return true; }
+  if (e.target.closest("[data-ml-resume]")) { w.stage = "run"; nohangAudioInit(); molleResume(); rerenderWorkout(); return true; }
+  if (e.target.closest("[data-ml-save]")) { molleSave(); return true; }
+  return false;
+}
+
+function molleResume() { workout.running = true; workout.t0 = Date.now(); saveWorkout(); molleRun(); }
+function molleSetPaused() { workout.acc = molleElapsed(); workout.running = false; saveWorkout(); molleStop(); }
+function molleRun() { clearInterval(molleTimer); molleTimer = setInterval(molleTick, 250); nohangKeepAwake(); molleTick(); }
+function molleStop() {
+  clearInterval(molleTimer);
+  molleTimer = null;
+  molleLast = "";
+  if (workout?.type !== "vedlikehold") { nohangWake?.release?.().catch(() => {}); nohangWake = null; }
+}
+function molleDone() {
+  if (workout.running) molleSetPaused();
+  workout.stage = "done";
+  workout.rpe ??= workout.effort;
+  saveWorkout();
+  rerenderWorkout();
+}
+
+function molleSegIndex(min = molleElapsed() / 60000) {
+  const segs = workout.plan.segments;
+  const i = segs.findIndex((s) => min < s.end_min);
+  return i < 0 ? segs.length - 1 : i;
+}
+
+function molleTick() {
+  if (!workout || workout.type !== "mølle" || workout.stage !== "run") return molleStop();
+  const sec = molleElapsed() / 1000, total = molleTotal() * 60;
+  if (sec >= total) { beep(1100, 200, 3); return molleDone(); }
+  const i = molleSegIndex(sec / 60), toNext = workout.plan.segments[i].end_min * 60 - sec;
+  const key = `${i}-${Math.ceil(toNext)}`;
+  if (key !== molleLast) {
+    const [prev] = molleLast.split("-");
+    if (molleLast && prev !== String(i)) beep(1100, 350); // ny del
+    else if (Math.ceil(toNext) <= 3 && Math.ceil(toNext) > 0 && i < workout.plan.segments.length - 1) beep(880, 80);
+    molleLast = key;
+  }
+  molleRender();
+  renderResume();
+}
+
+function molleRender() {
+  if (!$("#ml-run")) return;
+  const sec = molleElapsed() / 1000, segs = workout.plan.segments, i = molleSegIndex(sec / 60), v = segValue(i);
+  $("#ml-run").classList.toggle("paused", !workout.running);
+  $("#ml-clock").textContent = mmss(sec);
+  $("#ml-label").textContent = `${segs[i].label}${workout.running ? "" : " · pause"}`;
+  $("#ml-speed").textContent = kmh(v.speed);
+  $("#ml-inc").textContent = num(v.incline);
+  const next = segs[i + 1];
+  if (next) {
+    const nv = segValue(i + 1);
+    $("#ml-next").innerHTML = `Om <strong>${mmss(Math.max(0, segs[i].end_min * 60 - sec))}</strong>: ${esc(next.label)} · ${kmh(nv.speed)} km/t · ${num(nv.incline)} %`;
+  } else {
+    $("#ml-next").innerHTML = `Ferdig om <strong>${mmss(Math.max(0, molleTotal() * 60 - sec))}</strong>`;
+  }
+  $("#ml-bar").style.width = `${Math.min(100, (sec / (molleTotal() * 60)) * 100)}%`;
+}
+
+// Det som faktisk ble løpt (fram til der du stoppet), med justeringene
+function molleActual() {
+  const min = Math.min(molleElapsed() / 60000, molleTotal());
+  let km = 0, elevation = 0;
+  const lines = [];
+  workout.plan.segments.forEach((s, i) => {
+    const dur = Math.max(0, Math.min(s.end_min, min) - s.start_min);
+    if (!dur) return;
+    const v = segValue(i), d = (v.speed * dur) / 60;
+    km += d;
+    elevation += d * (v.incline / 100) * 1000;
+    const changed = workout.adj[i] ? ` (plan ${kmh(s.speed_kmh)} km/t · ${num(s.incline_pct)} %)` : "";
+    lines.push(`${num(s.start_min)}–${num(Math.round((s.start_min + dur) * 10) / 10)} min ${s.label}: ${kmh(v.speed)} km/t · ${num(v.incline)} %${changed}`);
+  });
+  return { minutes: Math.max(1, Math.round(min)), km, elevation: Math.round(elevation), lines };
+}
+
+let molleSaving = false;
+async function molleSave() {
+  if (molleSaving) return;
+  molleSaving = true;
+  const w = workout, a = molleActual();
+  const first = (w.description || "").split(/[.,\n]/)[0].trim();
+  const title = (w.planTitle || (first ? `Mølle: ${first}` : "Mølleøkt")).slice(0, 80);
+  try {
+    const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
+      type: "løping", title, duration_min: a.minutes, rpe: w.rpe || w.effort, plan_item_id: w.planItemId,
+      distance_km: Math.round(a.km * 100) / 100, elevation_m: a.elevation,
+      notes: ["Mølle.", w.plan.summary, ...a.lines].filter(Boolean).join("\n").slice(0, 4000), exercises: [] }) });
+    setCoachNote([coachNote(), `Brukeren løp en mølleøkt i appen (allerede lagret, ikke logg på nytt): ${res.session.date} «${title}», `
+      + `${a.minutes} min, ${num(Math.round(a.km * 100) / 100)} km, ${a.elevation} hm, mål-hardhet ${w.effort}, opplevd ${w.rpe || w.effort}. `
+      + `Delene: ${a.lines.join("; ")}.`].join("\n").trim());
+    molleStop();
+    workout = null;
+    saveWorkout();
+    closeSheet();
+    showView("chat");
+    appendItems([{ kind: "session_saved", session: res.session },
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    molleSaving = false;
+  }
+}
+
 function rerenderWorkout() {
   const panel = $(".sheet-panel"), top = panel.scrollTop;
   $("#sheet-body").innerHTML = workoutHtml();
   panel.scrollTop = top;
   tickClock();
   if (workout?.type === "vedlikehold" && workout.variant) nohangRender();
+  if (workout?.type === "mølle" && workout.stage === "run") molleRender();
 }
 
 async function addWorkoutExercise(name) {
@@ -1369,6 +1629,8 @@ async function finishWorkout() {
 $("#sheet-body").addEventListener("input", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
   if (e.target.id === "wo-notes") { workout.notes = e.target.value; return saveWorkout(); }
+  if (e.target.id === "ml-desc") { workout.description = e.target.value; return saveWorkout(); }
+  if (e.target.id === "ml-min") { workout.minutes = Number(e.target.value) || workout.minutes; return saveWorkout(); }
   if (e.target.matches("[data-wo-note]")) {
     workout.exercises[e.target.closest("[data-ex]").dataset.ex].note = e.target.value;
     return saveWorkout();
@@ -1383,6 +1645,7 @@ $("#sheet-body").addEventListener("input", (e) => {
 $("#sheet-body").addEventListener("click", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
   if (workout.type === "vedlikehold" && nohangClick(e)) return;
+  if (workout.type === "mølle" && molleClick(e)) return;
   const exEl = e.target.closest("[data-ex]"), ex = exEl && workout.exercises[exEl.dataset.ex];
   const quick = e.target.closest("[data-wo-quick]");
   if (quick) return addWorkoutExercise(quick.dataset.woQuick);
@@ -1434,6 +1697,7 @@ $("#sheet-body").addEventListener("click", (e) => {
   } else if (e.target.id === "wo-cancel") {
     if (!confirm("Avbryte økta? Det du har ført inn, blir slettet.")) return;
     nohangStop();
+    molleStop();
     workout = null;
     saveWorkout();
     return closeSheet();
@@ -1451,6 +1715,8 @@ $("#sheet-body").addEventListener("submit", (e) => {
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-start-workout]");
   if (btn) { const p = planItems[btn.dataset.startWorkout]; if (p) startWorkout(p.type, p); }
+  const molleBtn = e.target.closest("[data-start-molle]");
+  if (molleBtn) { const p = planItems[molleBtn.dataset.startMolle]; if (p) startWorkout("mølle", p); }
   if (e.target.closest("#workout-resume")) openWorkout();
 });
 
@@ -1460,6 +1726,13 @@ function renderResume() {
   if (!b) return;
   b.hidden = !workout;
   if (workout) {
+    if (workout.type === "mølle") {
+      const sec = workout.stage === "run" ? Math.floor(molleElapsed() / 1000) : 0;
+      b.innerHTML = `<span><strong>Mølleøkt ${workout.stage === "run" ? (workout.running ? "pågår" : "på pause")
+        : workout.stage === "done" ? "ferdig – ikke lagret" : "klar"}</strong>${
+        sec ? ` · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : ""}</span><span>Fortsett ›</span>`;
+      return;
+    }
     if (workout.type === "vedlikehold") {
       const st = workout.variant ? nohangState() : null;
       b.innerHTML = `<span><strong>No hangs ${!workout.variant ? "klar" : workout.running ? "pågår" : "på pause"}</strong>${st && st.phase !== "klar"
@@ -1478,6 +1751,7 @@ if (workout?.type === "vedlikehold" && workout.variant) {
   api("/api/me").then((m) => { nohangSetup = m.nohang; }).catch(() => {});
   if (workout.running) setTimeout(nohangRun, 0);
 }
+if (workout?.type === "mølle" && workout.stage === "run" && workout.running) setTimeout(() => molleRun(), 0);
 
 // ---------- Ark (glir opp fra bunnen) ----------
 
