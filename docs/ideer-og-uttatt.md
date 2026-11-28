@@ -4,7 +4,7 @@ En liste over funksjoner som har vært i appen og er tatt ut, og ideer som er vu
 blir glemt. Commit-ID-en viser til endringen der noe ble tatt ut. Den gamle koden ligger der hvis noe skal
 tilbake (`git show <id>`).
 
-Oppdater lista når noe tas ut eller en idé blir parkert.
+Lista oppdateres bare når noe eksplisitt bes lagt inn her.
 
 ## Tatt ut av appen
 
