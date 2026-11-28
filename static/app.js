@@ -103,8 +103,31 @@ function rpePicker(s) {
 // Grove fakta om økta: klatring (tau · prosjekt · 7b) eller kondisjon (rolig · 8 km · 300 hm)
 function sessionFacts(s) {
   return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
-    s.distance_km ? `${s.distance_km} km` : null, s.elevation_m ? `${s.elevation_m} hm` : null,
+    s.distance_km ? `${num(Math.round(s.distance_km * 10) / 10)} km` : null, s.elevation_m ? `${s.elevation_m} hm` : null,
     s.max_grade || null].filter(Boolean);
+}
+
+// Mølleøkter lagrer delene i notatet («Mølle.», oppsummering, så én linje per del). Her leses de tilbake
+// og vises som en tabell (som i forhåndsvisningen), med justeringer som en liten merknad.
+const ML_LINE = /^([\d.,]+)–([\d.,]+) min (.+?): ([\d.,]+) km\/t · ([\d.,]+) %(?: \(plan ([\d.,]+) km\/t · ([\d.,]+) %\))?$/;
+function parseTreadmill(notes) {
+  if (!notes || !notes.startsWith("Mølle.")) return null;
+  const lines = notes.split("\n").slice(1), segs = [], summary = [], rest = [];
+  for (const line of lines) {
+    const m = line.trim().match(ML_LINE);
+    if (m) segs.push({ from: m[1], to: m[2], label: m[3], speed: m[4], inc: m[5], planSpeed: m[6], planInc: m[7] });
+    else if (line.trim()) (segs.length ? rest : summary).push(line.trim());
+  }
+  return segs.length ? { summary: summary.join(" "), segs, rest: rest.join("\n") } : null;
+}
+function treadmillHtml(t) {
+  return `${t.summary ? `<p class="ml-summary">${esc(t.summary)}</p>` : ""}
+    <div class="ml-plan-rows">${t.segs.map((g) => {
+      const changed = g.planSpeed && (g.planSpeed !== g.speed || g.planInc !== g.inc);
+      return `<div class="ml-row"><span class="ml-time">${esc(g.from)}–${esc(g.to)}</span><span class="ml-label">${esc(g.label)}</span>
+        <span class="ml-vals">${esc(g.speed)} km/t · ${esc(g.inc)} %${changed
+          ? `<small class="ml-planned">plan ${esc(g.planSpeed)} · ${esc(g.planInc)} %</small>` : ""}</span></div>`;
+    }).join("")}</div>`;
 }
 
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
@@ -152,7 +175,8 @@ function sessionCard(s, action = "", editable = false) {
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
       ${climb.length ? `<div class="climb-line">${esc(climb.join(" · "))}</div>` : ""}
       ${isRouteList(s) ? routesHtml(s) : exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
-      ${s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
+      ${parseTreadmill(s.notes) ? `<div class="ml-in-card">${treadmillHtml(parseTreadmill(s.notes))}</div>`
+        : s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
     </div>`;
 }
 
@@ -2453,12 +2477,14 @@ function openEditSession(id) {
       ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}
     </div>`;
   }).join("")}</div>` : "";
-  const notes = s.notes
-    ? `<p class="diary-note">${esc(s.notes).replace(/\n/g, "<br>")}</p>`
+  const mill = parseTreadmill(s.notes), noteText = mill ? mill.rest : s.notes;
+  const notes = noteText
+    ? `<p class="diary-note">${esc(noteText).replace(/\n/g, "<br>")}</p>`
     : `<p class="hint">Ingen notater ennå.</p>`;
   openSheet(longDate(s.date), `
     <div class="entry-title">${esc(s.title)}</div>
     <div class="chips-row">${chips.map((c) => `<span class="chip-sm">${esc(c)}</span>`).join("")}</div>
+    ${mill ? `<h3 class="sub">Mølleøkta</h3><div class="card ml-plan">${treadmillHtml(mill)}</div>` : ""}
     ${exercises}
     <h3 class="sub">Notater</h3>
     <div class="card">${notes}</div>

@@ -727,3 +727,12 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   .sheet-panel:has(#ml-run) .ml-next { margin-top: 8px; }
   .sheet-panel:has(#ml-run) #wo > button { width: 130px; margin: 0 0 8px; }
 }
+
+/* Mølleøkt i Logg og chatkort: samme tabell som forhåndsvisningen */
+.ml-plan .ml-summary { font-size: 0.9rem; margin: 6px 0 4px; }
+.ml-plan-rows .ml-row:first-child { border-top: none; }
+.ml-planned { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 500; text-align: right; }
+.ml-vals { text-align: right; }
+.ml-in-card { margin-top: 6px; }
+.ml-in-card .ml-summary { font-size: 0.86rem; margin: 0 0 4px; }
+.ml-in-card .ml-row { font-size: 0.86rem; padding: 5px 0; grid-template-columns: 52px 1fr auto; }
