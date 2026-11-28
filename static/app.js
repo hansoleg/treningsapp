@@ -2441,7 +2441,7 @@ function diaryDay(day, sessions) {
       <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori, tid og hvor hardt (klatretype for klatring) i lista – resten står i oppslaget
         const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
-          s.type === "klatring" ? climbLabel(s) : s.intensity].filter(Boolean);
+          s.type === "klatring" ? climbLabel(s) : null, s.rpe ? `RPE ${s.rpe}` : null].filter(Boolean);
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
@@ -2465,7 +2465,7 @@ function openEditSession(id) {
   const s = loggedSessions[id];
   if (!s) return;
   // Øverst: type som en diskret linje, og nøkkeltallene som store tall (ikke knapper)
-  const kind = [s.type, s.type === "klatring" ? [s.discipline, climbLabel(s)].filter(Boolean).join(" · ") : s.intensity,
+  const kind = [s.type, s.type === "klatring" ? [s.discipline, climbLabel(s)].filter(Boolean).join(" · ") : null,
     s.outdoor ? "ute" : null].filter(Boolean).join(" · ");
   const sets = s.exercises.reduce((a, e) => a + (e.sets || 0), 0);
   const stats = [
@@ -2474,7 +2474,7 @@ function openEditSession(id) {
     s.elevation_m ? [s.elevation_m, "høydemeter"] : null,
     s.max_grade ? [s.max_grade, "hardeste"] : null,
     !s.distance_km && !s.max_grade && sets && ["styrke", "fingerbrett"].includes(s.type) ? [sets, "sett"] : null,
-    s.rpe ? [`${s.rpe}<small>/10</small>`, "hardhet"] : null,
+    s.rpe ? [`${s.rpe}<small>/10</small>`, "RPE"] : null,
   ].filter(Boolean).slice(0, 4);
   const groups = exerciseGroups(s);
   const exercises = isRouteList(s) ? `<h3 class="sub">${s.discipline === "buldring" ? "Problemer" : "Ruter"}</h3><div class="card">${routesHtml(s)}</div>`
