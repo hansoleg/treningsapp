@@ -2464,8 +2464,18 @@ function exerciseGroups(s) {
 function openEditSession(id) {
   const s = loggedSessions[id];
   if (!s) return;
-  const chips = [s.type, s.duration_min ? `${s.duration_min} min` : null, s.rpe ? `RPE ${s.rpe}` : null,
-    ...sessionFacts(s)].filter(Boolean);
+  // Øverst: type som en diskret linje, og nøkkeltallene som store tall (ikke knapper)
+  const kind = [s.type, s.type === "klatring" ? [s.discipline, climbLabel(s)].filter(Boolean).join(" · ") : s.intensity,
+    s.outdoor ? "ute" : null].filter(Boolean).join(" · ");
+  const sets = s.exercises.reduce((a, e) => a + (e.sets || 0), 0);
+  const stats = [
+    s.duration_min ? [s.duration_min, "min"] : null,
+    s.distance_km ? [num(Math.round(s.distance_km * 10) / 10), "km"] : null,
+    s.elevation_m ? [s.elevation_m, "høydemeter"] : null,
+    s.max_grade ? [s.max_grade, "hardeste"] : null,
+    !s.distance_km && !s.max_grade && sets && ["styrke", "fingerbrett"].includes(s.type) ? [sets, "sett"] : null,
+    s.rpe ? [`${s.rpe}<small>/10</small>`, "hardhet"] : null,
+  ].filter(Boolean).slice(0, 4);
   const groups = exerciseGroups(s);
   const exercises = isRouteList(s) ? `<h3 class="sub">${s.discipline === "buldring" ? "Problemer" : "Ruter"}</h3><div class="card">${routesHtml(s)}</div>`
     : groups.length ? `<h3 class="sub">Øvelser</h3><div class="card">${groups.map((g) => {
@@ -2483,7 +2493,9 @@ function openEditSession(id) {
     : `<p class="hint">Ingen notater ennå.</p>`;
   openSheet(longDate(s.date), `
     <div class="entry-title">${esc(s.title)}</div>
-    <div class="chips-row">${chips.map((c) => `<span class="chip-sm">${esc(c)}</span>`).join("")}</div>
+    <div class="entry-kind"><i class="type-dot t-${esc(s.type)}"></i>${esc(kind)}</div>
+    ${stats.length ? `<div class="entry-stats" style="--n:${stats.length}">${stats.map(([v, label]) =>
+      `<div><strong>${typeof v === "string" && v.includes("<small>") ? v : esc(String(v))}</strong><span>${label}</span></div>`).join("")}</div>` : ""}
     ${mill ? `<h3 class="sub">Mølleøkta</h3><div class="card ml-plan">${treadmillHtml(mill)}</div>` : ""}
     ${exercises}
     <h3 class="sub">Notater</h3>

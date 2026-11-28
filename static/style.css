@@ -408,7 +408,7 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .t-vedlikehold { background: #b9d8cb; }
 
 /* Dagbokoppslag (arket) */
-.entry-title { font-size: 1.15rem; font-weight: 600; margin: 2px 0 10px; }
+.entry-title { font-size: 1.15rem; font-weight: 600; margin: 2px 0 2px; }
 .chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip-sm { font-size: 0.8rem; padding: 3px 10px; border-radius: 99px; background: var(--card);
   border: 1px solid var(--border); color: var(--muted); }
@@ -736,3 +736,14 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .ml-in-card { margin-top: 6px; }
 .ml-in-card .ml-summary { font-size: 0.86rem; margin: 0 0 4px; }
 .ml-in-card .ml-row { font-size: 0.86rem; padding: 5px 0; grid-template-columns: 52px 1fr auto; }
+
+/* Toppen av en økt i Logg: type som diskret linje, nøkkeltall som store tall */
+.entry-kind { color: var(--muted); font-size: 0.9rem; margin: 2px 0 12px; }
+.entry-stats { display: grid; grid-template-columns: repeat(var(--n), 1fr); background: var(--card);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 4px; margin-bottom: 4px; }
+.entry-stats div { text-align: center; border-left: 1px solid var(--border); padding: 0 4px; min-width: 0; }
+.entry-stats div:first-child { border-left: none; }
+.entry-stats strong { display: block; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.entry-stats strong small { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.entry-stats span { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 1px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
