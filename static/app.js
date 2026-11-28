@@ -962,6 +962,8 @@ function workoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    <label class="wo-duration"><span class="wo-label">Dato</span>
+      <input id="wo-date" type="date" value="${esc(workout.date || isoDate(new Date()))}" max="${isoDate(new Date())}" aria-label="Dato"></label>
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått ut fra settene</span>` : ""}</label>
@@ -1001,6 +1003,8 @@ function climbWorkoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    <label class="wo-duration"><span class="wo-label">Dato</span>
+      <input id="wo-date" type="date" value="${esc(workout.date || isoDate(new Date()))}" max="${isoDate(new Date())}" aria-label="Dato"></label>
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått</span>` : ""}</label>
@@ -1585,7 +1589,7 @@ async function finishClimb() {
     const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
       notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "klatring", title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
+      type: "klatring", date: w.date || undefined, title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
     // Ruter på rad skrives som én gruppe: [6c ✓ → 6c+ ✓] på rad
     const groups = [];
@@ -1619,7 +1623,7 @@ async function finishWorkout() {
   try {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: workout.type, title: workoutTitle(rows), duration_min: minutes,
+      type: workout.type, date: workout.date || undefined, title: workoutTitle(rows), duration_min: minutes,
       rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
     const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}${r.notes ? ` (kommentar: ${r.notes})` : ""}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
@@ -1636,9 +1640,15 @@ async function finishWorkout() {
   }
 }
 
+// Datovelgeren på iPhone sender «change» (ikke alltid «input»)
+$("#sheet-body").addEventListener("change", (e) => {
+  if (workout && e.target.id === "wo-date") { workout.date = e.target.value || null; saveWorkout(); }
+});
+
 $("#sheet-body").addEventListener("input", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
   if (e.target.id === "wo-notes") { workout.notes = e.target.value; return saveWorkout(); }
+  if (e.target.id === "wo-date") { workout.date = e.target.value || null; return saveWorkout(); }
   if (e.target.id === "ml-desc") { workout.description = e.target.value; return saveWorkout(); }
   if (e.target.id === "ml-min") { workout.minutes = Number(e.target.value) || workout.minutes; return saveWorkout(); }
   if (e.target.matches("[data-wo-note]")) {
@@ -2474,6 +2484,8 @@ function editSession(s) {
   const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
   openSheet(longDate(s.date), `<form id="edit-form">
       <div class="entry-title">${esc(s.title)}</div>
+      <label class="field"><span class="field-label"><strong>Dato</strong></span>
+        <input id="edit-date" type="date" value="${esc(s.date)}" max="${isoDate(new Date())}"></label>
       <div class="field-row">
         <label class="field"><span class="field-label"><strong>Tid</strong> <span class="meta">(min)</span></span>
           <input id="edit-duration" type="number" inputmode="numeric" min="1" value="${s.duration_min ?? ""}"></label>
@@ -2508,6 +2520,8 @@ function editSession(s) {
     const calls = [];
     // Endrede øktfelt sendes samlet
     const changes = {};
+    const newDate = $("#edit-date").value;
+    if (newDate && newDate !== s.date) changes.date = newDate;
     const sessionNotes = $("#edit-session-notes").value.trim();
     if (sessionNotes !== (s.notes || "")) changes.notes = sessionNotes;
     const duration = $("#edit-duration").value ? Number($("#edit-duration").value) : null;

@@ -169,6 +169,21 @@ class TestTreadmill(unittest.TestCase):
         self.assertEqual(segs[1]["incline_pct"], 1.5)                               # halve prosent
 
 
+class TestMoveSession(Base):
+    def test_moving_reopens_plan_item_and_links_new_day(self):
+        db.replace_open_plan("2026-11-23", [{"date": "2026-11-25", "type": "klatring", "title": "Tau i dag"},
+                                            {"date": "2026-11-24", "type": "klatring", "title": "Tau i går"}])
+        today, yesterday = (next(p for p in db.plan_for_week("2026-11-23") if p["date"] == d)["id"]
+                            for d in ("2026-11-25", "2026-11-24"))
+        sid = self.session("2026-11-25", "klatring", 90)
+        db.link_plan_item(today, sid)
+        db.move_session(sid, "2026-11-24")
+        plan = {p["id"]: p for p in db.plan_for_week("2026-11-23")}
+        self.assertFalse(plan[today]["done"])      # dagens punkt er åpent igjen
+        self.assertTrue(plan[yesterday]["done"])   # gårsdagens punkt er huket av
+        self.assertEqual(db.get_session(sid)["date"], "2026-11-24")
+
+
 class TestTripsAndSickness(Base):
     def test_trip_validation(self):
         text, _, error = chat.execute_tool("set_trip", {"name": "X", "start_date": "2027-01-07", "end_date": "2026-12-27"})

@@ -734,6 +734,27 @@ def mark_report_sent(week_start: str) -> None:
 
 # ---------- Kommentarer ----------
 
+def move_session(session_id: int, new_date: str) -> bool:
+    """Flytt en økt til en annen dato. Planpunkter den hadde huket av på en annen dag, blir åpne igjen,
+    og et åpent planpunkt av samme type på den nye dagen hukes av."""
+    with connect() as conn:
+        row = conn.execute("SELECT type FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).fetchone()
+        if not row:
+            return False
+        conn.execute("UPDATE sessions SET date = ? WHERE id = ?", (new_date, session_id))
+        conn.execute("""UPDATE plan_items SET session_id = NULL
+                        WHERE user_id = ? AND session_id = ? AND (date IS NULL OR date != ?)""",
+                     (uid(), session_id, new_date))
+        linked = conn.execute("SELECT 1 FROM plan_items WHERE session_id = ?", (session_id,)).fetchone()
+        if not linked:
+            item = conn.execute("""SELECT id FROM plan_items WHERE user_id = ? AND date = ? AND type = ?
+                                   AND session_id IS NULL AND done_manual = 0 ORDER BY sort, id LIMIT 1""",
+                                (uid(), new_date, row["type"])).fetchone()
+            if item:
+                conn.execute("UPDATE plan_items SET session_id = ? WHERE id = ?", (session_id, item["id"]))
+        return True
+
+
 def update_session(session_id: int, fields: dict) -> bool:
     """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype)."""
     fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus")}

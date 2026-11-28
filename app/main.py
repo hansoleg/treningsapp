@@ -371,6 +371,7 @@ class NotesUpdate(BaseModel):
 
 
 class SessionUpdate(BaseModel):
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     notes: str | None = None
     duration_min: int | None = None
     rpe: int | None = Field(None, ge=1, le=10)
@@ -382,6 +383,11 @@ class SessionUpdate(BaseModel):
 def session_update(session_id: int, req: SessionUpdate) -> dict:
     """Endre notater, tid, RPE, hardhet eller klatretype på en økt. Bare feltene som sendes, endres."""
     fields = req.model_dump(exclude_unset=True)
+    if fields.get("date"):
+        if not db.move_session(session_id, fields.pop("date")):
+            raise HTTPException(404, "Fant ikke økten")
+        if not fields:
+            return {"ok": True}
     if "notes" in fields:
         fields["notes"] = (fields["notes"] or "").strip() or None
     if not db.update_session(session_id, fields):
@@ -545,6 +551,7 @@ def goal_delete(goal_id: int) -> dict:
 
 class WorkoutIn(BaseModel):
     type: Literal["styrke", "fingerbrett", "klatring", "vedlikehold", "mobilitet", "løping"]
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # standard: i dag
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
     rpe: int | None = Field(None, ge=1, le=10)
@@ -565,7 +572,8 @@ def workout_save(req: WorkoutIn) -> dict:
     """Lagrer en økt ført i appen. Gir økta tilbake (som kortet i chatten), og om planen ble huket av."""
     if req.type in ("styrke", "fingerbrett") and not req.exercises:
         raise HTTPException(422, "Økta har ingen sett")
-    data = {"date": datetime.now(chat.TZ).date().isoformat(), "type": req.type, "title": req.title.strip(),
+    today = datetime.now(chat.TZ).date().isoformat()
+    data = {"date": min(req.date or today, today), "type": req.type, "title": req.title.strip(),
             "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes,
             "exercises": [e.model_dump() for e in req.exercises]}
     if req.type == "klatring":

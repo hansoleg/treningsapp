@@ -74,7 +74,8 @@ styrke, fingerbrett eller klatre inne.
 lifts eller heng før buldring, «varmet opp med», mye lavere vekt enn vanlig og ingen hoveddel med øvelsen). \
 Oppvarming logges med warmup = true, så den ikke trekker ned progresjonen. Er du usikker, spør kort før du \
 logger. Sier brukeren i etterkant at noe var oppvarming, bruk set_warmup.
-- Retting: slett den feilaktige økten med delete_session og logg den på nytt.
+- Feil dato på en økt (f.eks. ført i dag, men gjort i går): bruk move_session – ikke slett og logg på nytt.
+- Annen retting: slett den feilaktige økten med delete_session og logg den på nytt.
 - Klatreøkter du logger fra chatten, registreres grovt for hele økta, ikke rute for rute (det gjør \
 øktloggeren): sett discipline, climb_focus, outdoor og duration_min. max_grade bare hvis brukeren nevner en grad (f.eks. graden på prosjektet, eller noe hen \
 toppet); ikke spør etter den. Sjelden øvelser; detaljer går i notes. \
@@ -612,6 +613,19 @@ def tool_set_nohang_setup(args: SetNohangInput):
     return f"Lagret. {total} heng i den vanlige varianten.", [{"kind": "note", "text": "No hangs-økta er oppdatert"}]
 
 
+class MoveSessionInput(BaseModel):
+    session_id: int
+    date: str = Field(description="Riktig dato YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+def tool_move_session(args: MoveSessionInput):
+    session = db.get_session(args.session_id)
+    if not session or not db.move_session(args.session_id, args.date):
+        raise ToolError(f"Fant ingen økt med id {args.session_id}")
+    return "Flyttet. Planen er oppdatert (punkter på andre dager er åpne igjen).", [
+        {"kind": "note", "text": f"📅 {session['title']} flyttet til {date.fromisoformat(args.date):%d.%m}"}]
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -728,6 +742,7 @@ TOOLS: dict[str, Tool] = {
                                  TrackerEntryIdInput, tool_delete_tracker_entry),
     "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang og/eller mobilitetsøvelsene i pausene.",
                              SetNohangInput, tool_set_nohang_setup),
+    "move_session": Tool("Flytt en lagret økt til riktig dato (planen oppdateres).", MoveSessionInput, tool_move_session),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
