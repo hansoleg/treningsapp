@@ -2439,9 +2439,9 @@ function diaryDay(day, sessions) {
   return `<div class="diary-day">
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
-        // Bare kategori, tid og hvor hardt (klatretype for klatring) i lista – resten står i oppslaget
+        // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
         const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
-          s.type === "klatring" ? climbLabel(s) : null, s.rpe ? `RPE ${s.rpe}` : null].filter(Boolean);
+          s.type === "klatring" ? climbLabel(s) : null].filter(Boolean);
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>

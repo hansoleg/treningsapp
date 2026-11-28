@@ -35,6 +35,11 @@ cp .env.example .env                                                 # legg inn 
 alt går som bruker 1, og data ligger i `data/trening.db`. FastAPI lager API-dokumentasjon på
 http://localhost:8000/docs.
 
+### Ideer og uttatte funksjoner
+
+[docs/ideer-og-uttatt.md](docs/ideer-og-uttatt.md) samler funksjoner som er tatt ut (med commit, så de kan
+hentes tilbake) og ideer som er vurdert, men ikke laget.
+
 ### Tester
 
 Reglene (hva som teller som økt, anslag ut fra sett, belastning, planens kontroll, sykdom, turer,
