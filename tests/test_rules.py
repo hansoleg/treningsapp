@@ -99,8 +99,9 @@ class TestFingerSessions(Base):
 
     def test_chat_logged_today_gets_time_now(self):
         today = chat.datetime.now(chat.TZ).date().isoformat()
+        # Uten varighet starter økta «nå» – testen virker da også rett etter midnatt
         chat.execute_tool("log_sessions", {"sessions": [{"date": today, "type": "vedlikehold", "title": "No hangs",
-                                                         "duration_min": 10, "rpe": 3, "exercises": []}]})
+                                                         "rpe": 3, "exercises": []}]})
         chat.execute_tool("log_sessions", {"sessions": [{"date": "2026-11-20", "type": "klatring", "title": "Tau",
                                                          "duration_min": 90, "rpe": 6, "exercises": []}]})
         rows = {s["date"]: s for s in db.list_sessions(5)}
