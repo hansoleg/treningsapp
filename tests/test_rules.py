@@ -97,6 +97,16 @@ class TestFingerSessions(Base):
         self.assertEqual(w(day(None, None)), 1)                 # uten klokkeslett: én per dag
         self.assertEqual(w(day(None, "07:00", "19:00")), 2)     # økt uten tid slås sammen med de andre
 
+    def test_chat_logged_today_gets_time_now(self):
+        today = chat.datetime.now(chat.TZ).date().isoformat()
+        chat.execute_tool("log_sessions", {"sessions": [{"date": today, "type": "vedlikehold", "title": "No hangs",
+                                                         "duration_min": 10, "rpe": 3, "exercises": []}]})
+        chat.execute_tool("log_sessions", {"sessions": [{"date": "2026-11-20", "type": "klatring", "title": "Tau",
+                                                         "duration_min": 90, "rpe": 6, "exercises": []}]})
+        rows = {s["date"]: s for s in db.list_sessions(5)}
+        self.assertIsNotNone(rows[today]["start_time"])    # i dag: tidspunktet nå minus varigheten
+        self.assertIsNone(rows["2026-11-20"]["start_time"])  # tidligere dag: ukjent
+
     def test_backfill_times_only_for_app_sessions(self):
         app_sid = self.session("2026-11-25", "fingerbrett", 30)
         chat_sid = self.session("2026-11-25", "klatring", 90)

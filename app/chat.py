@@ -54,7 +54,8 @@ Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
 - start_time: sett omtrentlig klokkeslett når brukeren sier når økta var («i morges», «i kveld», «kl. 17»), \
 særlig når flere økter skjer samme dag. Fingerbelastning innenfor 6 timer teller som én fingerøkt (mål 6–8 \
-i uka); uten klokkeslett regnes alt samme dag som én. Spør ikke etter klokkeslett.
+i uka). Utelater du klokkeslett for en økt i dag, antar appen at den nettopp er ferdig (nå minus varigheten) – \
+sett det derfor når brukeren logger noe som skjedde tidligere i dag. Spør ikke etter klokkeslett.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Bilder: brukeren kan sende bilder (skjermbilder fra Tindeq, klokke eller Strava, bilde av et problem, \
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \
@@ -275,8 +276,15 @@ class UpdateProfileInput(BaseModel):
 
 def tool_log_sessions(args: LogSessionsInput):
     events, lines = [], []
+    now = datetime.now(TZ)
     for s in args.sessions:
         data = s.model_dump(exclude={"plan_item_id"})
+        # Logget i dag uten klokkeslett: anta at økta nettopp er ferdig (nå minus varigheten). Brukes til å telle
+        # fingerbelastning i 6-timersvinduer; sier brukeren noe annet («i morges»), har treneren satt start_time.
+        if not data.get("start_time") and data["date"] == now.date().isoformat():
+            start = now - timedelta(minutes=data.get("duration_min") or 0)
+            if start.date() == now.date():
+                data["start_time"] = start.strftime("%H:%M")
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})
         # Koble til gjøremålslista bare når treneren har valgt et punkt
