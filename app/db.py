@@ -477,6 +477,19 @@ def set_sick(dates: list[str], sick: bool) -> None:
                 conn.execute("DELETE FROM sick_days WHERE user_id = ? AND date = ?", (uid(), d))
 
 
+def logged_routes(from_date: str) -> list[dict]:
+    """Ruter og buldreproblemer ført i klatreloggeren (inne): dato, disiplin, økttype, grad og om den ble toppet."""
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT s.date, s.discipline, s.climb_focus, e.grade, e.notes
+               FROM exercises e JOIN sessions s ON s.id = e.session_id
+               WHERE s.user_id = ? AND s.type = 'klatring' AND COALESCE(s.outdoor, 0) = 0
+                 AND e.name IN ('Rute', 'Problem') AND e.grade IS NOT NULL AND s.date >= ?
+               ORDER BY s.date, e.id""", (uid(), from_date)).fetchall()
+    return [{"date": r["date"], "discipline": r["discipline"] or "tau", "focus": r["climb_focus"], "grade": r["grade"],
+             "topped": "ikke toppet" not in (r["notes"] or "")} for r in rows]
+
+
 def trips_between(from_date: str, to_date: str) -> list[dict]:
     """Turer som overlapper perioden, eldste først."""
     with connect() as conn:

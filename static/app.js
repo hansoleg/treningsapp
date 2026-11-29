@@ -1862,10 +1862,11 @@ document.addEventListener("click", async (e) => {
 
 async function loadProgressList() {
   const list = $("#progress-list");
-  const [rows, climb, endu, load, tests, act, trk] = await Promise.all(
+  const [rows, climb, endu, load, tests, act, trk, rts] = await Promise.all(
     [api("/api/progress/overview"), api("/api/climbing"), api("/api/endurance"), api("/api/load"), api("/api/tests"),
-     api("/api/activity"), api("/api/trackers")]);
+     api("/api/activity"), api("/api/trackers"), api("/api/routes")]);
   trackerData = trk;
+  routeData = rts;
   climbData = climb;
   enduranceData = endu;
   testData = tests;
@@ -1873,7 +1874,7 @@ async function loadProgressList() {
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
-  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + enduranceCards(endu) + trackerCards();
+  const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + routesCard() + enduranceCards(endu) + trackerCards();
   const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
@@ -2198,6 +2199,84 @@ function climbingCards(c) {
   </div>`;
 }
 
+
+// ---------- Ruter (inne) ----------
+// Fra klatreloggeren: én rad per grad (tyngst øverst). Hele stolpen er alle forsøk på graden; den mørke delen er
+// toppet (delt i typens farge når «alle» er valgt), den lyse er ikke toppet. Flisene øverst viser hardeste toppet
+// per type og er samtidig filteret. Ute føres i 8a.nu.
+let routeData = null, routeDisc = null, routeFocus = null, routePeriod = 30;
+const ROUTE_FOCUSES = {
+  tau: [["prosjekt", "Prosjekt", "prosjekt"], ["utholdenhet", "Utholdenhet", "utholdenhet"], ["volum", "Volum", "volum"]],
+  buldring: [["hard", "Hard", "prosjekt"], ["brett", "Brett", "utholdenhet"], ["volum", "Volum", "volum"]],
+};
+const ROUTE_PERIODS = [[30, "30 dager"], [90, "3 måneder"], [365, "i år"]];
+
+function routeOrder(disc) {
+  return disc === "buldring" ? (routeData.boulder_colors || []) : ROUTE_GRADES;
+}
+
+function routesInner() {
+  const all = routeData.routes, discs = ["tau", "buldring"].filter((d) => all.some((r) => r.discipline === d));
+  routeDisc = discs.includes(routeDisc) ? routeDisc : discs[0];
+  const from = isoDate(addDays(new Date(), -routePeriod + 1)), order = routeOrder(routeDisc);
+  const rank = (g) => { const i = order.indexOf(g); return i < 0 ? -1 : i; };
+  const inPeriod = all.filter((r) => r.discipline === routeDisc && r.date >= from);
+  const focuses = ROUTE_FOCUSES[routeDisc];
+  const shown = routeFocus ? inPeriod.filter((r) => r.focus === routeFocus) : inPeriod;
+  const hardest = (list) => list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
+  const gradeLabel = (g) => routeDisc === "buldring"
+    ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}` : esc(g);
+
+  const tiles = focuses.map(([key, label, color]) => {
+    const list = inPeriod.filter((r) => r.focus === key), best = hardest(list);
+    return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
+      <span class="rt-tile-label">${label}</span><strong>${best ? gradeLabel(best) : "–"}</strong>
+      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
+  }).join("");
+
+  // Grader med data, tyngst øverst
+  const grades = [...new Set(shown.map((r) => r.grade))].sort((a, b) => rank(b) - rank(a));
+  const max = Math.max(1, ...grades.map((g) => shown.filter((r) => r.grade === g).length));
+  const rows = grades.map((g) => {
+    const at = shown.filter((r) => r.grade === g), topped = at.filter((r) => r.topped);
+    const parts = routeFocus
+      ? [[focuses.find(([k]) => k === routeFocus)[2], topped.length]]
+      : [...focuses.map(([k, , color]) => [color, topped.filter((r) => r.focus === k).length]),
+         ["annet", topped.filter((r) => !focuses.some(([k]) => k === r.focus)).length]];
+    const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
+    return `<div class="rt-row" title="${esc(g)}: ${topped.length} av ${at.length} toppet">
+      <span class="rt-grade">${gradeLabel(g)}</span>
+      <span class="rt-track">${parts.map(([c, n]) => seg(`climbvar-${c}`, n)).join("")}${seg("rt-miss", at.length - topped.length)}</span>
+      <span class="rt-n">${topped.length}/${at.length}</span></div>`;
+  }).join("");
+
+  return `<div class="session-head"><span class="tag">ruter inne</span>
+      <button type="button" class="link-btn rt-period" data-rt-period>${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1]} ▾</button></div>
+    ${discs.length > 1 ? `<div class="act-chips">${discs.map((d) =>
+      `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
+    <div class="rt-tiles">${tiles}</div>
+    ${rows ? `<div class="rt-bars">${rows}</div>
+      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
+      : `<p class="hint rt-empty">Ingen ${routeFocus ? `${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-` : ""}${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
+}
+
+function routesCard() {
+  if (!routeData?.routes?.length) return "";
+  return `<div class="card" id="routes-card">${routesInner()}</div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const card = e.target.closest("#routes-card");
+  if (!card) return;
+  const focus = e.target.closest("[data-rt-focus]"), disc = e.target.closest("[data-rt-disc]");
+  if (focus) routeFocus = routeFocus === focus.dataset.rtFocus ? null : focus.dataset.rtFocus;
+  else if (disc) { routeDisc = disc.dataset.rtDisc; routeFocus = null; }
+  else if (e.target.closest("[data-rt-period]")) {
+    const i = ROUTE_PERIODS.findIndex(([d]) => d === routePeriod);
+    routePeriod = ROUTE_PERIODS[(i + 1) % ROUTE_PERIODS.length][0];
+  } else return;
+  card.innerHTML = routesInner();
+});
 
 // Fingre: fingerbrett (lifts, max hangs) og no hangs, to grafer du bytter mellom. Begge viser hvor
 // ofte per uke – vekta følges per øvelse og i testene. Kortet vises når minst én av dem er logget.

@@ -189,6 +189,18 @@ class TestNohang(Base):
         self.assertEqual(db.get_session(sid)["duration_min"], 10)
 
 
+class TestRoutes(Base):
+    def test_routes_from_logger_inside_only(self):
+        self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="utholdenhet", outdoor=False,
+                     exercises=[{"name": "Rute", "grade": "6c", "notes": "toppet"},
+                                {"name": "Rute", "grade": "7a", "notes": "ikke toppet, på rad med forrige"}])
+        self.session("2026-11-25", "klatring", 120, discipline="tau", climb_focus="prosjekt", outdoor=True,
+                     exercises=[{"name": "Rute", "grade": "7b", "notes": "toppet"}])  # ute: føres i 8a.nu
+        routes = db.logged_routes("2026-11-01")
+        self.assertEqual([(r["grade"], r["topped"], r["focus"]) for r in routes],
+                         [("6c", True, "utholdenhet"), ("7a", False, "utholdenhet")])
+
+
 class TestTreadmill(unittest.TestCase):
     def test_plan_is_cleaned_to_cover_the_whole_session(self):
         plan = treadmill._clean({"summary": "x", "segments": [

@@ -747,3 +747,33 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .entry-stats strong small { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .entry-stats span { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 1px; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
+
+/* Ruter inne: fliser (hardeste toppet per type, også filter) og stolper per grad */
+.climbvar-prosjekt { --c: var(--climb-prosjekt); } .climbvar-utholdenhet { --c: var(--climb-utholdenhet); }
+.climbvar-volum { --c: var(--climb-volum); } .climbvar-annet { --c: var(--muted); }
+.rt-period { padding: 2px 0; font-weight: 600; margin-left: auto; }
+.rt-disc { --c: var(--accent); }
+.rt-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
+.rt-tile { font: inherit; color: var(--text); text-align: left; background: var(--bg); border: 1.5px solid transparent;
+  border-radius: 14px; padding: 9px 10px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  position: relative; overflow: hidden; }
+/* Typens farge som en tynn stripe øverst i flisa */
+.rt-tile::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); }
+.rt-tile.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card)); }
+.rt-tile.empty strong { color: var(--muted); }
+.rt-tile-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; margin-top: 2px; }
+.rt-tile strong { font-size: 1.45rem; font-weight: 700; line-height: 1.15; display: flex; align-items: center; }
+.rt-tile-n { font-size: 0.75rem; color: var(--muted); }
+.rt-bars { display: flex; flex-direction: column; gap: 6px; }
+.rt-row { display: grid; grid-template-columns: 54px 1fr 38px; align-items: center; gap: 8px; }
+.rt-grade { font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.rt-track { display: flex; height: 18px; gap: 2px; }
+.rt-seg { display: block; height: 100%; background: var(--c); border-radius: 4px; min-width: 4px; }
+.rt-seg.rt-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); }
+.rt-n { font-size: 0.8rem; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.rt-legend { margin-top: 10px; gap: 6px; }
+.rt-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.rt-key-sent { background: var(--text); opacity: 0.7; }
+.rt-key-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); margin-left: 8px; }
+.rt-empty { margin: 4px 0 2px; }

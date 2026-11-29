@@ -640,6 +640,13 @@ def treadmill_plan(req: TreadmillIn) -> dict:
         raise HTTPException(502, friendly_error(e))
 
 
+@app.get("/api/routes")
+def routes() -> dict:
+    """Rutene fra klatreloggeren siste år (Progresjon → Ruter), og buldrefargene i rekkefølge."""
+    since = (datetime.now(chat.TZ).date() - timedelta(days=366)).isoformat()
+    return {"routes": db.logged_routes(since), "boulder_colors": climbing.boulder_colors()}
+
+
 @app.get("/api/trackers")
 def trackers() -> list[dict]:
     """Egne målinger med registreringer (Progresjon viser et kort per måling)."""
