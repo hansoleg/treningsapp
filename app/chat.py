@@ -287,11 +287,11 @@ def tool_log_sessions(args: LogSessionsInput):
                 data["start_time"] = start.strftime("%H:%M")
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})
-        # Koble til gjøremålslista bare når treneren har valgt et punkt
+        # Koble til planen bare når treneren har valgt et punkt
         item_id = s.plan_item_id if s.plan_item_id and db.link_plan_item(s.plan_item_id, data["id"]) else None
         lines.append(f"økt {data['id']}" + (f" -> fullførte punkt {item_id} i ukelista" if item_id else ""))
         if item_id:
-            events.append({"kind": "note", "text": "✓ Huket av i gjøremålslista"})
+            events.append({"kind": "note", "text": "✓ Huket av i planen"})
     return "Lagret: " + "; ".join(lines), events
 
 

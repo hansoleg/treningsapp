@@ -493,6 +493,7 @@ button.small-btn { width: auto; margin: 0; padding: 8px 16px; }
 /* ---------- Bunnmeny ---------- */
 nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display: flex;
+  transform: translateZ(0); /* eget lag: hindrer at iPhone flytter menyen når innholdet endrer høyde */
   height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   background: color-mix(in srgb, var(--card) 85%, transparent);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
@@ -650,7 +651,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .route-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .route-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 
-/* Økt gjort uten å stå i planen (vises i Gjøremål med ✓) */
+/* Økt gjort uten å stå i planen (vises i Plan med ✓) */
 .plan-item.extra-done { cursor: default; }
 .plan-item.extra-done .details { margin-left: 30px; }
 
@@ -783,3 +784,6 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-round-best strong { color: var(--text); font-weight: 600; }
 .rt-round-bars .rt-row { grid-template-columns: var(--lw) 1fr 38px; }
 .rt-combo { white-space: normal; line-height: 1.25; }
+
+/* Flis med en runde («6b+, 6b»): mindre tall så kombinasjonen får plass */
+.rt-tile strong.rt-combo-best { font-size: 1.05rem; line-height: 1.25; display: block; padding: 3px 0 2px; }

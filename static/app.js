@@ -182,7 +182,7 @@ function sessionCard(s, action = "", editable = false) {
 
 // ---------- Navigasjon mellom faner ----------
 
-const titles = { chat: "Trener", plan: "Gjøremål", progress: "Progresjon", log: "Logg" };
+const titles = { chat: "Trener", plan: "Plan", progress: "Progresjon", log: "Logg" };
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -240,7 +240,7 @@ function renderItem(item) {
       return `<div class="chat-note">${esc(item.text)}</div>`;
     case "plan":
       return `<div class="card">
-        <div class="session-head"><span class="tag">gjøremål</span>
+        <div class="session-head"><span class="tag">plan</span>
           <span class="meta">Uke ${isoWeek(new Date(item.week_start + "T12:00"))}</span>
           <button class="link-btn" data-goto-plan="${esc(item.week_start)}">Se lista</button></div>
         <ul class="ex-list">${item.items.map((i) =>
@@ -1267,7 +1267,7 @@ async function finishNohang() {
   try {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "vedlikehold", title: "No hangs", start_time: startTimeOf(w), duration_min: minutes, rpe: 3, plan_item_id: w.planItemId, exercises }) });
-    const items = [{ kind: "session_saved", session: res.session }, ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])];
+    const items = [{ kind: "session_saved", session: res.session }, ...(res.linked ? [{ kind: "note", text: "✓ Huket av i planen" }] : [])];
     let mobText = "";
     if (w.variant === "mobilitet") {
       const mob = nohangSetup?.mobility || [], pauses = Math.max(0, done - (st.phase === "ferdig" ? 1 : 0));
@@ -1547,7 +1547,7 @@ async function molleSave() {
     closeSheet();
     showView("chat");
     appendItems([{ kind: "session_saved", session: res.session },
-      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i planen" }] : [])]);
   } catch (err) {
     alert(err.message);
   } finally {
@@ -1635,7 +1635,7 @@ async function finishClimb() {
     closeSheet();
     showView("chat");
     appendItems([{ kind: "session_saved", session: res.session },
-      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i planen" }] : [])]);
   } catch (err) {
     btn.disabled = false;
     alert(err.message);
@@ -1662,7 +1662,7 @@ async function finishWorkout() {
     closeSheet();
     showView("chat");
     appendItems([{ kind: "session_saved", session: res.session },
-      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])]);
+      ...(res.linked ? [{ kind: "note", text: "✓ Huket av i planen" }] : [])]);
   } catch (err) {
     btn.disabled = false;
     alert(err.message);
@@ -2229,12 +2229,20 @@ function routesInner() {
   const gradeLabel = (g) => routeDisc === "buldring"
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}` : esc(g);
 
+  // Utholdenhet/volum: det du faktisk gikk – tyngste fullførte runde, f.eks. «6b+, 6b» (enkeltrute bare uten runder)
+  const toughestGroup = (list) => {
+    const avg = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
+    const done = groupsOf(list).filter((g) => g.every((r) => r.topped));
+    const pool = done.some((g) => g.length > 1) ? done.filter((g) => g.length > 1) : done; // runder går foran enkeltruter
+    return pool.sort((a, b) => avg(b) - avg(a) || b.length - a.length)[0];
+  };
   const tiles = focuses.map(([key, label, color]) => {
-    const list = inPeriod.filter((r) => r.focus === key), best = hardest(list);
+    const list = inPeriod.filter((r) => r.focus === key);
+    const group = ROUND_FOCUSES.includes(key) ? toughestGroup(list) : null;
+    const best = group ? group.map((r) => gradeLabel(r.grade)).join(", ") : (hardest(list) ? gradeLabel(hardest(list)) : null);
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
-      <span class="rt-tile-label">${label}</span><strong>${best ? gradeLabel(best) : "–"}</strong>
-      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span>
-      ${roundsOf(list).length ? `<span class="rt-tile-n">${roundsOf(list).length} ${roundsOf(list).length === 1 ? "runde" : "runder"}</span>` : ""}</button>`;
+      <span class="rt-tile-label">${label}</span><strong class="${group && group.length > 1 ? "rt-combo-best" : ""}">${best || "–"}</strong>
+      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
   }).join("");
 
   // Grader med data, tyngst øverst
@@ -2290,8 +2298,7 @@ function roundBars(list, rank, gradeLabel) {
   const max = Math.max(1, ...rows.map((r) => r.total));
   const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
   const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
-  const summary = rounds.length ? `<div class="rt-round-best">Lengste: <strong>${Math.max(...rounds.map((g) => g.length))} på rad</strong>${toughest
-    ? ` · tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong>` : ""}</div>` : "";
+  const summary = toughest ? `<div class="rt-round-best">Tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong></div>` : "";
   // Samme tekstbredde på alle rader (lengste kombinasjon, maks ca. halve kortet), så stolpene starter likt
   const lw = Math.min(Math.max(...rows.map((r) => r.grades.join(", ").length), 4) + 1, 12);
   return `${summary}<div class="rt-bars rt-round-bars" style="--lw:${lw}ch">${rows.map((r) => `
@@ -2317,6 +2324,9 @@ document.addEventListener("click", (e) => {
     routePeriod = ROUTE_PERIODS[(i + 1) % ROUTE_PERIODS.length][0];
   } else return;
   card.innerHTML = routesInner();
+  // iPhone kan plassere faste elementer (menyen) feil når høyden endres mens du er scrollet; et lite «dytt»
+  // får nettleseren til å regne ut posisjonene på nytt
+  requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
 });
 
 // Fingre: fingerbrett (lifts, max hangs) og no hangs, to grafer du bytter mellom. Begge viser hvor
@@ -2907,7 +2917,7 @@ const GUIDE = [
     fra klokka eller Tindeq.`],
   ["Øktloggeren", `Skriv «start styrkeøkt» eller «start fingerbrett» for å føre sett for sett underveis.
     Vektene fra forrige gang er fylt inn. Trykk ✓ på hvert sett og «Ferdig» til slutt.`],
-  ["Gjøremål", `Ukeplanen dag for dag. Trykk på en økt for detaljer og «Start økta». Hold inne på en økt og
+  ["Plan", `Ukeplanen dag for dag. Trykk på en økt for detaljer og «Start økta». Hold inne på en økt og
     dra den for å flytte den til en annen dag. Treneren justerer planen etter hva du faktisk gjør.`],
   ["Progresjon", `Aktivitet og belastning per uke, og øvelsene dine med forslag til neste vekt. Trykk ☆ på en
     øvelse for å følge den. Vil du følge med på noe eget, f.eks. falltrening, be treneren sette det opp.

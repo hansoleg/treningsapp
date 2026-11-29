@@ -603,7 +603,7 @@ def plan_move(item_id: int, req: PlanMove) -> dict:
     return {"ok": True, "warnings": [w for w in planning.check_week(week_start) if w not in before]}
 
 
-PLAN_WEEKS_AHEAD = 3  # denne uka + 3 til i Gjøremål
+PLAN_WEEKS_AHEAD = 3  # denne uka + 3 til i Plan
 
 
 @app.get("/api/week")
@@ -618,7 +618,7 @@ def week(start: str) -> dict:
                          or db.trips_between(nxt.isoformat(), (nxt + timedelta(days=6)).isoformat())))
     plan = db.plan_for_week(start)
     linked = {p["session_id"] for p in plan if p["session_id"]}
-    # Økter som er gjort i uka uten å være koblet til planen, vises også (med ✓) i Gjøremål
+    # Økter som er gjort i uka uten å være koblet til planen, vises også (med ✓) i Plan
     extra = [{"id": s["id"], "date": s["date"], "type": s["type"], "title": s["title"], "duration_min": s["duration_min"]}
              for s in db.sessions_between(start, end) if s["id"] not in linked]
     return {"start": start, "end": end, "plan": plan, "trips": db.trips_between(start, end),
