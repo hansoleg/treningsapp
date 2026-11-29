@@ -8,7 +8,9 @@ retter da selv. Regler i kode er mer pålitelige enn at modellen husker alt.
 import re
 from datetime import date, timedelta
 
-from . import db
+from . import db, endurance
+
+FINGER_TARGET = 6  # minst 6 fingerøkter (6-timersvinduer) i uka: klatring + fingerbrett + no hangs (mål 6–8)
 
 WEEKDAYS = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
 LIGHT_TYPES = {"mobilitet"}  # teller ikke mot hviledag (no hangs gjør det: én dag i uka helt uten fingerbelastning)
@@ -65,6 +67,24 @@ def check_week(week_start: str) -> list[str]:
     finger_days = [d for d in week_days if any(is_finger_heavy(p) for p in by_day.get(d, []))]
     if len(finger_days) > 3:
         problems.append(f"{len(finger_days)} dager med tunge fingerøkter i uka – vurder maks 3.")
+
+    # 3b) For lite fingerbelastning: målet er 6–8 fingerøkter i uka (senene svarer på hyppighet). Dager som har
+    # vært teller det som faktisk ble gjort; resten teller det planlagte (maks 2 per dag: no hangs + klatring
+    # med minst 6 t imellom). Gjelder ikke uker med klatretur eller sykdom.
+    today = date.today()
+    last_day = week_days[-1].isoformat()
+    disturbed = (db.trips_between(week_days[0].isoformat(), last_day)
+                 or db.sick_days(week_days[0].isoformat(), last_day))
+    if week_days[-1] >= today and not disturbed:
+        done = db.sessions_between(week_days[0].isoformat(), (today - timedelta(days=1)).isoformat())
+        windows = endurance.finger_windows(done)
+        for d in week_days:
+            if d >= today:
+                windows += min(2, sum(1 for p in by_day.get(d, []) if p["type"] in endurance.FINGER_LOAD_TYPES))
+        if windows < FINGER_TARGET:
+            problems.append(f"Uka har bare {windows} fingerøkter (mål 6–8: klatring, fingerbrett og no hangs, innen 6 t "
+                            f"teller som én) – legg inn no hangs på dager uten klatring og tung fingertrening, ev. "
+                            f"minst 6 t fra klatringen, eller si hvorfor (lett uke o.l.).")
 
     # 4) Bein: lang tur eller hard løping, og så løping dagen etter
     for a, b in zip(window, window[1:]):

@@ -131,6 +131,10 @@ stå tom (dager uten punkter vises som hvile) – ikke lag egne punkter for hvil
 - Se planen som én sammenhengende periode, ikke uke for uke: sjekk overgangene (søndag → mandag) og \
 la ikke hver uke bli en kopi av samme mal. Lengre planer (f.eks. mot en tur) bygges i faser: oppbygging, \
 lettere uke ca. hver 4. uke, og nedtrapping før målet.
+- Fingerøkter: brukerens mål er 6–8 fingerøkter i uka (klatring, fingerbrett og no hangs; det som skjer innen \
+6 timer teller som én). Maks ca. 3 av dem er tunge; resten fylles med no hangs (kap. 3.1) på dager uten klatring \
+og tung fingertrening, eller minst 6 t fra klatringen samme dag. No hangs er korte og kommer i tillegg til de \
+5–6 vanlige øktene. Kontrollen i set_plan sier fra hvis uka har for få.
 - Restitusjon: minst én ekte hviledag i uka uten fingerbelastning – heller ikke no hangs (lett mobilitet er greit); tunge fingerøkter (max hangs, \
 lifts, prosjekt, hard buldring, brett, utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
 fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \

@@ -154,6 +154,15 @@ class TestPlanning(Base):
                               {"date": "2026-11-25", "type": "klatring", "title": "Volumklatring"}])
         self.assertFalse(any("to dager på rad" in p for p in problems))
 
+    def test_too_few_finger_sessions(self):
+        week = "2030-01-07"  # framtidig uke, så alt teller som planlagt
+        few = [{"date": f"2030-01-{d:02d}", "type": "klatring", "title": "Volum"} for d in (7, 9, 11)]
+        db.replace_open_plan(week, few)
+        self.assertTrue(any("fingerøkter" in p for p in planning.check_week(week)))
+        enough = few + [{"date": f"2030-01-{d:02d}", "type": "vedlikehold", "title": "No hangs"} for d in (8, 10, 12)]
+        db.replace_open_plan(week, enough)
+        self.assertFalse(any("fingerøkter" in p for p in planning.check_week(week)))
+
     def test_no_sessions_on_trips(self):
         db.save_trip({"name": "Margalef", "start_date": "2026-11-27", "end_date": "2026-11-29"})
         problems = self.plan([{"date": "2026-11-28", "type": "klatring", "title": "Tau"}])
