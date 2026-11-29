@@ -2211,15 +2211,17 @@ const ROUTE_FOCUSES = {
 };
 const ROUTE_PERIODS = [[30, "30 dager"], [90, "3 måneder"], [365, "i år"]];
 
-// Runder: ruter gjort på rad (lenket i loggeren) i samme økt, minst to
-function roundsOf(list) {
+// Runder: ruter gjort på rad (lenket i loggeren) i samme økt. groupsOf gir alle grupper (også enkeltruter),
+// roundsOf bare de med minst to ruter.
+function groupsOf(list) {
   const groups = [];
   for (const r of list) {
     const prev = groups.at(-1);
     if (r.chain && prev && prev[0].session === r.session) prev.push(r); else groups.push([r]);
   }
-  return groups.filter((g) => g.length > 1);
+  return groups;
 }
+const roundsOf = (list) => groupsOf(list).filter((g) => g.length > 1);
 
 function routeOrder(disc) {
   return disc === "buldring" ? (routeData.boulder_colors || []) : ROUTE_GRADES;
@@ -2266,45 +2268,50 @@ function routesInner() {
     ${discs.length > 1 ? `<div class="act-chips">${discs.map((d) =>
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
     <div class="rt-tiles">${tiles}</div>
-    ${rows ? `<div class="rt-bars">${rows}</div>
-      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>
-      ${roundsHtml(shown, rank, gradeLabel)}`
+    ${rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
+      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
       : `<p class="hint rt-empty">Ingen ${routeFocus ? `${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-` : ""}${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
-// Nyeste økt først, men rundene i økta i den rekkefølgen de ble gjort
-function newestSessionsFirst(rounds) {
+// Utholdenhet og volum: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
+// Nyeste økt øverst, rundene i økta i den rekkefølgen de ble gjort. Øverst: lengste og tyngste fullførte runde.
+const ROUND_FOCUSES = ["utholdenhet", "volum"];
+
+function newestSessionsFirst(groups) {
   const bySession = [];
-  for (const g of rounds) {
+  for (const g of groups) {
     const last = bySession.at(-1);
     if (last && last[0][0].session === g[0].session) last.push(g); else bySession.push([g]);
   }
   return bySession.reverse().flat();
 }
 
-// Runder på rad: nyeste først, med lengste og tyngste fullførte øverst
-function roundsHtml(list, rank, gradeLabel) {
-  const rounds = roundsOf(list);
-  if (!rounds.length || !routeFocus) return "";
-  // Tyngste fullførte: høyest snittgrad blant runder der alt ble toppet (lik snitt: lengst)
-  const full = rounds.filter((g) => g.every((r) => r.topped));
+function roundBars(list, rank, gradeLabel) {
+  const groups = groupsOf(list), rounds = groups.filter((g) => g.length > 1);
   const avgRank = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
-  const toughest = [...full].sort((a, b) => avgRank(b) - avgRank(a) || b.length - a.length)[0];
+  const toughest = rounds.filter((g) => g.every((r) => r.topped))
+    .sort((a, b) => avgRank(b) - avgRank(a) || b.length - a.length)[0];
   const range = (g) => {
     const sorted = [...g].sort((a, b) => rank(a.grade) - rank(b.grade));
     return sorted[0].grade === sorted.at(-1).grade ? gradeLabel(sorted[0].grade) : `${gradeLabel(sorted[0].grade)}–${gradeLabel(sorted.at(-1).grade)}`;
   };
-  // Det meste toppes: bare bommene markeres (grå med ✗)
-  const pill = (r) => `<span class="rt-pill ${r.topped ? "" : "miss"}">${gradeLabel(r.grade)}${r.topped ? "" : `<span class="ok">✗</span>`}</span>`;
+  const slots = Math.max(4, ...groups.map((g) => g.length)); // lik bredde per rute, så grader står rett under hverandre
   const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
-  return `<div class="rt-rounds climbvar-${color}">
-    <div class="rt-sub">Runder på rad</div>
-    <div class="rt-round-best">Lengste: <strong>${Math.max(...rounds.map((g) => g.length))} på rad</strong>${toughest
-      ? ` · tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong>` : ""}</div>
-    ${newestSessionsFirst(rounds).slice(0, 6).map((g, i, all) => `<div class="rt-round">
-      <span class="rt-round-date">${i && all[i - 1][0].date === g[0].date ? "" : esc(formatDate(g[0].date).replace(/^\S+\s/, ""))}</span>
-      <span class="rt-round-pills">${g.map(pill).join(`<span class="rt-arrow">→</span>`)}</span></div>`).join("")}
-  </div>`;
+  const summary = rounds.length ? `<div class="rt-round-best">Lengste: <strong>${Math.max(...rounds.map((g) => g.length))} på rad</strong>${toughest
+    ? ` · tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong>` : ""}</div>` : "";
+  // Enkeltruter etter hverandre i samme økt samles på én rad, med luft mellom (ikke på rad)
+  const rows = [];
+  for (const g of newestSessionsFirst(groups)) {
+    const last = rows.at(-1);
+    if (g.length === 1 && last?.loose && last.routes[0].session === g[0].session) last.routes.push(g[0]);
+    else rows.push({ loose: g.length === 1, routes: [...g] });
+  }
+  return `${summary}<div class="rt-rbars climbvar-${color}" style="--slots:${slots}">${rows.map((row, i) => `
+    <div class="rt-rrow" title="${esc(row.routes.map((r) => r.grade + (r.topped ? "" : " (ikke toppet)")).join(row.loose ? ", " : " → "))}">
+      <span class="rt-round-date">${i && rows[i - 1].routes[0].date === row.routes[0].date ? "" : esc(formatDate(row.routes[0].date).replace(/^\S+\s/, ""))}</span>
+      <span class="rt-rtrack${row.loose ? " loose" : ""}">${row.routes.map((r) => `<span class="rt-rseg ${r.topped ? "" : "miss"}">${gradeLabel(r.grade)}</span>`).join("")}</span>
+    </div>`).join("")}</div>
+    ${rounds.length && rows.some((r) => r.loose) ? `<div class="meta rt-round-note">Sammenhengende = på rad · med luft = hver for seg</div>` : ""}`;
 }
 
 function routesCard() {
