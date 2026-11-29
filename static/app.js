@@ -2191,9 +2191,8 @@ function climbingCards(c) {
 
 
 // ---------- Ruter (inne) ----------
-// Fra klatreloggeren: én rad per grad (tyngst øverst). Hele stolpen er alle forsøk på graden; den mørke delen er
-// toppet (delt i typens farge når «alle» er valgt), den lyse er ikke toppet. Flisene øverst viser hardeste toppet
-// per type og er samtidig filteret. Ute føres i 8a.nu.
+// Fra klatreloggeren, én type om gangen (flisene øverst velger). Prosjekt: én rad per grad (tyngst øverst), mørk
+// del toppet, lys ikke toppet. Utholdenhet/volum: én rad per runde. Ute føres i 8a.nu.
 let routeData = null, routeDisc = null, routeFocus = null, routePeriod = 30;
 const ROUTE_FOCUSES = {
   tau: [["prosjekt", "Prosjekt", "prosjekt"], ["utholdenhet", "Utholdenhet", "utholdenhet"], ["volum", "Volum", "volum"]],
@@ -2224,7 +2223,12 @@ function routesInner() {
   const rank = (g) => { const i = order.indexOf(g); return i < 0 ? -1 : i; };
   const inPeriod = all.filter((r) => r.discipline === routeDisc && r.date >= from);
   const focuses = ROUTE_FOCUSES[routeDisc];
-  const shown = routeFocus ? inPeriod.filter((r) => r.focus === routeFocus) : inPeriod;
+  // Alltid én type valgt (å slå dem sammen gir lite mening): standard er typen du klatret sist
+  if (!focuses.some(([k]) => k === routeFocus)) {
+    const last = [...all].reverse().find((r) => r.discipline === routeDisc && focuses.some(([k]) => k === r.focus));
+    routeFocus = last ? last.focus : focuses[0][0];
+  }
+  const shown = inPeriod.filter((r) => r.focus === routeFocus);
   const hardest = (list) => list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
   const gradeLabel = (g) => routeDisc === "buldring"
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}` : esc(g);
@@ -2250,10 +2254,7 @@ function routesInner() {
   const max = Math.max(1, ...grades.map((g) => shown.filter((r) => r.grade === g).length));
   const rows = grades.map((g) => {
     const at = shown.filter((r) => r.grade === g), topped = at.filter((r) => r.topped);
-    const parts = routeFocus
-      ? [[focuses.find(([k]) => k === routeFocus)[2], topped.length]]
-      : [...focuses.map(([k, , color]) => [color, topped.filter((r) => r.focus === k).length]),
-         ["annet", topped.filter((r) => !focuses.some(([k]) => k === r.focus)).length]];
+    const parts = [[focuses.find(([k]) => k === routeFocus)[2], topped.length]];
     const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
     return `<div class="rt-row" title="${esc(g)}: ${topped.length} av ${at.length} toppet">
       <span class="rt-grade">${gradeLabel(g)}</span>
@@ -2269,7 +2270,7 @@ function routesInner() {
     ${rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
       <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>${ROUND_FOCUSES.includes(routeFocus) ? "fullført" : "toppet"}
         <span class="rt-key rt-key-miss"></span>${ROUND_FOCUSES.includes(routeFocus) ? "ikke fullført" : "ikke toppet"}</div>`
-      : `<p class="hint rt-empty">Ingen ${routeFocus ? `${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-` : ""}${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
+      : `<p class="hint rt-empty">Ingen ${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
 // Utholdenhet og volum: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
@@ -2311,7 +2312,7 @@ document.addEventListener("click", (e) => {
   const card = e.target.closest("#routes-card");
   if (!card) return;
   const focus = e.target.closest("[data-rt-focus]"), disc = e.target.closest("[data-rt-disc]");
-  if (focus) routeFocus = routeFocus === focus.dataset.rtFocus ? null : focus.dataset.rtFocus;
+  if (focus) routeFocus = focus.dataset.rtFocus;
   else if (disc) { routeDisc = disc.dataset.rtDisc; routeFocus = null; }
   else if (e.target.closest("[data-rt-period]")) {
     const i = ROUTE_PERIODS.findIndex(([d]) => d === routePeriod);

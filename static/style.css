@@ -751,7 +751,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 
 /* Ruter inne: fliser (hardeste toppet per type, også filter) og stolper per grad */
 .climbvar-prosjekt { --c: var(--climb-prosjekt); } .climbvar-utholdenhet { --c: var(--climb-utholdenhet); }
-.climbvar-volum { --c: var(--climb-volum); } .climbvar-annet { --c: var(--muted); }
+.climbvar-volum { --c: var(--climb-volum); }
 .rt-period { padding: 2px 0; font-weight: 600; margin-left: auto; }
 .rt-disc { --c: var(--accent); }
 .rt-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
