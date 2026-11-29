@@ -52,6 +52,10 @@ class Session(BaseModel):
         "Opplevd anstrengelse for hele økta, 1–10. Sett alltid: bruk tallet brukeren oppgir, ellers anslå ut "
         "fra teksten (rolig tur ≈ 3, jevnt anstrengende ≈ 5–6, hard økt ≈ 7–8, helt kjørt ≈ 9–10)."))
     notes: Optional[str] = None
+    start_time: Optional[str] = Field(
+        None, pattern=r"^\d{2}:\d{2}$",
+        description="Omtrent når økta startet (HH:MM), bare hvis brukeren sier det: «i morges» ≈ 07:00, «lunsj» ≈ 12:00, "
+                    "«etter jobb» ≈ 17:00, «i kveld» ≈ 19:00. Brukes til å telle fingerbelastning i 6-timersvinduer.")
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
     discipline: Optional[Literal["tau", "buldring"]] = None
     climb_focus: Optional[Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"]] = Field(

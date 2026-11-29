@@ -1270,7 +1270,7 @@ async function finishNohang() {
   const minutes = w.variant === "mobilitet" ? Math.max(1, Math.round(total / 2)) : total;
   try {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "vedlikehold", title: "No hangs", duration_min: minutes, rpe: 3, plan_item_id: w.planItemId, exercises }) });
+      type: "vedlikehold", title: "No hangs", start_time: startTimeOf(w), duration_min: minutes, rpe: 3, plan_item_id: w.planItemId, exercises }) });
     const items = [{ kind: "session_saved", session: res.session }, ...(res.linked ? [{ kind: "note", text: "✓ Huket av i gjøremålslista" }] : [])];
     let mobText = "";
     if (w.variant === "mobilitet") {
@@ -1278,7 +1278,7 @@ async function finishNohang() {
       const used = [...new Set(Array.from({ length: pauses }, (_, k) => mob[k % mob.length]).filter(Boolean))];
       if (pauses) {
         const m = await api("/api/workout", { method: "POST", body: JSON.stringify({
-          type: "mobilitet", title: "Beinmobilitet", duration_min: Math.max(1, total - minutes), rpe: 2,
+          type: "mobilitet", title: "Beinmobilitet", start_time: startTimeOf(w), duration_min: Math.max(1, total - minutes), rpe: 2,
           exercises: used.map((name) => ({ name })) }) });
         items.push({ kind: "session_saved", session: m.session });
         mobText = ` Pluss beinmobilitet i pausene (${used.join(", ")}), lagret som egen mobilitetsøkt.`;
@@ -1539,7 +1539,7 @@ async function molleSave() {
   const title = (w.planTitle || (first ? `Mølle: ${first}` : "Mølleøkt")).slice(0, 80);
   try {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "løping", title, duration_min: a.minutes, rpe: w.rpe || w.effort, plan_item_id: w.planItemId,
+      type: "løping", title, start_time: startTimeOf(w), duration_min: a.minutes, rpe: w.rpe || w.effort, plan_item_id: w.planItemId,
       distance_km: Math.round(a.km * 100) / 100, elevation_m: a.elevation,
       notes: ["Mølle.", w.plan.summary, ...a.lines].filter(Boolean).join("\n").slice(0, 4000), exercises: [] }) });
     setCoachNote([coachNote(), `Brukeren løp en mølleøkt i appen (allerede lagret, ikke logg på nytt): ${res.session.date} «${title}», `
@@ -1595,6 +1595,13 @@ function workoutRows() {
   return rows;
 }
 
+// Klokkeslett økta startet (HH:MM), bare når den føres for i dag (ført i etterkant for en annen dag: ukjent)
+function startTimeOf(w) {
+  if (w.date && w.date !== isoDate(new Date())) return undefined;
+  const d = new Date(w.start || Date.now());
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 // Navnet på økta: planens navn hvis den ble startet derfra, ellers øvelsene (eller tau/buldring + type)
 function workoutTitle(rows) {
   if (workout.planTitle) return workout.planTitle;
@@ -1615,7 +1622,7 @@ async function finishClimb() {
     const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
       notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "klatring", date: w.date || undefined, title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
+      type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
     // Ruter på rad skrives som én gruppe: [6c ✓ → 6c+ ✓] på rad
     const groups = [];
@@ -1649,7 +1656,7 @@ async function finishWorkout() {
   try {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: workout.type, date: workout.date || undefined, title: workoutTitle(rows), duration_min: minutes,
+      type: workout.type, date: workout.date || undefined, start_time: startTimeOf(workout), title: workoutTitle(rows), duration_min: minutes,
       rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
     const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}${r.notes ? ` (kommentar: ${r.notes})` : ""}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
@@ -2218,7 +2225,7 @@ function fingerInner() {
       <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
         ${fingerKind === "total" ? `<span class="meta">av ${FINGER_TARGET}–8</span>` : ""}</div>
       <div class="meta load-status">${fingerKind === "total"
-        ? (left ? `${left} til for å nå ${FINGER_TARGET} · klatring, fingerbrett og no hangs` : "Målet er nådd denne uka ✓")
+        ? (left ? `${left} til for å nå ${FINGER_TARGET} · det du gjør innen 6 timer teller som én` : "Målet er nådd denne uka ✓")
         : k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
       ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–8 økter i uka`)
         : loadBars(e.weeks, k.count, null, true)}

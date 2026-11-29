@@ -10,7 +10,7 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 # Lokalt: ./data. På serveren settes DATA_DIR til den faste disken (/data).
@@ -267,6 +267,8 @@ def init_db() -> None:
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER"})
+        if "start_time" in add_missing_columns(conn, "sessions", {"start_time": "TEXT"}):
+            backfill_start_times(conn)
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -290,6 +292,25 @@ def init_db() -> None:
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
+
+
+def backfill_start_times(conn: sqlite3.Connection) -> None:
+    """Engangs: økter ført i appen (øktloggeren, no hangs, mølle) får klokkeslett ut fra når de ble lagret
+    minus varigheten. Økter logget i chatten (de står i samtaleloggen) får ikke – der vet vi ikke når de skjedde."""
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/Oslo")
+    chat_logged = set()
+    for (ui,) in conn.execute("SELECT ui_json FROM chat_messages WHERE ui_json LIKE '%session_saved%'"):
+        for item in json.loads(ui):
+            if item.get("kind") == "session_saved" and item.get("session", {}).get("id"):
+                chat_logged.add(item["session"]["id"])
+    for row in conn.execute("SELECT id, date, duration_min, created_at FROM sessions WHERE start_time IS NULL").fetchall():
+        if row["id"] in chat_logged or not row["created_at"]:
+            continue
+        saved = datetime.fromisoformat(row["created_at"]).replace(tzinfo=timezone.utc).astimezone(tz)
+        start = saved - timedelta(minutes=row["duration_min"] or 0)
+        if start.date().isoformat() == row["date"]:
+            conn.execute("UPDATE sessions SET start_time = ? WHERE id = ?", (start.strftime("%H:%M"), row["id"]))
 
 
 def add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> list[str]:
@@ -382,15 +403,16 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
                                      discipline, climb_focus, outdoor, max_grade,
-                                     intensity, distance_km, elevation_m)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     intensity, distance_km, elevation_m, start_time)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (uid(), session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
              session.get("discipline"), session.get("climb_focus"),
              None if session.get("outdoor") is None else int(session["outdoor"]),
              session.get("max_grade"),
-             session.get("intensity"), session.get("distance_km"), session.get("elevation_m")),
+             session.get("intensity"), session.get("distance_km"), session.get("elevation_m"),
+             session.get("start_time")),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):

@@ -7,6 +7,7 @@ Hver test får en tom database i en midlertidig mappe (DATA_DIR settes før appe
 så den ekte databasen aldri røres. Ingen kall til Claude.
 """
 
+import json
 import os
 import tempfile
 import unittest
@@ -83,8 +84,30 @@ class TestFingerSessions(Base):
                      ("2026-11-25", "løping"), ("2026-11-25", "styrke")]:
             self.session(d, t, 30)
         week = endurance.overview(TODAY)["weeks"][-1]
-        self.assertEqual(week["finger_total_count"], 3)
-        self.assertEqual(endurance.summary(TODAY)["finger_total"], 3)
+        # mandag klatring = 1; tirsdag no hangs + fingerbrett uten klokkeslett = 1 (samme dag); løping/styrke = 0
+        self.assertEqual(week["finger_total_count"], 2)
+        self.assertEqual(endurance.summary(TODAY)["finger_total"], 2)
+
+    def test_six_hour_windows(self):
+        w = endurance.finger_windows
+        day = lambda *times: [{"date": "2026-11-24", "type": "klatring", "start_time": t} for t in times]
+        self.assertEqual(w(day("17:00", "18:00")), 1)           # fingerbrett som oppvarming + klatring
+        self.assertEqual(w(day("07:00", "19:00")), 2)           # no hangs om morgenen, klatring om kvelden
+        self.assertEqual(w(day("07:00", "11:00", "13:30")), 2)  # nytt vindu først 6 t etter starten av forrige
+        self.assertEqual(w(day(None, None)), 1)                 # uten klokkeslett: én per dag
+        self.assertEqual(w(day(None, "07:00", "19:00")), 2)     # økt uten tid slås sammen med de andre
+
+    def test_backfill_times_only_for_app_sessions(self):
+        app_sid = self.session("2026-11-25", "fingerbrett", 30)
+        chat_sid = self.session("2026-11-25", "klatring", 90)
+        with db.connect() as conn:
+            conn.execute("UPDATE sessions SET created_at = '2026-11-25 16:40:00', start_time = NULL")  # 17:40 norsk tid
+            cid = conn.execute("INSERT INTO conversations (user_id) VALUES (1)").lastrowid
+            conn.execute("INSERT INTO chat_messages (conversation_id, role, content_json, ui_json) VALUES (?, 'assistant', '[]', ?)",
+                         (cid, json.dumps([{"kind": "session_saved", "session": {"id": chat_sid}}])))
+            db.backfill_start_times(conn)
+        self.assertEqual(db.get_session(app_sid)["start_time"], "17:10")  # lagret 17:40 minus 30 min
+        self.assertIsNone(db.get_session(chat_sid)["start_time"])        # logget i chatten: ukjent
 
 
 class TestLoad(Base):

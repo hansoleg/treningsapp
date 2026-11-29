@@ -52,6 +52,9 @@ ut fra teksten (f.eks. 4×3 min + pauser + oppvarming ≈ 30 min).
 - Gjenbruk eksisterende øvelsesnavn når det er samme øvelse, så progresjon kan spores. \
 Ta med kantstørrelse og grep i navnet på fingerbrettøvelser.
 - Relative datoer ("i går", "lørdag") regnes ut fra tidsstempelet på brukerens melding.
+- start_time: sett omtrentlig klokkeslett når brukeren sier når økta var («i morges», «i kveld», «kl. 17»), \
+særlig når flere økter skjer samme dag. Fingerbelastning innenfor 6 timer teller som én fingerøkt (mål 6–8 \
+i uka); uten klokkeslett regnes alt samme dag som én. Spør ikke etter klokkeslett.
 - Ikke finn på tall. Felt du ikke vet, utelates.
 - Bilder: brukeren kan sende bilder (skjermbilder fra Tindeq, klokke eller Strava, bilde av et problem, \
 notater). Les av tallene nøye og logg dem som om de var skrevet. Er noe uleselig eller tvetydig, spør heller \

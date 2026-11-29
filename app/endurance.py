@@ -28,8 +28,28 @@ def _sessions(start: date, end: date, types) -> list[dict]:
     return [s for s in rows if s["type"] in types]
 
 
-# Alle økter som belaster fingrene (sener og ringbånd svarer på hvor ofte de belastes: mål ca. 5–7 i uka)
+# Alle økter som belaster fingrene (sener og ringbånd svarer på hvor ofte de belastes: mål ca. 6–8 i uka)
 FINGER_LOAD_TYPES = ("klatring", "fingerbrett", "vedlikehold")
+FINGER_WINDOW_H = 6  # belastning innenfor 6 timer teller som én (vevet trenger ca. 6 t før det svarer igjen)
+
+
+def finger_windows(sessions: list[dict]) -> int:
+    """Antall fingervinduer: per dag telles økter med klokkeslett i vinduer på 6 timer (et nytt vindu starter
+    når det har gått minst 6 timer siden starten av forrige). Økter uten klokkeslett slås sammen med de andre
+    samme dag – en dag uten klokkeslett teller derfor som ett vindu (teller aldri for mye)."""
+    by_day: dict[str, list[dict]] = {}
+    for s in sessions:
+        if s["type"] in FINGER_LOAD_TYPES:
+            by_day.setdefault(s["date"], []).append(s)
+    total = 0
+    for day in by_day.values():
+        times = sorted(int(t[:2]) * 60 + int(t[3:]) for t in (s.get("start_time") for s in day) if t)
+        windows, start = 0, None
+        for t in times:
+            if start is None or t - start >= FINGER_WINDOW_H * 60:
+                windows, start = windows + 1, t
+        total += max(1, windows)
+    return total
 
 
 def overview(today: date, weeks: int = 8) -> dict:
@@ -59,7 +79,7 @@ def overview(today: date, weeks: int = 8) -> dict:
             "maintenance_count": sum(1 for s in maintenance if start.isoformat() <= s["date"] <= end),
             "strength_min": sum(_minutes(s) for s in strength if start.isoformat() <= s["date"] <= end),
             "finger_count": sum(1 for s in finger if start.isoformat() <= s["date"] <= end),
-            "finger_total_count": sum(1 for s in finger_all if start.isoformat() <= s["date"] <= end),
+            "finger_total_count": finger_windows([s for s in finger_all if start.isoformat() <= s["date"] <= end]),
         })
     return {"weeks": week_rows, "summary": summary(today)}
 
@@ -83,7 +103,7 @@ def summary(today: date, days: int = 28) -> dict:
             "strength_sessions": len(strength), "strength_min": sum(_minutes(s) for s in strength),
             "finger_sessions": len(finger), "finger_min": sum(_minutes(s) for s in finger),
             "finger_last": finger[-1]["date"] if finger else None,
-            "finger_total": len(finger_all), "finger_total_last": finger_all[-1]["date"] if finger_all else None,
+            "finger_total": finger_windows(finger_all), "finger_total_last": finger_all[-1]["date"] if finger_all else None,
             "maintenance_last": maintenance[-1]["date"] if maintenance else None}
 
 
@@ -97,5 +117,5 @@ def summary_text(today: date) -> str:
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
     return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} økter." \
-        + f" Fingerøkter totalt (klatring + fingerbrett + no hangs, brukerens mål 6–8 i uka): {s['finger_total']} " \
+        + f" Fingerøkter totalt (klatring + fingerbrett + no hangs; belastning innen 6 t teller som én; brukerens mål 6–8 i uka): {s['finger_total']} " \
         + f"siste {s['days']} dager (snitt {s['finger_total'] * 7 / s['days']:.1f} per uke)."

@@ -552,6 +552,7 @@ def goal_delete(goal_id: int) -> dict:
 class WorkoutIn(BaseModel):
     type: Literal["styrke", "fingerbrett", "klatring", "vedlikehold", "mobilitet", "løping"]
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # standard: i dag
+    start_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")  # når økta startet (fra appen)
     title: str = Field(max_length=80)
     duration_min: int | None = Field(None, ge=1, le=600)
     rpe: int | None = Field(None, ge=1, le=10)
@@ -574,7 +575,7 @@ def workout_save(req: WorkoutIn) -> dict:
         raise HTTPException(422, "Økta har ingen sett")
     today = datetime.now(chat.TZ).date().isoformat()
     data = {"date": min(req.date or today, today), "type": req.type, "title": req.title.strip(),
-            "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes,
+            "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes, "start_time": req.start_time,
             "exercises": [e.model_dump() for e in req.exercises]}
     if req.type == "klatring":
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
