@@ -2242,7 +2242,7 @@ function routesInner() {
     const best = group ? group.map((r) => gradeLabel(r.grade)).join(", ") : (hardest(list) ? gradeLabel(hardest(list)) : null);
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
       <span class="rt-tile-label">${label}</span><strong class="${group && group.length > 1 ? "rt-combo-best" : ""}">${best || "–"}</strong>
-      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
+      <span class="rt-tile-n">${list.length ? `${groupsOf(list).length} ${routeDisc === "buldring" ? (groupsOf(list).length === 1 ? "problem" : "problemer") : (groupsOf(list).length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
   }).join("");
 
   // Grader med data, tyngst øverst
@@ -2273,18 +2273,12 @@ function routesInner() {
 }
 
 // Utholdenhet og volum: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
-// Like runder samles på samme stolpe. Øverst: lengste og tyngste fullførte runde.
+// Like runder samles på samme stolpe.
 const ROUND_FOCUSES = ["utholdenhet", "volum"];
 
 function roundBars(list, rank, gradeLabel) {
-  const groups = groupsOf(list), rounds = groups.filter((g) => g.length > 1);
+  const groups = groupsOf(list);
   const avgRank = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
-  const toughest = rounds.filter((g) => g.every((r) => r.topped))
-    .sort((a, b) => avgRank(b) - avgRank(a) || b.length - a.length)[0];
-  const range = (g) => {
-    const sorted = [...g].sort((a, b) => rank(a.grade) - rank(b.grade));
-    return sorted[0].grade === sorted.at(-1).grade ? gradeLabel(sorted[0].grade) : `${gradeLabel(sorted[0].grade)}–${gradeLabel(sorted.at(-1).grade)}`;
-  };
   // Like runder (samme grader i samme rekkefølge) samles på én stolpe: hvor mange ganger, og hvor mange fullført
   const byKey = new Map();
   for (const g of groups) {
@@ -2298,10 +2292,10 @@ function roundBars(list, rank, gradeLabel) {
   const max = Math.max(1, ...rows.map((r) => r.total));
   const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
   const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
-  const summary = toughest ? `<div class="rt-round-best">Tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong></div>` : "";
+
   // Samme tekstbredde på alle rader (lengste kombinasjon, maks ca. halve kortet), så stolpene starter likt
   const lw = Math.min(Math.max(...rows.map((r) => r.grades.join(", ").length), 4) + 1, 12);
-  return `${summary}<div class="rt-bars rt-round-bars" style="--lw:${lw}ch">${rows.map((r) => `
+  return `<div class="rt-bars rt-round-bars" style="--lw:${lw}ch">${rows.map((r) => `
     <div class="rt-row" title="${esc(r.grades.join(" → "))}: ${r.done} av ${r.total} fullført">
       <span class="rt-grade rt-combo">${r.grades.map(gradeLabel).join(", ")}</span>
       <span class="rt-track">${seg(`climbvar-${color}`, r.done)}${seg("rt-miss", r.total - r.done)}</span>

@@ -780,8 +780,6 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-empty { margin: 4px 0 2px; }
 
 /* Utholdenhet/volum: én stolpe per runde-kombinasjon (f.eks. «6b+, 6b»), lengden = antall ganger */
-.rt-round-best { color: var(--muted); font-size: 0.82rem; margin: 0 0 10px; }
-.rt-round-best strong { color: var(--text); font-weight: 600; }
 .rt-round-bars .rt-row { grid-template-columns: var(--lw) 1fr 38px; }
 .rt-combo { white-space: normal; line-height: 1.25; }
 
