@@ -2216,17 +2216,13 @@ const FINGER_KINDS = {
 // Tallet øverst er denne uka (det du kan gjøre noe med); søylene viser ukene bak
 function fingerInner() {
   const e = fingerData, k = FINGER_KINDS[fingerKind], s = e.summary, n = k.count(e.weeks.at(-1)) || 0;
-  const left = Math.max(0, FINGER_TARGET - n);
   return `<div class="session-head"><span class="tag">fingre</span></div>
     <div class="act-chips">${Object.entries(FINGER_KINDS).map(([key, v]) =>
       `<button class="act-chip finger-${key}${key === fingerKind ? " on" : ""}" data-finger-kind="${key}">${v.label}</button>`).join("")}</div>
     <div class="finger-${fingerKind}">
       <div class="meta">Denne uka</div>
-      <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span>
-        ${fingerKind === "total" ? `<span class="meta">av ${FINGER_TARGET}–8</span>` : ""}</div>
-      <div class="meta load-status">${fingerKind === "total"
-        ? (left ? `${left} til for å nå ${FINGER_TARGET} · det du gjør innen 6 timer teller som én` : "Målet er nådd denne uka ✓")
-        : k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>
+      <div class="load-head"><span class="act-num">${n} ${k.unit[n === 1 ? 0 : 1]}</span></div>
+      ${fingerKind === "total" ? "" : `<div class="meta load-status">${k.last(s) ? `Sist ${esc(formatDate(k.last(s)))}` : "Ingen de siste 4 ukene"}</div>`}
       ${fingerKind === "total" ? loadBars(e.weeks, k.count, FINGER_TARGET, true, `mål: ${FINGER_TARGET}–8 økter i uka`)
         : loadBars(e.weeks, k.count, null, true)}
     </div>`;
