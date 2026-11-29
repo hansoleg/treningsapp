@@ -987,8 +987,6 @@ function workoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
-    <label class="wo-duration"><span class="wo-label">Dato</span>
-      <input id="wo-date" type="date" value="${esc(workout.date || isoDate(new Date()))}" max="${isoDate(new Date())}" aria-label="Dato"></label>
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått ut fra settene</span>` : ""}</label>
@@ -1028,8 +1026,6 @@ function climbWorkoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
-    <label class="wo-duration"><span class="wo-label">Dato</span>
-      <input id="wo-date" type="date" value="${esc(workout.date || isoDate(new Date()))}" max="${isoDate(new Date())}" aria-label="Dato"></label>
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått</span>` : ""}</label>
@@ -1673,15 +1669,9 @@ async function finishWorkout() {
   }
 }
 
-// Datovelgeren på iPhone sender «change» (ikke alltid «input»)
-$("#sheet-body").addEventListener("change", (e) => {
-  if (workout && e.target.id === "wo-date") { workout.date = e.target.value || null; saveWorkout(); }
-});
-
 $("#sheet-body").addEventListener("input", (e) => {
   if (!workout || !e.target.closest("#wo")) return;
   if (e.target.id === "wo-notes") { workout.notes = e.target.value; return saveWorkout(); }
-  if (e.target.id === "wo-date") { workout.date = e.target.value || null; return saveWorkout(); }
   if (e.target.id === "ml-desc") { workout.description = e.target.value; return saveWorkout(); }
   if (e.target.id === "ml-min") { workout.minutes = Number(e.target.value) || workout.minutes; return saveWorkout(); }
   if (e.target.matches("[data-wo-note]")) {
