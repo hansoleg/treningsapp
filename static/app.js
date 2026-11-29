@@ -2269,22 +2269,14 @@ function routesInner() {
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
     <div class="rt-tiles">${tiles}</div>
     ${rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
-      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
+      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>${ROUND_FOCUSES.includes(routeFocus) ? "fullført" : "toppet"}
+        <span class="rt-key rt-key-miss"></span>${ROUND_FOCUSES.includes(routeFocus) ? "ikke fullført" : "ikke toppet"}</div>`
       : `<p class="hint rt-empty">Ingen ${routeFocus ? `${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-` : ""}${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
 // Utholdenhet og volum: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
-// Nyeste økt øverst, rundene i økta i den rekkefølgen de ble gjort. Øverst: lengste og tyngste fullførte runde.
+// Like runder samles på samme stolpe. Øverst: lengste og tyngste fullførte runde.
 const ROUND_FOCUSES = ["utholdenhet", "volum"];
-
-function newestSessionsFirst(groups) {
-  const bySession = [];
-  for (const g of groups) {
-    const last = bySession.at(-1);
-    if (last && last[0][0].session === g[0].session) last.push(g); else bySession.push([g]);
-  }
-  return bySession.reverse().flat();
-}
 
 function roundBars(list, rank, gradeLabel) {
   const groups = groupsOf(list), rounds = groups.filter((g) => g.length > 1);
@@ -2295,23 +2287,28 @@ function roundBars(list, rank, gradeLabel) {
     const sorted = [...g].sort((a, b) => rank(a.grade) - rank(b.grade));
     return sorted[0].grade === sorted.at(-1).grade ? gradeLabel(sorted[0].grade) : `${gradeLabel(sorted[0].grade)}–${gradeLabel(sorted.at(-1).grade)}`;
   };
-  const slots = Math.max(4, ...groups.map((g) => g.length)); // lik bredde per rute, så grader står rett under hverandre
+  // Like runder (samme grader i samme rekkefølge) samles på én stolpe: hvor mange ganger, og hvor mange fullført
+  const byKey = new Map();
+  for (const g of groups) {
+    const key = g.map((r) => r.grade).join(", ");
+    const row = byKey.get(key) || { grades: g.map((r) => r.grade), total: 0, done: 0, rank: avgRank(g) };
+    row.total++;
+    if (g.every((r) => r.topped)) row.done++;
+    byKey.set(key, row);
+  }
+  const rows = [...byKey.values()].sort((a, b) => b.rank - a.rank || b.grades.length - a.grades.length);
+  const max = Math.max(1, ...rows.map((r) => r.total));
   const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
+  const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
   const summary = rounds.length ? `<div class="rt-round-best">Lengste: <strong>${Math.max(...rounds.map((g) => g.length))} på rad</strong>${toughest
     ? ` · tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong>` : ""}</div>` : "";
-  // Enkeltruter etter hverandre i samme økt samles på én rad, med luft mellom (ikke på rad)
-  const rows = [];
-  for (const g of newestSessionsFirst(groups)) {
-    const last = rows.at(-1);
-    if (g.length === 1 && last?.loose && last.routes[0].session === g[0].session) last.routes.push(g[0]);
-    else rows.push({ loose: g.length === 1, routes: [...g] });
-  }
-  return `${summary}<div class="rt-rbars climbvar-${color}" style="--slots:${slots}">${rows.map((row, i) => `
-    <div class="rt-rrow" title="${esc(row.routes.map((r) => r.grade + (r.topped ? "" : " (ikke toppet)")).join(row.loose ? ", " : " → "))}">
-      <span class="rt-round-date">${i && rows[i - 1].routes[0].date === row.routes[0].date ? "" : esc(formatDate(row.routes[0].date).replace(/^\S+\s/, ""))}</span>
-      <span class="rt-rtrack${row.loose ? " loose" : ""}">${row.routes.map((r) => `<span class="rt-rseg ${r.topped ? "" : "miss"}">${gradeLabel(r.grade)}</span>`).join("")}</span>
-    </div>`).join("")}</div>
-    ${rounds.length && rows.some((r) => r.loose) ? `<div class="meta rt-round-note">Sammenhengende = på rad · med luft = hver for seg</div>` : ""}`;
+  // Samme tekstbredde på alle rader (lengste kombinasjon, maks ca. halve kortet), så stolpene starter likt
+  const lw = Math.min(Math.max(...rows.map((r) => r.grades.join(", ").length), 4) + 1, 12);
+  return `${summary}<div class="rt-bars rt-round-bars" style="--lw:${lw}ch">${rows.map((r) => `
+    <div class="rt-row" title="${esc(r.grades.join(" → "))}: ${r.done} av ${r.total} fullført">
+      <span class="rt-grade rt-combo">${r.grades.map(gradeLabel).join(", ")}</span>
+      <span class="rt-track">${seg(`climbvar-${color}`, r.done)}${seg("rt-miss", r.total - r.done)}</span>
+      <span class="rt-n">${r.done}/${r.total}</span></div>`).join("")}</div>`;
 }
 
 function routesCard() {

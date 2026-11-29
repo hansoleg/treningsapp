@@ -778,25 +778,8 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-key-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); margin-left: 8px; }
 .rt-empty { margin: 4px 0 2px; }
 
-/* Utholdenhet/volum: én stolpe per runde, en del per rute med graden i */
+/* Utholdenhet/volum: én stolpe per runde-kombinasjon (f.eks. «6b+, 6b»), lengden = antall ganger */
 .rt-round-best { color: var(--muted); font-size: 0.82rem; margin: 0 0 10px; }
 .rt-round-best strong { color: var(--text); font-weight: 600; }
-.rt-rbars { display: flex; flex-direction: column; gap: 6px; }
-.rt-rrow { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; }
-.rt-rrow .rt-round-date { line-height: 24px; }
-.rt-round-date { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* En runde er én sammenhengende stolpe med tynne skiller; enkeltruter står hver for seg med luft */
-.rt-rtrack { display: flex; }
-.rt-rseg { flex: 0 0 calc(100% / var(--slots)); height: 24px; border-radius: 0;
-  background: var(--c); color: #fff; font-size: 0.78rem; font-weight: 700; display: flex; align-items: center;
-  justify-content: center; overflow: hidden; white-space: nowrap; }
-.rt-rseg .grade-dot { margin-right: 3px; }
-/* Enkeltruter: samme bredde, men med luft mellom, og bryter til ny linje ved behov */
-.rt-rtrack.loose { flex-wrap: wrap; gap: 6px 8px; }
-.rt-rtrack.loose .rt-rseg { flex-basis: calc((100% - (var(--slots) - 1) * 8px) / var(--slots)); border-radius: 6px; }
-.rt-round-note { margin-top: 8px; font-size: 0.75rem; }
-.rt-rseg.miss { background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--muted); }
-.rt-rtrack:not(.loose) .rt-rseg + .rt-rseg { box-shadow: inset 1px 0 0 var(--card); }
-.rt-rtrack:not(.loose) .rt-rseg:first-child { border-radius: 6px 0 0 6px; }
-.rt-rtrack:not(.loose) .rt-rseg:last-child { border-radius: 0 6px 6px 0; }
-.rt-rtrack:not(.loose) .rt-rseg:only-child { border-radius: 6px; }
+.rt-round-bars .rt-row { grid-template-columns: var(--lw) 1fr 38px; }
+.rt-combo { white-space: normal; line-height: 1.25; }
