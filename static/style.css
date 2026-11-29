@@ -777,3 +777,17 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-key-sent { background: var(--text); opacity: 0.7; }
 .rt-key-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); margin-left: 8px; }
 .rt-empty { margin: 4px 0 2px; }
+
+/* Runder på rad (utholdenhet/volum) */
+.rt-rounds { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.rt-sub { font-weight: 700; font-size: 0.92rem; }
+.rt-round-best { color: var(--muted); font-size: 0.82rem; margin: 2px 0 8px; }
+.rt-round-best strong { color: var(--text); font-weight: 600; }
+.rt-round { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; padding: 5px 0; }
+.rt-round-date { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.rt-round-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.rt-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.84rem; font-weight: 600; padding: 3px 8px;
+  border-radius: 99px; background: color-mix(in srgb, var(--c, var(--accent)) 14%, var(--card)); }
+.rt-pill.miss { background: none; border: 1px solid var(--border); color: var(--muted); }
+.rt-pill .ok { font-size: 0.72rem; }
+.rt-arrow { color: var(--muted); font-size: 0.75rem; }

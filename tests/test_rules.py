@@ -199,6 +199,7 @@ class TestRoutes(Base):
         routes = db.logged_routes("2026-11-01")
         self.assertEqual([(r["grade"], r["topped"], r["focus"]) for r in routes],
                          [("6c", True, "utholdenhet"), ("7a", False, "utholdenhet")])
+        self.assertEqual([r["chain"] for r in routes], [False, True])  # andre rute på rad med første
 
 
 class TestTreadmill(unittest.TestCase):

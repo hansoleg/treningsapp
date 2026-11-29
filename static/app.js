@@ -2211,6 +2211,16 @@ const ROUTE_FOCUSES = {
 };
 const ROUTE_PERIODS = [[30, "30 dager"], [90, "3 måneder"], [365, "i år"]];
 
+// Runder: ruter gjort på rad (lenket i loggeren) i samme økt, minst to
+function roundsOf(list) {
+  const groups = [];
+  for (const r of list) {
+    const prev = groups.at(-1);
+    if (r.chain && prev && prev[0].session === r.session) prev.push(r); else groups.push([r]);
+  }
+  return groups.filter((g) => g.length > 1);
+}
+
 function routeOrder(disc) {
   return disc === "buldring" ? (routeData.boulder_colors || []) : ROUTE_GRADES;
 }
@@ -2231,7 +2241,8 @@ function routesInner() {
     const list = inPeriod.filter((r) => r.focus === key), best = hardest(list);
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
       <span class="rt-tile-label">${label}</span><strong>${best ? gradeLabel(best) : "–"}</strong>
-      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
+      <span class="rt-tile-n">${list.length ? `${list.length} ${routeDisc === "buldring" ? (list.length === 1 ? "problem" : "problemer") : (list.length === 1 ? "rute" : "ruter")}` : "ingen"}</span>
+      ${roundsOf(list).length ? `<span class="rt-tile-n">${roundsOf(list).length} ${roundsOf(list).length === 1 ? "runde" : "runder"}</span>` : ""}</button>`;
   }).join("");
 
   // Grader med data, tyngst øverst
@@ -2256,8 +2267,44 @@ function routesInner() {
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
     <div class="rt-tiles">${tiles}</div>
     ${rows ? `<div class="rt-bars">${rows}</div>
-      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
+      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet <span class="rt-key rt-key-miss"></span>ikke toppet</div>
+      ${roundsHtml(shown, rank, gradeLabel)}`
       : `<p class="hint rt-empty">Ingen ${routeFocus ? `${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-` : ""}${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
+}
+
+// Nyeste økt først, men rundene i økta i den rekkefølgen de ble gjort
+function newestSessionsFirst(rounds) {
+  const bySession = [];
+  for (const g of rounds) {
+    const last = bySession.at(-1);
+    if (last && last[0][0].session === g[0].session) last.push(g); else bySession.push([g]);
+  }
+  return bySession.reverse().flat();
+}
+
+// Runder på rad: nyeste først, med lengste og tyngste fullførte øverst
+function roundsHtml(list, rank, gradeLabel) {
+  const rounds = roundsOf(list);
+  if (!rounds.length || !routeFocus) return "";
+  // Tyngste fullførte: høyest snittgrad blant runder der alt ble toppet (lik snitt: lengst)
+  const full = rounds.filter((g) => g.every((r) => r.topped));
+  const avgRank = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
+  const toughest = [...full].sort((a, b) => avgRank(b) - avgRank(a) || b.length - a.length)[0];
+  const range = (g) => {
+    const sorted = [...g].sort((a, b) => rank(a.grade) - rank(b.grade));
+    return sorted[0].grade === sorted.at(-1).grade ? gradeLabel(sorted[0].grade) : `${gradeLabel(sorted[0].grade)}–${gradeLabel(sorted.at(-1).grade)}`;
+  };
+  // Det meste toppes: bare bommene markeres (grå med ✗)
+  const pill = (r) => `<span class="rt-pill ${r.topped ? "" : "miss"}">${gradeLabel(r.grade)}${r.topped ? "" : `<span class="ok">✗</span>`}</span>`;
+  const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
+  return `<div class="rt-rounds climbvar-${color}">
+    <div class="rt-sub">Runder på rad</div>
+    <div class="rt-round-best">Lengste: <strong>${Math.max(...rounds.map((g) => g.length))} på rad</strong>${toughest
+      ? ` · tyngste fullførte: <strong>${toughest.length} på rad, ${range(toughest)}</strong>` : ""}</div>
+    ${newestSessionsFirst(rounds).slice(0, 6).map((g, i, all) => `<div class="rt-round">
+      <span class="rt-round-date">${i && all[i - 1][0].date === g[0].date ? "" : esc(formatDate(g[0].date).replace(/^\S+\s/, ""))}</span>
+      <span class="rt-round-pills">${g.map(pill).join(`<span class="rt-arrow">→</span>`)}</span></div>`).join("")}
+  </div>`;
 }
 
 function routesCard() {
