@@ -925,6 +925,7 @@ async function openWorkout() {
   if (workout.type === "vedlikehold") nohangSetup ??= (await api("/api/me").catch(() => ({}))).nohang;
   openSheet("Pågående økt", workoutHtml());
   tickClock();
+  nohangKeepAwake(); // skjermen holdes på så lenge øktloggeren er åpen (styrke, fingerbrett, klatring …)
   if (workout.type === "vedlikehold" && workout.variant) { if (workout.running) nohangRun(); else nohangRender(); }
   if (workout.type === "mølle" && workout.stage === "run") { if (workout.running) molleRun(); else molleRender(); }
 }
@@ -1193,6 +1194,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") { nohangWake = null; return; } // låsen slippes når appen skjules
   if (workout?.type === "vedlikehold" && workout.running) nohangRun();
   if (workout?.type === "mølle" && workout.stage === "run" && workout.running) molleRun();
+  if (workout && !$("#sheet").hidden) nohangKeepAwake(); // tilbake i loggeren: hold skjermen på igjen
 });
 
 function nohangAudioInit() {
@@ -1812,6 +1814,9 @@ function openSheet(title, html, onBack = null) {
 function closeSheet() {
   $("#sheet").hidden = true;
   profileUnlocked = false;
+  // Skjermlåsen slippes når loggeren lukkes, med mindre en tidtaker går (no hangs, mølle)
+  const timerRunning = workout?.running && (workout.type === "vedlikehold" || workout.type === "mølle");
+  if (!timerRunning && nohangWake) { nohangWake.release?.().catch(() => {}); nohangWake = null; }
 }
 
 // ---------- Progresjon ----------

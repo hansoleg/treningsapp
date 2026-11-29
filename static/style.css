@@ -401,7 +401,7 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .t-klatring { background: #3b4a9c; }  /* samme indigo som klatring i aktivitetsgrafen */
 @media (prefers-color-scheme: dark) { .t-klatring { background: #7486d9; } }
 .t-fingerbrett { background: #6fa68f; }
-.t-styrke { background: #6e716a; }
+.t-styrke { background: #c25b72; }  /* bringebær, som styrke i aktivitetsboksen */
 .t-løping, .t-ski { background: #d39b4a; }
 .t-fjelltur { background: #a3681c; }
 .t-mobilitet { background: #9b8cc4; }
