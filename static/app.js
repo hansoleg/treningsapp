@@ -2529,7 +2529,12 @@ async function loadLog() {
     // Dagbok: alle dager fra i dag og bakover til første økt, uke for uke (nyeste først).
     // Dager uten økter vises som hvile (eller syk).
     const byDay = {};
-    for (const s of sessions) (byDay[s.date] ??= []).unshift(s); // innen en dag: i logget rekkefølge
+    for (const s of sessions) (byDay[s.date] ??= []).push(s);
+    // Innen en dag: i den rekkefølgen øktene ble gjort (klokkeslett når det finnes, ellers rekkefølgen de ble logget)
+    for (const list of Object.values(byDay)) {
+      list.sort((a, b) => (a.start_time && b.start_time && a.start_time !== b.start_time)
+        ? a.start_time.localeCompare(b.start_time) : a.id - b.id);
+    }
     const today = new Date();
     today.setHours(12, 0, 0, 0);
     const firstDay = new Date(sessions.at(-1).date + "T12:00");
