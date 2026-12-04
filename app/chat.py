@@ -296,6 +296,7 @@ def tool_log_sessions(args: LogSessionsInput):
             start = now - timedelta(minutes=data.get("duration_min") or 0)
             if start.date() == now.date():
                 data["start_time"] = start.strftime("%H:%M")
+        data["title_orig"] = data["title"]
         data["title"] = titles.standard_title(data)  # samme faste tittel som lagres (vises på kortet)
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})

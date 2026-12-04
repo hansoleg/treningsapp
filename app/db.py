@@ -274,6 +274,8 @@ def init_db() -> None:
         # Engangs: faste titler. Den gamle tittelen tas vare på i title_orig, så den kan hentes tilbake.
         if "title_std" in add_missing_columns(conn, "sessions", {"title_std": "INTEGER", "title_orig": "TEXT"}):
             standardize_titles(conn)
+        if "title_v2" in add_missing_columns(conn, "sessions", {"title_v2": "INTEGER"}):  # forbedret regel
+            standardize_titles(conn)
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -304,8 +306,9 @@ def standardize_titles(conn: sqlite3.Connection) -> None:
     for row in conn.execute("SELECT * FROM sessions").fetchall():
         s = dict(row)
         ex = [dict(r) for r in conn.execute("SELECT name, warmup FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
-        conn.execute("UPDATE sessions SET title_orig = title, title = ?, title_std = 1 WHERE id = ?",
-                     (titles.standard_title(s, ex), s["id"]))
+        s["title_orig"] = s.get("title_orig") or s["title"]  # den opprinnelige beskrivelsen tas vare på
+        conn.execute("UPDATE sessions SET title_orig = ?, title = ?, title_std = 1 WHERE id = ?",
+                     (s["title_orig"], titles.standard_title(s, ex), s["id"]))
 
 
 def backfill_start_times(conn: sqlite3.Connection) -> None:
@@ -413,13 +416,15 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
     if not session.get("duration_min") and session.get("type") in SET_TIMED_TYPES and session.get("exercises"):
         session = {**session, "duration_min": minutes_from_sets(session["exercises"])}
-    session = {**session, "title": titles.standard_title(session)}  # fast mønster «type · innhold»
+    # Fast mønster «type · innhold»; beskrivelsen (fra treneren eller loggeren) tas vare på i title_orig
+    orig = session.get("title_orig") or session.get("title")
+    session = {**session, "title_orig": orig, "title": titles.standard_title({**session, "title_orig": orig})}
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
                                      discipline, climb_focus, outdoor, max_grade,
-                                     intensity, distance_km, elevation_m, start_time)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     intensity, distance_km, elevation_m, start_time, title_orig)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (uid(), session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
@@ -427,7 +432,7 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
              None if session.get("outdoor") is None else int(session["outdoor"]),
              session.get("max_grade"),
              session.get("intensity"), session.get("distance_km"), session.get("elevation_m"),
-             session.get("start_time")),
+             session.get("start_time"), session.get("title_orig")),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):

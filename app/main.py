@@ -581,6 +581,7 @@ def workout_save(req: WorkoutIn) -> dict:
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
     if req.type == "løping":
         data.update(distance_km=req.distance_km, elevation_m=req.elevation_m)
+    data["title_orig"] = data["title"]
     data["title"] = titles.standard_title(data)
     data["id"] = db.save_session(data)
     # Startet fra chatten (ikke fra planen): huk av et åpent planpunkt av samme type samme dag, hvis det finnes

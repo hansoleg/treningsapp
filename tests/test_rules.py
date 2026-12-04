@@ -230,7 +230,12 @@ class TestTitles(Base):
     def test_standard_titles(self):
         t = titles.standard_title
         self.assertEqual(t({"type": "klatring", "discipline": "tau", "climb_focus": "prosjekt", "max_grade": "7b"}),
-                         "Tau · prosjekt · 7b")
+                         "Tau · prosjekt")  # prosjekt: ingen grad (hardeste toppede er som regel oppvarming)
+        self.assertEqual(t({"type": "klatring", "discipline": "tau", "climb_focus": "volum", "max_grade": "6a"}),
+                         "Tau · volum · 6a")
+        self.assertEqual(t({"type": "annet", "title_orig": "Padel"}), "Annet · Padel")
+        self.assertEqual(t({"type": "klatring", "discipline": "tau", "climb_focus": "prosjekt", "outdoor": 1,
+                            "title_orig": "Tau ute: Damtjern, Baker for smed"}), "Tau ute · prosjekt · Damtjern, Baker for smed")
         self.assertEqual(t({"type": "fingerbrett", "exercises": [{"name": "Lifts", "warmup": 1}, {"name": "Max hang"}]}),
                          "Fingerbrett · Max hang")
         self.assertEqual(t({"type": "løping", "intensity": "rolig", "distance_km": 3.33, "notes": "Mølle.\nx"}),
