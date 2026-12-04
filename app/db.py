@@ -13,6 +13,8 @@ from contextvars import ContextVar
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import titles
+
 # Lokalt: ./data. På serveren settes DATA_DIR til den faste disken (/data).
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 DB_PATH = DATA_DIR / "trening.db"
@@ -269,6 +271,9 @@ def init_db() -> None:
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER"})
         if "start_time" in add_missing_columns(conn, "sessions", {"start_time": "TEXT"}):
             backfill_start_times(conn)
+        # Engangs: faste titler. Den gamle tittelen tas vare på i title_orig, så den kan hentes tilbake.
+        if "title_std" in add_missing_columns(conn, "sessions", {"title_std": "INTEGER", "title_orig": "TEXT"}):
+            standardize_titles(conn)
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -292,6 +297,15 @@ def init_db() -> None:
         # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
         conn.execute("UPDATE sessions SET climb_focus = 'hard' "
                      "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
+
+
+def standardize_titles(conn: sqlite3.Connection) -> None:
+    """Gir alle økter faste titler («type · innhold») ut fra feltene deres."""
+    for row in conn.execute("SELECT * FROM sessions").fetchall():
+        s = dict(row)
+        ex = [dict(r) for r in conn.execute("SELECT name, warmup FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
+        conn.execute("UPDATE sessions SET title_orig = title, title = ?, title_std = 1 WHERE id = ?",
+                     (titles.standard_title(s, ex), s["id"]))
 
 
 def backfill_start_times(conn: sqlite3.Connection) -> None:
@@ -399,6 +413,7 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
     if not session.get("duration_min") and session.get("type") in SET_TIMED_TYPES and session.get("exercises"):
         session = {**session, "duration_min": minutes_from_sets(session["exercises"])}
+    session = {**session, "title": titles.standard_title(session)}  # fast mønster «type · innhold»
     with connect() as conn:  # `with` = commit hvis alt går bra, rollback ved feil
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
@@ -485,6 +500,7 @@ def logged_routes(from_date: str) -> list[dict]:
                FROM exercises e JOIN sessions s ON s.id = e.session_id
                WHERE s.user_id = ? AND s.type = 'klatring' AND COALESCE(s.outdoor, 0) = 0
                  AND e.name IN ('Rute', 'Problem') AND e.grade IS NOT NULL AND s.date >= ?
+                 AND COALESCE(e.warmup, 0) = 0
                ORDER BY s.date, e.id""", (uid(), from_date)).fetchall()
     return [{"session": r["session_id"], "date": r["date"], "discipline": r["discipline"] or "tau",
              "focus": r["climb_focus"], "grade": r["grade"], "topped": "ikke toppet" not in (r["notes"] or ""),
@@ -802,8 +818,17 @@ def update_session(session_id: int, fields: dict) -> bool:
             if row and row["type"] != "klatring":
                 fields["intensity"] = intensity_from_rpe(fields["rpe"])
         sets = ", ".join(f"{k} = ?" for k in fields)
-        return conn.execute(f"UPDATE sessions SET {sets} WHERE id = ? AND user_id = ?",
-                            (*fields.values(), session_id, uid())).rowcount > 0
+        ok = conn.execute(f"UPDATE sessions SET {sets} WHERE id = ? AND user_id = ?",
+                          (*fields.values(), session_id, uid())).rowcount > 0
+        if ok:
+            retitle(conn, session_id)  # tittelen følger feltene (f.eks. klatretype, hardhet)
+        return ok
+
+
+def retitle(conn: sqlite3.Connection, session_id: int) -> None:
+    s = dict(conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone())
+    ex = [dict(r) for r in conn.execute("SELECT name, warmup FROM exercises WHERE session_id = ? ORDER BY id", (session_id,))]
+    conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (titles.standard_title(s, ex), session_id))
 
 
 def set_session_notes(session_id: int, notes: str | None) -> bool:

@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta, timezone  # noqa: E402
 
-from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, treadmill, users  # noqa: E402
+from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, titles, treadmill, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -581,6 +581,7 @@ def workout_save(req: WorkoutIn) -> dict:
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)
     if req.type == "løping":
         data.update(distance_km=req.distance_km, elevation_m=req.elevation_m)
+    data["title"] = titles.standard_title(data)
     data["id"] = db.save_session(data)
     # Startet fra chatten (ikke fra planen): huk av et åpent planpunkt av samme type samme dag, hvis det finnes
     item_id = req.plan_item_id or db.open_plan_item_on(data["date"], req.type)

@@ -17,7 +17,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, endurance, load, nohang, planning, treadmill  # noqa: E402
+from app import activity, chat, db, endurance, load, nohang, planning, titles, treadmill  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -126,6 +126,14 @@ class TestLoad(Base):
         self.assertEqual(load.finger_share({"type": "fingerbrett", "climb_focus": None}), 1)
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "prosjekt"}), 1)
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "volum"}), 0.5)
+        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "utholdenhet"}), 0.5)
+
+    def test_ratio_compares_with_the_three_weeks_before(self):
+        for d in ("2026-11-05", "2026-11-12", "2026-11-17"):  # én økt i hver av de tre ukene før
+            self.session(d, "løping", 60, rpe=5)
+        self.session("2026-11-24", "løping", 60, rpe=5)          # én økt siste 7 dager
+        r = load.ratios(TODAY)["total"]
+        self.assertEqual((r["acute"], r["chronic"], r["ratio"]), (300, 300, 1.0))
         self.assertEqual(load.finger_share({"type": "løping", "climb_focus": None}), 0)
 
 
@@ -210,6 +218,29 @@ class TestRoutes(Base):
         self.assertEqual([(r["grade"], r["topped"], r["focus"]) for r in routes],
                          [("6c", True, "utholdenhet"), ("7a", False, "utholdenhet")])
         self.assertEqual([r["chain"] for r in routes], [False, True])  # andre rute på rad med første
+
+    def test_warmup_routes_are_left_out(self):
+        self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="volum", outdoor=False,
+                     exercises=[{"name": "Rute", "grade": "5c", "notes": "toppet", "warmup": True},
+                                {"name": "Rute", "grade": "6b", "notes": "toppet"}])
+        self.assertEqual([r["grade"] for r in db.logged_routes("2026-11-01")], ["6b"])
+
+
+class TestTitles(Base):
+    def test_standard_titles(self):
+        t = titles.standard_title
+        self.assertEqual(t({"type": "klatring", "discipline": "tau", "climb_focus": "prosjekt", "max_grade": "7b"}),
+                         "Tau · prosjekt · 7b")
+        self.assertEqual(t({"type": "fingerbrett", "exercises": [{"name": "Lifts", "warmup": 1}, {"name": "Max hang"}]}),
+                         "Fingerbrett · Max hang")
+        self.assertEqual(t({"type": "løping", "intensity": "rolig", "distance_km": 3.33, "notes": "Mølle.\nx"}),
+                         "Mølle · rolig · 3,3 km")
+
+    def test_saved_sessions_get_standard_title(self):
+        sid = self.session("2026-11-24", "klatring", 90, title="Klatring med Ola", discipline="buldring", climb_focus="hard")
+        self.assertEqual(db.get_session(sid)["title"], "Buldring · hard")
+        db.update_session(sid, {"climb_focus": "volum"})
+        self.assertEqual(db.get_session(sid)["title"], "Buldring · volum")
 
 
 class TestTreadmill(unittest.TestCase):

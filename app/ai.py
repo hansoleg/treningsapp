@@ -42,8 +42,8 @@ class Exercise(BaseModel):
 class Session(BaseModel):
     date: str = Field(description="ISO-dato YYYY-MM-DD")
     type: SessionType
-    title: str = Field(description="Kort tittel som beskriver selve økta, f.eks. 'Fingerbrett + pull', "
-                                   "'Tøying', 'Tau: 7a-prosjekt'. Ikke kontekst som 'etter løping'.")
+    title: str = Field(description="Kort beskrivelse av økta. Appen lager selve tittelen i Logg etter et fast mønster "
+                                   "(type · innhold) ut fra feltene, så fyll ut feltene nøyaktig.")
     duration_min: Optional[int] = Field(None, description="Varighet i minutter. Anslå grovt hvis den ikke er oppgitt.")
     intensity: Optional[Literal["rolig", "moderat", "hard"]] = Field(
         None, description="Hvor hard økta var totalt, for alle økttyper unntatt klatring (der brukes climb_focus): "

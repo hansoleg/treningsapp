@@ -785,3 +785,14 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 
 /* Flis med en runde («6b+, 6b»): mindre tall så kombinasjonen får plass */
 .rt-tile strong.rt-combo-best { font-size: 1.05rem; line-height: 1.25; display: block; padding: 3px 0 2px; }
+
+/* Oppvarming i klatreloggeren: egen linje med grå ruter, og en stripe med «Ferdig oppvarmet» */
+.wo-warmups, .route-warm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 0 8px;
+  border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.wo-warm-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-right: 4px; }
+.wo-pill.warm { background: none; border: 1px dashed var(--border); color: var(--muted); }
+.wo-warm-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--alt) 12%, var(--card)); font-size: 0.86rem; }
+.wo-warm-bar span { flex: 1; }
+.wo-warm-bar button.secondary { width: auto; margin: 0; white-space: nowrap; padding: 8px 12px; }
+.wo-warm-back { display: block; margin-top: 8px; padding-left: 0; }

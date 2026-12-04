@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, benchmarks, climbing, db, endurance, images, load, nohang, planning, profile, progression
+from . import ai, benchmarks, climbing, db, endurance, images, load, nohang, planning, profile, progression, titles
 
 log = logging.getLogger("uvicorn.error")
 
@@ -136,7 +136,7 @@ lettere uke ca. hver 4. uke, og nedtrapping før målet.
 og tung fingertrening, eller minst 6 t fra klatringen samme dag. No hangs er korte og kommer i tillegg til de \
 5–6 vanlige øktene. Kontrollen i set_plan sier fra hvis uka har for få.
 - Restitusjon: minst én ekte hviledag i uka uten fingerbelastning – heller ikke no hangs (lett mobilitet er greit); tunge fingerøkter (max hangs, \
-lifts, prosjekt, hard buldring, brett, utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
+lifts, prosjekt, hard buldring, brett – ikke volum eller utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
 fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \
 Respekter faste avtaler fra utøverprofilen (f.eks. klubbtrening).
 - set_plan svarer med en automatisk kontroll. Står det regelbrudd der, rett planen med set_plan før du \
@@ -204,6 +204,13 @@ plan: brukeren gjør det vær og energi tillater, og planen viser bare stedet. L
 - Før turen: bygg mot den etter håndboka (kap. 5.3 klatretur): formtopp og nedtrapping, uthvilte fingre og hud \
 de siste dagene. Etter turen: lettere dager først (mange klatredager på kort tid), så tilbake i rytmen.
 - Spør gjerne kort etter turen hvordan det gikk, og oppdater nivået i utøverprofilen.
+
+Nettsøk:
+- Du kan søke på nettet (web_search, maks 3 søk per svar). Bruk det når brukeren spør om noe du ikke kan svare \
+sikkert på fra håndboka og egen kunnskap: ny forskning, en bestemt protokoll eller artikkel, et klatrefelt eller \
+en rute, utstyr, eller når brukeren ber deg sjekke noe. Ikke søk for vanlig logging og planlegging.
+- Si kort hva du fant, skill mellom solid forskning og meninger, og oppgi de viktigste kildene som lenker \
+([tittel](url)).
 
 Ukentlig oppfølging:
 - Meldinger som starter med [Ukentlig oppfølging] kommer fra appen, ikke fra brukeren. Følg instruksjonene \
@@ -289,6 +296,7 @@ def tool_log_sessions(args: LogSessionsInput):
             start = now - timedelta(minutes=data.get("duration_min") or 0)
             if start.date() == now.date():
                 data["start_time"] = start.strftime("%H:%M")
+        data["title"] = titles.standard_title(data)  # samme faste tittel som lagres (vises på kortet)
         data["id"] = db.save_session(data)
         events.append({"kind": "session_saved", "session": data})
         # Koble til planen bare når treneren har valgt et punkt
@@ -774,6 +782,9 @@ TOOL_DEFS = [
      # men det gjør vi selv med Pydantic i execute_tool().
      "eager_input_streaming": True}
     for name, t in TOOLS.items()
+] + [
+    # Nettsøk kjører hos Anthropic (ingen kode her). Maks 3 søk per svar holder kostnaden nede.
+    {"type": "web_search_20260209", "name": "web_search", "max_uses": 3},
 ]
 
 
@@ -1052,6 +1063,20 @@ def run_agent(conv_id: int, text: str, show_user: bool = True) -> dict:
     return {"conversation_id": conv_id, "items": items}
 
 
+def joined_text(blocks) -> str:
+    """Svarteksten: tekstbiter rett etter hverandre slås sammen (svar med kilder er delt i mange biter);
+    det blir avsnittsskille bare der et verktøy eller søk lå imellom."""
+    out, prev = "", None
+    for b in blocks:
+        if b.type == "text":
+            if out and prev != "text":
+                out += "\n\n"
+            out += b.text
+        if b.type != "thinking":
+            prev = b.type
+    return out.strip()
+
+
 def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_files: list[str] = (),
                      note: str = ""):
     """Agent-løkka som en *generator*: den gir fra seg hendelser underveis, så appen
@@ -1107,12 +1132,18 @@ def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_file
                 betas=["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
                 fallbacks="default",
             ) as stream:
-                text_blocks = 0
+                text_blocks, prev_block = 0, None
                 for event in stream:
-                    if event.type == "content_block_start" and event.content_block.type == "text":
-                        if text_blocks:  # avsnittsskille mellom flere tekstblokker
+                    if event.type == "content_block_start":
+                        kind = event.content_block.type
+                        # Avsnittsskille når tekst kommer etter et verktøy/søk. Tekst rett etter tekst er
+                        # samme avsnitt (svar med kilder deles i mange tekstbiter).
+                        if kind == "text" and text_blocks and prev_block not in ("text", "thinking"):
                             yield {"type": "delta", "text": "\n\n"}
-                        text_blocks += 1
+                        if kind == "text":
+                            text_blocks += 1
+                        if kind != "thinking":
+                            prev_block = kind
                     elif event.type == "content_block_delta" and event.delta.type == "text_delta":
                         yield {"type": "delta", "text": event.delta.text}
                 response = stream.get_final_message()
@@ -1132,11 +1163,14 @@ def run_agent_stream(conv_id: int, text: str, show_user: bool = True, image_file
 
         content = [block.to_dict() for block in response.content]
         messages.append({"role": "assistant", "content": content})
-        reply = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
+        reply = joined_text(response.content)
         yield {"type": "assistant_done", "text": reply}
         ui = [{"kind": "assistant", "text": reply}] if reply else []
         new_rows.append(("assistant", json.dumps(content), json.dumps(ui) if ui else None))
 
+        # Nettsøket kan sette svaret på pause midt i: send samtalen tilbake så den fortsetter
+        if response.stop_reason == "pause_turn":
+            continue
         # Kjør bare verktøy hvis svaret ble fullført (ikke kuttet av max_tokens)
         if response.stop_reason != "tool_use":
             break

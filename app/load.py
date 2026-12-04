@@ -3,7 +3,8 @@
 Brukes til å se om belastningen øker for brått (en vanlig skaderisiko), både totalt
 og for fingrene alene – det er fingrene som oftest blir skadet hos klatrere.
 
-"Forholdet" er belastningen siste 7 dager delt på snittet per uke siste 28 dager.
+"Forholdet" er belastningen siste 7 dager delt på snittet per uke de 21 dagene før (uten siste uke i
+snittet, så et brått hopp ikke dempes av seg selv).
 Rundt 0,8–1,3 regnes som en trygg økning; over ca. 1,5 øker skaderisikoen. Det er en
 tommelfingerregel (forskningen på eksakte grenser er omdiskutert), ikke en fasit.
 """
@@ -17,8 +18,10 @@ DEFAULT_MINUTES = {"klatring": 90, "fjelltur": 180, "ski": 120, "løping": 45, "
 # RPE når den mangler (eldre økter): anslått ut fra hardhet eller klatretype
 RPE_FROM_INTENSITY = {"rolig": 3, "moderat": 5, "hard": 8}
 RPE_FROM_CLIMB = {"prosjekt": 8, "hard": 8, "brett": 8, "utholdenhet": 7, "volum": 4}
-FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "brett", "utholdenhet"}
-VOLUME_FINGER_SHARE = 0.5  # volumklatring sliter også på fingrene, men mindre: teller halvt
+FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "brett"}
+# Volum og utholdenhet sliter også på fingrene, men mindre på fingerstyrken: teller halvt. Utholdenhet har
+# høyere RPE enn volum, så belastningen blir likevel høyere.
+VOLUME_FINGER_SHARE = 0.5
 
 
 def session_rpe(s: dict) -> int:
@@ -30,8 +33,8 @@ def session_load(s: dict) -> int:
 
 
 def finger_share(s: dict) -> float:
-    """Hvor stor del av økta som regnes som fingerbelastning: 1 for fingerbrett, no hangs og hard
-    klatring, halvparten for annen klatring (volum), 0 ellers."""
+    """Hvor stor del av økta som regnes som fingerbelastning: 1 for fingerbrett, no hangs og prosjekt/hard
+    buldring/brett, halvparten for annen klatring (volum, utholdenhet), 0 ellers."""
     if s["type"] in ("fingerbrett", "vedlikehold"):
         return 1
     if s["type"] == "klatring":
@@ -44,12 +47,14 @@ def _sum(sessions: list[dict], finger: bool = False) -> int:
 
 
 def ratios(today: date) -> dict:
-    """Siste 7 dager mot snitt per uke siste 28 dager, totalt og for fingrene."""
+    """Siste 7 dager mot snitt per uke de 21 dagene før, totalt og for fingrene."""
     last28 = db.sessions_between((today - timedelta(days=27)).isoformat(), today.isoformat())
-    last7 = [s for s in last28 if s["date"] >= (today - timedelta(days=6)).isoformat()]
+    week_start = (today - timedelta(days=6)).isoformat()
+    last7 = [s for s in last28 if s["date"] >= week_start]
+    before = [s for s in last28 if s["date"] < week_start]
     out = {}
     for key, finger in (("total", False), ("finger", True)):
-        acute, chronic = _sum(last7, finger), _sum(last28, finger) / 4
+        acute, chronic = _sum(last7, finger), _sum(before, finger) / 3
         out[key] = {"acute": acute, "chronic": round(chronic),
                     "ratio": round(acute / chronic, 2) if chronic else None}
     return out
@@ -73,7 +78,7 @@ def summary_text(today: date) -> str:
     def line(name, d):
         if not d["chronic"]:
             return f"{name}: {d['acute']} siste 7 dager (for lite historikk til å sammenligne)."
-        return (f"{name}: {d['acute']} siste 7 dager mot snitt {d['chronic']} per uke siste 4 uker "
+        return (f"{name}: {d['acute']} siste 7 dager mot snitt {d['chronic']} per uke de 3 ukene før "
                 f"→ forhold {d['ratio']:.2f}.")
     return ("Belastning (RPE × min; forhold over ~1,3 = brå økning, over ~1,5 = økt skaderisiko): "
             + line("Totalt", r["total"]) + " " + line("Fingre", r["finger"]))

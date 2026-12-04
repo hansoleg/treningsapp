@@ -101,12 +101,6 @@ function rpePicker(s) {
 }
 
 // Grove fakta om økta: klatring (tau · prosjekt · 7b) eller kondisjon (rolig · 8 km · 300 hm)
-function sessionFacts(s) {
-  return [s.discipline, s.climb_focus, s.intensity, s.outdoor ? "ute" : null,
-    s.distance_km ? `${num(Math.round(s.distance_km * 10) / 10)} km` : null, s.elevation_m ? `${s.elevation_m} hm` : null,
-    s.max_grade || null].filter(Boolean);
-}
-
 // Mølleøkter lagrer delene i notatet («Mølle.», oppsummering, så én linje per del). Her leses de tilbake
 // og vises som en tabell (som i forhåndsvisningen), med justeringer som en liten merknad.
 const ML_LINE = /^([\d.,]+)–([\d.,]+) min (.+?): ([\d.,]+) km\/t · ([\d.,]+) %(?: \(plan ([\d.,]+) km\/t · ([\d.,]+) %\))?$/;
@@ -137,16 +131,18 @@ function isRouteList(s) {
     && s.exercises.every((e) => (e.name === "Rute" || e.name === "Problem") && e.grade);
 }
 function routesHtml(s) {
-  const groups = [];
-  for (const e of s.exercises) {
+  const groups = [], warm = s.exercises.filter((e) => e.warmup);
+  for (const e of s.exercises.filter((x) => !x.warmup)) {
     const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || "") };
     if (/på rad/.test(e.notes || "") && groups.length) groups.at(-1).push(r); else groups.push([r]);
   }
   const boulder = s.discipline === "buldring";
   const pill = (r) => `<span class="wo-pill ${r.topped ? "" : "miss"}">${boulder
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(r.grade) ? "edge" : ""}" style="background:${esc(colorOf(r.grade))}"></i>` : ""}${esc(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></span>`;
-  const n = s.exercises.length;
-  return `<div class="route-list"><div class="meta">${n} ${boulder ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}</div>
+  const n = s.exercises.length - warm.length;
+  return `<div class="route-list"><div class="meta">${n} ${boulder ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}${warm.length ? ` + ${warm.length} i oppvarming` : ""}</div>
+    ${warm.length ? `<div class="route-line route-warm"><span class="wo-warm-label">Oppvarming</span>${warm.map((e) => `<span class="wo-pill warm">${boulder
+      ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(e.grade) ? "edge" : ""}" style="background:${esc(colorOf(e.grade))}"></i>` : ""}${esc(e.grade)}</span>`).join("")}</div>` : ""}
     ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}</div>`).join("")}</div>`;
 }
 
@@ -154,7 +150,6 @@ function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
   if (s.duration_min) meta.push(`${s.duration_min} min`);
   if (s.rpe) meta.push(`RPE ${s.rpe}`);
-  const climb = sessionFacts(s);
   // Samme øvelse flere ganger (f.eks. 60 kg og så 62 kg) blir én linje
   const groups = [];
   for (const e of s.exercises) {
@@ -173,7 +168,7 @@ function sessionCard(s, action = "", editable = false) {
       <div class="session-head"><span class="tag">${esc(s.type)}</span>
         <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
-      ${climb.length ? `<div class="climb-line">${esc(climb.join(" · "))}</div>` : ""}
+
       ${isRouteList(s) ? routesHtml(s) : exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
       ${parseTreadmill(s.notes) ? `<div class="ml-in-card">${treadmillHtml(parseTreadmill(s.notes))}</div>`
         : s.notes ? `<p class="meta session-notes">${esc(s.notes)}</p>` : ""}
@@ -903,6 +898,8 @@ async function startWorkout(type, planItem = null, discipline = null) {
     workout.discipline = discipline || (/buldr|brett|moon|kilter|tension/i.test(planItem?.title || "") ? "buldring" : "tau");
     workout.focus = null;
     workout.routes = [];
+    workout.warmups = []; // oppvarmingsruter (grader), teller ikke i Ruter inne
+    workout.warm = true;  // loggeren starter i oppvarming; «Ferdig oppvarmet» når hoveddelen begynner
     workout.notes = "";
   }
   openSheet("Pågående økt", `<p class="hint">Gjør klar økta …</p>`);
@@ -1010,6 +1007,8 @@ function climbWorkoutHtml() {
       `<button type="button" class="act-chip${f === w.focus ? " on" : ""}" data-wo-focus="${f}">${f.charAt(0).toUpperCase() + f.slice(1)}</button>`).join("")}</div>
     <div class="card wo-routes">
       <div class="wo-ex-head"><span class="wo-name">${tau ? "Ruter" : "Problemer"}</span><span class="meta">${w.routes.length || ""}</span></div>
+      ${(w.warmups || []).length ? `<div class="wo-warmups"><span class="wo-warm-label">Oppvarming</span>${w.warmups.map((g, i) =>
+        `<button type="button" class="wo-pill warm" data-wo-warmup-i="${i}" aria-label="${esc(g)} – flytt til hoveddelen">${gradeChip(g)}</button>`).join("")}</div>` : ""}
       ${routeGroups().map(([a, b], gi) => `<div class="wo-group" data-gstart="${a}" data-gend="${b}">
         <div class="wo-group-routes">${w.routes.slice(a, b + 1).map((r, k) =>
           `${k ? `<span class="wo-arrow">→</span>` : ""}<button type="button" class="wo-pill ${r.topped ? "" : "miss"}" data-route="${a + k}" data-wo-top
@@ -1017,8 +1016,11 @@ function climbWorkoutHtml() {
         ${gi || b > a ? `<button type="button" class="wo-chain ${b > a ? "on" : ""}" data-wo-chain aria-pressed="${b > a}"
           aria-label="${b > a ? "Del opp" : "På rad med forrige"}"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
         <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern siste">✕</button></div>`).join("")
-        || `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`}
+        || (w.warm ? "" : `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`)}
       ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}.</p>` : ""}
+      ${w.warm ? `<div class="wo-warm-bar"><span><strong>Oppvarming</strong> – rutene du legger til nå teller ikke i oversikten</span>
+          <button type="button" class="secondary small-btn" data-wo-warm-done>Ferdig oppvarmet</button></div>`
+        : !w.routes.length ? `<button type="button" class="link-btn wo-warm-back" data-wo-warm-back>Tilbake til oppvarming</button>` : ""}
       <div class="wo-grades">${grades.map((g) =>
         `<button type="button" class="grade-chip" data-wo-grade="${esc(g)}">${gradeChip(g)}</button>`).join("")}</div>
     </div>
@@ -1615,8 +1617,10 @@ async function finishClimb() {
   const w = workout, tau = w.discipline === "tau";
   try {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
-    const exercises = w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
-      notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }));
+    const exercises = [
+      ...(w.warmups || []).map((g) => ({ name: tau ? "Rute" : "Problem", grade: g, notes: "toppet", warmup: true })),
+      ...w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
+        notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }))];
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
@@ -1629,6 +1633,7 @@ async function finishClimb() {
     }).join(", ");
     setCoachNote([coachNote(), `Brukeren førte selv denne klatreøkta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${w.rpe ?? "ikke satt"} – `
+      + `${(w.warmups || []).length ? `oppvarming ${w.warmups.join(", ")}; ` : ""}`
       + `${w.routes.length} ${tau ? "ruter" : "problemer"}${routes ? ` (${routes})` : ""}${w.notes.trim() ? `. Kommentar: ${w.notes.trim()}` : ""}.`].join("\n").trim());
     workout = null;
     saveWorkout();
@@ -1697,12 +1702,13 @@ $("#sheet-body").addEventListener("click", (e) => {
   if (disc) {
     if (disc.dataset.woDisc !== workout.discipline && workout.routes.length
         && !confirm("Bytte disiplin? Rutene du har ført, fjernes.")) return;
-    if (disc.dataset.woDisc !== workout.discipline) { workout.routes = []; workout.focus = null; }
+    if (disc.dataset.woDisc !== workout.discipline) { workout.routes = []; workout.warmups = []; workout.focus = null; }
     workout.discipline = disc.dataset.woDisc;
   } else if (focus) {
     workout.focus = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
   } else if (grade) {
-    workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
+    if (workout.warm) (workout.warmups ??= []).push(grade.dataset.woGrade);
+    else workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
   } else if (route) { // trykk på en rute: toppet / ikke toppet
     const r = workout.routes[route.dataset.route];
     r.topped = !r.topped;
@@ -1715,7 +1721,17 @@ $("#sheet-body").addEventListener("click", (e) => {
     workout.routes.splice(b, 1);
     if (workout.routes[0]) workout.routes[0].chain = false; // første kan ikke være «på rad»
   }
-  if (disc || focus || grade || route || (group && e.target.closest("[data-wo-chain], [data-wo-route-remove]"))) {
+  const warmDone = e.target.closest("[data-wo-warm-done]"), warmBack = e.target.closest("[data-wo-warm-back]");
+  const warmPill = e.target.closest("[data-wo-warmup-i]");
+  if (warmDone) workout.warm = false;
+  else if (warmBack) workout.warm = true;
+  else if (warmPill) { // var ikke oppvarming likevel: flyttes først i hoveddelen
+    const [g] = workout.warmups.splice(Number(warmPill.dataset.woWarmupI), 1);
+    workout.routes.unshift({ grade: g, topped: true });
+    if (workout.routes[1]) workout.routes[1].chain = false;
+  }
+  if (disc || focus || grade || route || warmDone || warmBack || warmPill
+      || (group && e.target.closest("[data-wo-chain], [data-wo-route-remove]"))) {
     saveWorkout();
     return rerenderWorkout();
   }
@@ -2048,7 +2064,7 @@ document.addEventListener("pointermove", (e) => {
 ["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => { draggingChart = false; }));
 
 // ---------- Belastning (RPE × minutter) ----------
-// Siste 7 dager mot snitt per uke siste 4 uker. Over ~1,3 = brå økning, over ~1,5 = økt skaderisiko.
+// Siste 7 dager mot snitt per uke de 3 ukene før. Over ~1,3 = brå økning, over ~1,5 = økt skaderisiko.
 
 function loadStatus(ratio) {
   if (ratio == null) return { cls: "", text: "For lite historikk til å sammenligne ennå" };
@@ -2059,7 +2075,7 @@ function loadStatus(ratio) {
 }
 
 // Totalt og fingre som to grafer du bytter mellom, med samme knapper som aktivitetsboksen.
-// Søylene er belastning per uke; den stiplede linja er snittet per uke siste 4 uker.
+// Søylene er belastning per uke; den stiplede linja er snittet per uke de 3 ukene før denne.
 let loadData = null;
 let loadKind = "total";
 const LOAD_KINDS = { total: "Totalt", finger: "Fingre" };
@@ -2071,7 +2087,7 @@ function niceTop(max, integer) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-function loadBars(weeks, valueOf, avg, integer = false, avgLabel = "snitt per uke siste 4 uker") {
+function loadBars(weeks, valueOf, avg, integer = false, avgLabel = "snitt per uke de 3 ukene før") {
   const W = 320, H = 130, B = 18, T = 8, L = 34;
   const top = niceTop(Math.max(1, avg || 0, ...weeks.map(valueOf)), integer);
   const slot = (W - L) / weeks.length, bw = slot * 0.6;
@@ -2579,7 +2595,7 @@ function diaryDay(day, sessions) {
       <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
         const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
-          s.type === "klatring" ? climbLabel(s) : null].filter(Boolean);
+        ].filter(Boolean); // klatretype og grad står i tittelen
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
@@ -2603,8 +2619,7 @@ function openEditSession(id) {
   const s = loggedSessions[id];
   if (!s) return;
   // Øverst: type som en diskret linje, og nøkkeltallene som store tall (ikke knapper)
-  const kind = [s.type, s.type === "klatring" ? [s.discipline, climbLabel(s)].filter(Boolean).join(" · ") : null,
-    s.outdoor ? "ute" : null].filter(Boolean).join(" · ");
+  const kind = s.type; // resten (klatretype, grad, km) står i tittelen
   const sets = s.exercises.reduce((a, e) => a + (e.sets || 0), 0);
   const stats = [
     s.duration_min ? [s.duration_min, "min"] : null,
