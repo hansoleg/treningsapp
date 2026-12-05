@@ -785,7 +785,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-key-sent { background: var(--text); opacity: 0.7; }
 .rt-key-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); margin-left: 8px; }
 .rt-empty { margin: 4px 0 2px; }
-/* Volum: tre tall, rutenett med runder (lengde × tyngste grad) og meter per uke */
+/* Volum: tre tall og rutenett med runder (lengde × tyngste grad) */
 .vol-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
 .vol-stat { display: flex; flex-direction: column; }
 .vol-stat strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
@@ -803,11 +803,6 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .vg-cell.miss { background: none; border: 1.5px dashed var(--border); color: var(--muted); }
 .vg-key { background: color-mix(in srgb, var(--p) 35%, transparent); margin-left: 8px; }
 .vg-key:not([class*="pump-"]) { --p: var(--muted); margin-left: 0; }
-.vb { display: flex; align-items: flex-end; gap: 4px; height: 110px; margin-bottom: 4px; }
-.vb-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.vb-col i { display: block; width: 100%; max-width: 34px; background: var(--climb-volum); border-radius: 4px 4px 0 0; min-height: 0; }
-.vb-val { font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.vb-lbl { font-size: 0.68rem; color: var(--muted); margin-top: 3px; white-space: nowrap; }
 
 /* Utholdenhet/volum: én stolpe per runde-kombinasjon (f.eks. «6b+, 6b»), lengden = antall ganger */
 .rt-round-bars .rt-row { grid-template-columns: var(--lw) 1fr 38px; }
