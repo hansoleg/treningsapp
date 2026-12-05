@@ -646,6 +646,13 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-chain svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wo-chain.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .wo-chain-hint { margin: 6px 0 0; }
+/* Hvor pumpa en runde var: lett (grønn), passe (gul), pumpa (rød) */
+.wo-pump { font: inherit; font-size: 0.78rem; font-weight: 600; height: 30px; padding: 0 10px; flex-shrink: 0;
+  border-radius: 99px; border: 1px dashed var(--border); background: none; color: var(--muted); }
+.wo-pump.on { border-style: solid; border-color: transparent; }
+.pump-lett { --p: var(--climb-prosjekt); } .pump-passe { --p: var(--climb-utholdenhet); } .pump-pumpa { --p: var(--danger); }
+.wo-pump.on, .pump-tag { color: var(--p); background: color-mix(in srgb, var(--p) 14%, transparent); }
+.pump-tag { font-size: 0.72rem; font-weight: 600; padding: 2px 7px; border-radius: 99px; margin-left: 6px; white-space: nowrap; }
 
 /* Ruter i Logg og chatkort (samme piller som i loggeren) */
 .route-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -778,6 +785,17 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-key-sent { background: var(--text); opacity: 0.7; }
 .rt-key-miss { background: color-mix(in srgb, var(--muted) 28%, transparent); margin-left: 8px; }
 .rt-empty { margin: 4px 0 2px; }
+/* Volum: lengste runde uten pump, og én linje per økt */
+.vol-best { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 12px; }
+.vol-best .meta { width: 100%; }
+.vol-best strong { font-size: 1.15rem; }
+.vol-list { display: flex; flex-direction: column; }
+.vol-row { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; align-items: center; padding: 8px 0;
+  border-top: 1px solid var(--border); }
+.vol-date { font-size: 0.8rem; color: var(--muted); }
+.vol-main { font-size: 0.92rem; }
+.vol-main strong { font-weight: 600; }
+.vol-n { font-size: 0.78rem; color: var(--muted); text-align: right; line-height: 1.3; font-variant-numeric: tabular-nums; }
 
 /* Utholdenhet/volum: én stolpe per runde-kombinasjon (f.eks. «6b+, 6b»), lengden = antall ganger */
 .rt-round-bars .rt-row { grid-template-columns: var(--lw) 1fr 38px; }

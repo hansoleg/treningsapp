@@ -84,10 +84,10 @@ function setsText(e, type = e.type, withNotes = true) {
   return parts.join(" · ");
 }
 
-// Klatretype som tekst: "prosjekt", "volum", "hard buldring", "brett" … (tau/buldring står i tittelen)
+// Klatretype som tekst: "prosjekt", "volum", "kommersiell", "brett" … (tau/buldring står i tittelen)
 const CLIMB_LABELS = {
   tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "volum" },
-  buldring: { hard: "hard buldring", brett: "brett", volum: "volum" },
+  buldring: { kommersiell: "kommersiell", brett: "brett" },
 };
 function climbLabel(s) {
   return CLIMB_LABELS[s.discipline]?.[s.climb_focus] || s.climb_focus || null;
@@ -133,18 +133,20 @@ function isRouteList(s) {
 function routesHtml(s) {
   const groups = [], warm = s.exercises.filter((e) => e.warmup);
   for (const e of s.exercises.filter((x) => !x.warmup)) {
-    const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || "") };
+    const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || ""), pump: (e.notes || "").match(/\b(lett|passe|pumpa)\b/)?.[1] };
     if (/på rad/.test(e.notes || "") && groups.length) groups.at(-1).push(r); else groups.push([r]);
   }
-  const boulder = s.discipline === "buldring";
+  const boulder = s.discipline === "buldring" && s.climb_focus !== "brett"; // brett har grader, ikke farger
   const pill = (r) => `<span class="wo-pill ${r.topped ? "" : "miss"}">${boulder
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(r.grade) ? "edge" : ""}" style="background:${esc(colorOf(r.grade))}"></i>` : ""}${esc(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></span>`;
   const n = s.exercises.length - warm.length;
-  return `<div class="route-list"><div class="meta">${n} ${boulder ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}${warm.length ? ` + ${warm.length} i oppvarming` : ""}</div>
+  const prob = s.discipline === "buldring";
+  return `<div class="route-list"><div class="meta">${n} ${prob ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}${warm.length ? ` + ${warm.length} i oppvarming` : ""}${prob || !n ? "" : ` · ~${n * ROUTE_M} m`}</div>
     ${warm.length ? `<div class="route-line route-warm"><span class="wo-warm-label">Oppvarming</span>${warm.map((e) => `<span class="wo-pill warm">${boulder
       ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(e.grade) ? "edge" : ""}" style="background:${esc(colorOf(e.grade))}"></i>` : ""}${esc(e.grade)}</span>`).join("")}</div>` : ""}
-    ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}</div>`).join("")}</div>`;
+    ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}${pumpTag(g.find((r) => r.pump)?.pump)}</div>`).join("")}</div>`;
 }
+const pumpTag = (p) => p ? `<span class="pump-tag pump-${p}">${p}</span>` : "";
 
 function sessionCard(s, action = "", editable = false) {
   const meta = [formatDate(s.date)];
@@ -829,7 +831,17 @@ const MAX_AUTO_SETS = 3; // ✓ på siste sett gir et nytt, til og med sett 3; f
 // Klatreøkt: grader på tau (fransk) og typer per disiplin (samme som i climbing.py)
 const ROUTE_GRADES = ["5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+",
   "8a", "8a+", "8b", "8b+"];
-const CLIMB_FOCUSES = { tau: ["prosjekt", "utholdenhet", "volum"], buldring: ["hard", "brett", "volum"] };
+const CLIMB_FOCUSES = { tau: ["prosjekt", "utholdenhet", "volum"], buldring: ["kommersiell", "brett"] };
+// Hvor pumpa en runde (eller enkeltrute) var, på volum og utholdenhet: ett trykk går til neste
+const PUMPS = ["lett", "passe", "pumpa"];
+const ROUTE_M = 14; // veggen brukeren klatrer på det meste av tiden
+// Brett (Kilter, Moon …) graderes med fontskala; kommersiell buldring med fargene på senteret
+const BOARD_GRADES = ["5", "5+", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+", "8a", "8a+", "8b"];
+const isBoard = (disc, focus) => disc === "buldring" && focus === "brett";
+const usesColors = (disc, focus) => disc === "buldring" && focus !== "brett";
+function gradeScale(disc, focus) {
+  return disc === "tau" ? ROUTE_GRADES : isBoard(disc, focus) ? BOARD_GRADES : climbColors || [];
+}
 let climbColors = null; // buldrefargene på brukerens senter
 let workout = null;
 
@@ -995,8 +1007,9 @@ function workoutHtml() {
 // Klatreøkt: tau eller buldring, type økt, og hver rute/problem med grad (tau) eller farge (buldring).
 function climbWorkoutHtml() {
   const w = workout, tau = w.discipline === "tau";
-  const grades = tau ? ROUTE_GRADES : climbColors || [];
-  const gradeChip = (g) => tau ? esc(g)
+  const grades = gradeScale(w.discipline, w.focus);
+  const pumpOn = tau && ["volum", "utholdenhet"].includes(w.focus);
+  const gradeChip = (g) => !usesColors(w.discipline, w.focus) ? esc(g)
     : `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}`;
   return `<div id="wo">
     ${workoutHead()}
@@ -1013,11 +1026,13 @@ function climbWorkoutHtml() {
         <div class="wo-group-routes">${w.routes.slice(a, b + 1).map((r, k) =>
           `${k ? `<span class="wo-arrow">→</span>` : ""}<button type="button" class="wo-pill ${r.topped ? "" : "miss"}" data-route="${a + k}" data-wo-top
             aria-label="${esc(r.grade)} ${r.topped ? "toppet" : "ikke toppet"}">${gradeChip(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></button>`).join("")}</div>
+        ${pumpOn ? `<button type="button" class="wo-pump${w.routes[b].pump ? ` on pump-${w.routes[b].pump}` : ""}" data-wo-pump
+          aria-label="Hvor pumpa">${w.routes[b].pump || "pump?"}</button>` : ""}
         ${gi || b > a ? `<button type="button" class="wo-chain ${b > a ? "on" : ""}" data-wo-chain aria-pressed="${b > a}"
           aria-label="${b > a ? "Del opp" : "På rad med forrige"}"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
         <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern siste">✕</button></div>`).join("")
-        || (w.warm ? "" : `<p class="hint">Trykk på graden${tau ? "" : " (fargen)"} etter hver ${tau ? "rute" : "problem"}.</p>`)}
-      ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}.</p>` : ""}
+        || (w.warm ? "" : `<p class="hint">Trykk på graden${usesColors(w.discipline, w.focus) ? " (fargen)" : ""} etter hver ${tau ? "rute" : "problem"}.</p>`)}
+      ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}${pumpOn ? ". «pump?»: hvor pumpa du ble (lett, passe, pumpa)" : ""}.</p>` : ""}
       ${w.warm ? `<div class="wo-warm-bar"><span><strong>Oppvarming</strong> – rutene du legger til nå teller ikke i oversikten</span>
           <button type="button" class="secondary small-btn" data-wo-warm-done>Ferdig oppvarmet</button></div>`
         : !w.routes.length ? `<button type="button" class="link-btn wo-warm-back" data-wo-warm-back>Tilbake til oppvarming</button>` : ""}
@@ -1045,7 +1060,7 @@ function routeGroups() {
 
 // Hardeste toppede grad (tau: fransk skala, buldring: rekkefølgen på senterets farger)
 function hardestTopped() {
-  const order = workout.discipline === "tau" ? ROUTE_GRADES : climbColors || [];
+  const order = gradeScale(workout.discipline, workout.focus);
   const topped = workout.routes.filter((r) => r.topped).map((r) => r.grade);
   return topped.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] || null;
 }
@@ -1620,7 +1635,8 @@ async function finishClimb() {
     const exercises = [
       ...(w.warmups || []).map((g) => ({ name: tau ? "Rute" : "Problem", grade: g, notes: "toppet", warmup: true })),
       ...w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
-        notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "") }))];
+        notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "")
+          + (r.pump && ["volum", "utholdenhet"].includes(w.focus) ? `, ${r.pump}` : "") }))];
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
@@ -1629,7 +1645,8 @@ async function finishClimb() {
     w.routes.forEach((r) => (r.chain && groups.length ? groups.at(-1).push(r) : groups.push([r])));
     const routes = groups.map((g) => {
       const t = g.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}`).join(" → ");
-      return g.length > 1 ? `[${t}] ${g.length} på rad` : t;
+      const pump = g.find((r) => r.pump)?.pump;
+      return (g.length > 1 ? `[${t}] ${g.length} på rad` : t) + (pump ? ` (${pump})` : "");
     }).join(", ");
     setCoachNote([coachNote(), `Brukeren førte selv denne klatreøkta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${w.rpe ?? "ikke satt"} – `
@@ -1705,13 +1722,24 @@ $("#sheet-body").addEventListener("click", (e) => {
     if (disc.dataset.woDisc !== workout.discipline) { workout.routes = []; workout.warmups = []; workout.focus = null; }
     workout.discipline = disc.dataset.woDisc;
   } else if (focus) {
-    workout.focus = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
+    const next = workout.focus === focus.dataset.woFocus ? null : focus.dataset.woFocus;
+    if (workout.discipline === "buldring" && isBoard("buldring", next) !== isBoard("buldring", workout.focus)
+        && (workout.routes.length || (workout.warmups || []).length)) {
+      if (!confirm("Brett og kommersiell har ulike grader. Bytte? Problemene du har ført, fjernes.")) return;
+      workout.routes = []; workout.warmups = [];
+    }
+    workout.focus = next;
   } else if (grade) {
     if (workout.warm) (workout.warmups ??= []).push(grade.dataset.woGrade);
     else workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
   } else if (route) { // trykk på en rute: toppet / ikke toppet
     const r = workout.routes[route.dataset.route];
     r.topped = !r.topped;
+  } else if (group && e.target.closest("[data-wo-pump]")) { // lett → passe → pumpa → ikke satt
+    const a = Number(group.dataset.gstart), b = Number(group.dataset.gend), cur = workout.routes[b].pump;
+    for (let i = a; i <= b; i++) delete workout.routes[i].pump;
+    const next = PUMPS[PUMPS.indexOf(cur) + 1];
+    if (next) workout.routes[b].pump = next;
   } else if (group && e.target.closest("[data-wo-chain]")) {
     // Lenken: koble raden til raden over, eller dele den siste ruta ut av en gruppe igjen
     const a = Number(group.dataset.gstart), b = Number(group.dataset.gend);
@@ -1731,7 +1759,7 @@ $("#sheet-body").addEventListener("click", (e) => {
     if (workout.routes[1]) workout.routes[1].chain = false;
   }
   if (disc || focus || grade || route || warmDone || warmBack || warmPill
-      || (group && e.target.closest("[data-wo-chain], [data-wo-route-remove]"))) {
+      || (group && e.target.closest("[data-wo-chain], [data-wo-route-remove], [data-wo-pump]"))) {
     saveWorkout();
     return rerenderWorkout();
   }
@@ -2212,7 +2240,7 @@ function climbingCards(c) {
 let routeData = null, routeDisc = null, routeFocus = null, routePeriod = 30;
 const ROUTE_FOCUSES = {
   tau: [["prosjekt", "Prosjekt", "prosjekt"], ["utholdenhet", "Utholdenhet", "utholdenhet"], ["volum", "Volum", "volum"]],
-  buldring: [["hard", "Hard", "prosjekt"], ["brett", "Brett", "utholdenhet"], ["volum", "Volum", "volum"]],
+  buldring: [["kommersiell", "Kommersiell", "prosjekt"], ["brett", "Brett", "utholdenhet"]],
 };
 const ROUTE_PERIODS = [[30, "30 dager"], [90, "3 måneder"], [365, "i år"]];
 
@@ -2228,41 +2256,53 @@ function groupsOf(list) {
 }
 const roundsOf = (list) => groupsOf(list).filter((g) => g.length > 1);
 
-function routeOrder(disc) {
-  return disc === "buldring" ? (routeData.boulder_colors || []) : ROUTE_GRADES;
+function routeOrder(disc, focus) {
+  return disc === "tau" ? ROUTE_GRADES : isBoard(disc, focus) ? BOARD_GRADES : (routeData.boulder_colors || []);
+}
+
+// Beste hele runde: det som ble toppet på rad fra starten av hver runde; hardeste rute avgjør, så lengden
+// (samme regel som tittelen i loggen: 6b+ → 6b, eller 6c+ når neste i runden ikke ble toppet)
+function bestRound(list, rank) {
+  let best = [];
+  for (const g of groupsOf(list)) {
+    const done = [];
+    for (const r of g) { if (!r.topped) break; done.push(r); }
+    const score = (x) => [Math.max(...x.map((r) => rank(r.grade))), x.length];
+    if (done.length && (!best.length || score(done)[0] > score(best)[0]
+        || (score(done)[0] === score(best)[0] && done.length > best.length))) best = done;
+  }
+  return best;
 }
 
 function routesInner() {
   const all = routeData.routes, discs = ["tau", "buldring"].filter((d) => all.some((r) => r.discipline === d));
   routeDisc = discs.includes(routeDisc) ? routeDisc : discs[0];
-  const from = isoDate(addDays(new Date(), -routePeriod + 1)), order = routeOrder(routeDisc);
-  const rank = (g) => { const i = order.indexOf(g); return i < 0 ? -1 : i; };
+  const from = isoDate(addDays(new Date(), -routePeriod + 1));
   const inPeriod = all.filter((r) => r.discipline === routeDisc && r.date >= from);
   const focuses = ROUTE_FOCUSES[routeDisc];
+  const rankIn = (focus) => { const order = routeOrder(routeDisc, focus); return (g) => order.indexOf(g); };
   // Alltid én type valgt (å slå dem sammen gir lite mening): standard er typen du klatret sist
   if (!focuses.some(([k]) => k === routeFocus)) {
     const last = [...all].reverse().find((r) => r.discipline === routeDisc && focuses.some(([k]) => k === r.focus));
     routeFocus = last ? last.focus : focuses[0][0];
   }
   const shown = inPeriod.filter((r) => r.focus === routeFocus);
-  const hardest = (list) => list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
-  const gradeLabel = (g) => routeDisc === "buldring"
+  const rank = rankIn(routeFocus);
+  const labelIn = (focus) => (g) => usesColors(routeDisc, focus)
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}` : esc(g);
+  const gradeLabel = labelIn(routeFocus);
 
-  // Utholdenhet/volum: det du faktisk gikk – tyngste fullførte runde, f.eks. «6b+, 6b» (enkeltrute bare uten runder)
-  const toughestGroup = (list) => {
-    const avg = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
-    const done = groupsOf(list).filter((g) => g.every((r) => r.topped));
-    const pool = done.some((g) => g.length > 1) ? done.filter((g) => g.length > 1) : done; // runder går foran enkeltruter
-    return pool.sort((a, b) => avg(b) - avg(a) || b.length - a.length)[0];
-  };
+  // Flisene: hardeste toppede (prosjekt, buldring), beste hele runde (utholdenhet), meter klatret (volum)
   const tiles = focuses.map(([key, label, color]) => {
-    const list = inPeriod.filter((r) => r.focus === key);
-    const group = ROUND_FOCUSES.includes(key) ? toughestGroup(list) : null;
-    const best = group ? group.map((r) => gradeLabel(r.grade)).join(", ") : (hardest(list) ? gradeLabel(hardest(list)) : null);
+    const list = inPeriod.filter((r) => r.focus === key), rk = rankIn(key), lb = labelIn(key);
+    const hardest = list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rk(b) - rk(a))[0];
+    const round = key === "utholdenhet" ? bestRound(list, rk) : [];
+    const best = key === "volum" ? (list.length ? `~${list.length * ROUTE_M} m` : null)
+      : key === "utholdenhet" ? (round.length ? round.map((r) => lb(r.grade)).join(" → ") : null)
+      : hardest ? lb(hardest) : null;
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
-      <span class="rt-tile-label">${label}</span><strong class="${group && group.length > 1 ? "rt-combo-best" : ""}">${best || "–"}</strong>
-      <span class="rt-tile-n">${list.length ? `${groupsOf(list).length} ${routeDisc === "buldring" ? (groupsOf(list).length === 1 ? "problem" : "problemer") : (groupsOf(list).length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
+      <span class="rt-tile-label">${label}</span><strong class="${round.length > 1 ? "rt-combo-best" : ""}">${best || "–"}</strong>
+      <span class="rt-tile-n">${key === "volum" && list.length ? `${list.length} ruter` : list.length ? `${groupsOf(list).length} ${routeDisc === "buldring" ? (groupsOf(list).length === 1 ? "problem" : "problemer") : (groupsOf(list).length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
   }).join("");
 
   // Grader med data, tyngst øverst
@@ -2282,16 +2322,46 @@ function routesInner() {
       <button type="button" class="link-btn rt-period" data-rt-period>${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1]} ▾</button></div>
     ${discs.length > 1 ? `<div class="act-chips">${discs.map((d) =>
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
-    <div class="rt-tiles">${tiles}</div>
-    ${rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
+    <div class="rt-tiles" style="grid-template-columns:repeat(${focuses.length}, 1fr)">${tiles}</div>
+    ${rows && routeFocus === "volum" ? volumeView(shown, rank) : rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
       <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>${ROUND_FOCUSES.includes(routeFocus) ? "fullført" : "toppet"}
         <span class="rt-key rt-key-miss"></span>${ROUND_FOCUSES.includes(routeFocus) ? "ikke fullført" : "ikke toppet"}</div>`
       : `<p class="hint rt-empty">Ingen ${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
-// Utholdenhet og volum: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
+// Utholdenhet: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
 // Like runder samles på samme stolpe.
-const ROUND_FOCUSES = ["utholdenhet", "volum"];
+const ROUND_FOCUSES = ["utholdenhet"];
+
+// Volum (aerob kapasitet): hvor lange runder og hvilke grader som passer. Øverst lengste runde uten å bli
+// pumpa (alt toppet), så én linje per økt: rundene, gradene, hvor pumpa, antall ruter og meter.
+function volumeView(list, rank) {
+  const span = (rs) => {
+    const gs = [...new Set(rs.map((r) => r.grade))].sort((a, b) => rank(a) - rank(b));
+    return gs.length > 1 ? `${gs[0]}–${gs.at(-1)}` : gs[0] || "";
+  };
+  const groups = groupsOf(list);
+  const pumpOf = (g) => g.find((r) => r.pump)?.pump;
+  const ok = groups.filter((g) => g.length > 1 && g.every((r) => r.topped) && pumpOf(g) !== "pumpa");
+  const top = ok.sort((a, b) => b.length - a.length || Math.max(...b.map((r) => rank(r.grade))) - Math.max(...a.map((r) => rank(r.grade))))[0];
+  const sessions = [...new Set(list.map((r) => r.session))].reverse().slice(0, 8);
+  const rows = sessions.map((id) => {
+    const rs = list.filter((r) => r.session === id), gs = groupsOf(rs), rounds = gs.filter((g) => g.length > 1);
+    const lens = rounds.map((g) => g.length);
+    // Like runder etter hverandre slås sammen: 2, 3, 3, 3, 3 → «2 + 4 × 3 på rad»
+    const runs = [];
+    for (const n of lens) runs.at(-1)?.[1] === n ? runs.at(-1)[0]++ : runs.push([1, n]);
+    const shape = !rounds.length ? "enkeltruter" : `${runs.map(([k, n]) => k > 1 ? `${k} × ${n}` : n).join(" + ")} på rad`;
+    const pumps = [...new Set(gs.map(pumpOf).filter(Boolean))].sort((a, b) => PUMPS.indexOf(a) - PUMPS.indexOf(b));
+    return `<div class="vol-row">
+      <span class="vol-date">${esc(formatDate(rs[0].date).replace(/\.$/, ""))}</span>
+      <span class="vol-main"><strong>${shape}</strong> · ${esc(span(rs))}${pumps.map(pumpTag).join("")}</span>
+      <span class="vol-n">${rs.length} ruter<br>~${rs.length * ROUTE_M} m</span></div>`;
+  }).join("");
+  return `${top ? `<div class="vol-best"><span class="meta">Lengste runde uten å bli pumpa</span>
+      <strong>${top.length} på rad · ${esc(span(top))}</strong>${pumpTag(pumpOf(top))}</div>` : ""}
+    <div class="vol-list">${rows}</div>`;
+}
 
 function roundBars(list, rank, gradeLabel) {
   const groups = groupsOf(list);

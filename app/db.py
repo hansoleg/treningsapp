@@ -7,6 +7,7 @@ nøyaktig hva som skjer – ingen ORM-magi.
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -274,8 +275,11 @@ def init_db() -> None:
         # Engangs: faste titler. Den gamle tittelen tas vare på i title_orig, så den kan hentes tilbake.
         if "title_std" in add_missing_columns(conn, "sessions", {"title_std": "INTEGER", "title_orig": "TEXT"}):
             standardize_titles(conn)
-        if "title_v2" in add_missing_columns(conn, "sessions", {"title_v2": "INTEGER"}):  # forbedret regel
-            standardize_titles(conn)
+        # Buldring har bare to typer: brett og kommersiell (vanlige bulder på senteret)
+        conn.execute("UPDATE sessions SET climb_focus = 'kommersiell' WHERE discipline = 'buldring' "
+                     "AND climb_focus IS NOT NULL AND climb_focus NOT IN ('brett', 'kommersiell')")
+        if "title_v3" in add_missing_columns(conn, "sessions", {"title_v2": "INTEGER", "title_v3": "INTEGER"}):
+            standardize_titles(conn)  # «Type: innhold»
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -296,16 +300,13 @@ def init_db() -> None:
                         WHERE duration_min IS NULL AND type IN ('fingerbrett', 'styrke')
                           AND EXISTS (SELECT 1 FROM exercises e WHERE e.session_id = sessions.id)""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_plan_user ON plan_items(user_id, week_start)")
-        # Buldring bruker "hard" i stedet for "prosjekt" (klatretypene ble delt på tau/buldring)
-        conn.execute("UPDATE sessions SET climb_focus = 'hard' "
-                     "WHERE discipline = 'buldring' AND climb_focus = 'prosjekt'")
 
 
 def standardize_titles(conn: sqlite3.Connection) -> None:
-    """Gir alle økter faste titler («type · innhold») ut fra feltene deres."""
+    """Gir alle økter faste titler («Type: innhold») ut fra feltene deres."""
     for row in conn.execute("SELECT * FROM sessions").fetchall():
         s = dict(row)
-        ex = [dict(r) for r in conn.execute("SELECT name, warmup FROM exercises WHERE session_id = ? ORDER BY id", (s["id"],))]
+        ex = _title_exercises(conn, s["id"])
         s["title_orig"] = s.get("title_orig") or s["title"]  # den opprinnelige beskrivelsen tas vare på
         conn.execute("UPDATE sessions SET title_orig = ?, title = ?, title_std = 1 WHERE id = ?",
                      (s["title_orig"], titles.standard_title(s, ex), s["id"]))
@@ -410,8 +411,14 @@ def minutes_from_sets(exercises: list[dict]) -> int:
     return 10 + 3 * sum(e.get("sets") or 1 for e in exercises)
 
 
+def climb_focus(discipline: str | None, focus: str | None) -> str | None:
+    """Buldring er enten brett eller kommersiell; alt annet på buldring (hard, volum …) er kommersiell."""
+    return "kommersiell" if discipline == "buldring" and focus and focus != "brett" else focus
+
+
 def save_session(session: dict, raw_text: str | None = None) -> int:
     """Lagrer en økt med øvelser i én transaksjon. Returnerer ny id."""
+    session = {**session, "climb_focus": climb_focus(session.get("discipline"), session.get("climb_focus"))}
     if session.get("type") != "klatring" and session.get("rpe"):
         session = {**session, "intensity": intensity_from_rpe(session["rpe"])}  # RPE bestemmer hardheten
     if not session.get("duration_min") and session.get("type") in SET_TIMED_TYPES and session.get("exercises"):
@@ -509,7 +516,13 @@ def logged_routes(from_date: str) -> list[dict]:
                ORDER BY s.date, e.id""", (uid(), from_date)).fetchall()
     return [{"session": r["session_id"], "date": r["date"], "discipline": r["discipline"] or "tau",
              "focus": r["climb_focus"], "grade": r["grade"], "topped": "ikke toppet" not in (r["notes"] or ""),
-             "chain": "på rad" in (r["notes"] or "")} for r in rows]
+             "chain": "på rad" in (r["notes"] or ""), "pump": _pump(r["notes"])} for r in rows]
+
+
+def _pump(notes: str | None) -> str | None:
+    """Hvor pumpa runden var («lett», «passe», «pumpa»), ført på siste rute i runden."""
+    m = re.search(r"\b(lett|passe|pumpa)\b", notes or "")
+    return m.group(1) if m else None
 
 
 def trips_between(from_date: str, to_date: str) -> list[dict]:
@@ -588,10 +601,13 @@ def exercise_history(name: str) -> list[dict]:
 def set_exercise_warmup(session_id: int, name: str, warmup: bool) -> bool:
     """Marker en øvelse i en økt som oppvarming (eller ikke). Gjelder alle settene av øvelsen i økta."""
     with connect() as conn:
-        return conn.execute(
+        ok = conn.execute(
             """UPDATE exercises SET warmup = ? WHERE session_id = ? AND name = ?
                AND session_id IN (SELECT id FROM sessions WHERE user_id = ?)""",
             (1 if warmup else None, session_id, name, uid())).rowcount > 0
+        if ok:
+            retitle(conn, session_id)
+        return ok
 
 
 def sessions_between(from_date: str, to_date: str, type_: str | None = None) -> list[dict]:
@@ -822,6 +838,9 @@ def update_session(session_id: int, fields: dict) -> bool:
             row = conn.execute("SELECT type FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).fetchone()
             if row and row["type"] != "klatring":
                 fields["intensity"] = intensity_from_rpe(fields["rpe"])
+        if fields.get("climb_focus"):
+            row = conn.execute("SELECT discipline FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            fields["climb_focus"] = climb_focus(row["discipline"] if row else None, fields["climb_focus"])
         sets = ", ".join(f"{k} = ?" for k in fields)
         ok = conn.execute(f"UPDATE sessions SET {sets} WHERE id = ? AND user_id = ?",
                           (*fields.values(), session_id, uid())).rowcount > 0
@@ -832,8 +851,12 @@ def update_session(session_id: int, fields: dict) -> bool:
 
 def retitle(conn: sqlite3.Connection, session_id: int) -> None:
     s = dict(conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone())
-    ex = [dict(r) for r in conn.execute("SELECT name, warmup FROM exercises WHERE session_id = ? ORDER BY id", (session_id,))]
-    conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (titles.standard_title(s, ex), session_id))
+    conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (titles.standard_title(s, _title_exercises(conn, session_id)), session_id))
+
+
+def _title_exercises(conn: sqlite3.Connection, session_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute("SELECT name, warmup, grade, notes FROM exercises WHERE session_id = ? ORDER BY id",
+                                          (session_id,))]
 
 
 def set_session_notes(session_id: int, notes: str | None) -> bool:

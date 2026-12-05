@@ -58,9 +58,9 @@ class Session(BaseModel):
                     "«etter jobb» ≈ 17:00, «i kveld» ≈ 19:00. Brukes til å telle fingerbelastning i 6-timersvinduer.")
     # Bare for klatreøkter (type="klatring"): grov registrering av hele økta, ikke enkeltruter
     discipline: Optional[Literal["tau", "buldring"]] = None
-    climb_focus: Optional[Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"]] = Field(
+    climb_focus: Optional[Literal["prosjekt", "utholdenhet", "volum", "kommersiell", "brett"]] = Field(
         None, description="Tau: prosjekt | utholdenhet (pump, 2–3 ruter på rad) | volum (lav intensitet). "
-                          "Buldring: hard (hard buldring) | brett (Moon/Kilter/Tension) | volum (teknikk)")
+                          "Buldring: kommersiell (vanlige bulder på senteret, farger) | brett (Moon/Kilter/Tension)")
     outdoor: Optional[bool] = Field(None, description="True hvis ute på klippen")
     max_grade: Optional[str] = Field(
         None, description="Hardeste toppet: fransk grad på tau (f.eks. '7b+'), farge på buldring inne "

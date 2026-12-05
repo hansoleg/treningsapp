@@ -14,12 +14,12 @@ FINGER_TARGET = 6  # minst 6 fingerøkter (6-timersvinduer) i uka: klatring + fi
 
 WEEKDAYS = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
 LIGHT_TYPES = {"mobilitet"}  # teller ikke mot hviledag (no hangs gjør det: én dag i uka helt uten fingerbelastning)
-FINGER_CLIMB = re.compile(r"prosjekt|brett|moon|kilter|tension|hard", re.IGNORECASE)
+FINGER_CLIMB = re.compile(r"prosjekt|brett|moon|kilter|tension|hard|kommersiell|buldring", re.IGNORECASE)
 HARD_RUN = re.compile(r"intervall|motbakke|terskel|hard", re.IGNORECASE)
 
 
 def is_finger_heavy(item: dict) -> bool:
-    """Max hangs/lifts, og tung klatring (prosjekt, brett, hard buldring). Volum og utholdenhet er ikke tunge."""
+    """Max hangs/lifts, og tung klatring (prosjekt, buldring: kommersiell og brett). Volum og utholdenhet er ikke tunge."""
     if item["type"] == "fingerbrett":
         return True
     return item["type"] == "klatring" and bool(FINGER_CLIMB.search(item["title"])) \

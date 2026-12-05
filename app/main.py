@@ -376,7 +376,7 @@ class SessionUpdate(BaseModel):
     duration_min: int | None = None
     rpe: int | None = Field(None, ge=1, le=10)
     intensity: Literal["rolig", "moderat", "hard"] | None = None
-    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
+    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "kommersiell", "hard", "brett"] | None = None
 
 
 @app.patch("/api/sessions/{session_id}")
@@ -560,7 +560,7 @@ class WorkoutIn(BaseModel):
     exercises: list[ai.Exercise] = Field(default_factory=list, max_length=100)
     # Bare klatreøkter
     discipline: Literal["tau", "buldring"] | None = None
-    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "hard", "brett"] | None = None
+    climb_focus: Literal["prosjekt", "utholdenhet", "volum", "kommersiell", "hard", "brett"] | None = None
     max_grade: str | None = Field(None, max_length=20)
     notes: str | None = Field(None, max_length=4000)
     # Bare mølle/løping

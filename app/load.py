@@ -17,8 +17,8 @@ DEFAULT_MINUTES = {"klatring": 90, "fjelltur": 180, "ski": 120, "løping": 45, "
                    "fingerbrett": 30, "vedlikehold": 10, "mobilitet": 15}
 # RPE når den mangler (eldre økter): anslått ut fra hardhet eller klatretype
 RPE_FROM_INTENSITY = {"rolig": 3, "moderat": 5, "hard": 8}
-RPE_FROM_CLIMB = {"prosjekt": 8, "hard": 8, "brett": 8, "utholdenhet": 7, "volum": 4}
-FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "brett"}
+RPE_FROM_CLIMB = {"prosjekt": 8, "hard": 8, "kommersiell": 8, "brett": 8, "utholdenhet": 7, "volum": 4}
+FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "kommersiell", "brett"}
 # Volum og utholdenhet sliter også på fingrene, men mindre på fingerstyrken: teller halvt. Utholdenhet har
 # høyere RPE enn volum, så belastningen blir likevel høyere.
 VOLUME_FINGER_SHARE = 0.5

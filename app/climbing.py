@@ -29,7 +29,7 @@ def boulder_colors() -> list[str]:
 # Klatretyper per disiplin, fra mest til minst intens
 FOCUSES = {
     "tau": ["prosjekt", "utholdenhet", "volum"],
-    "buldring": ["hard", "brett", "volum"],
+    "buldring": ["brett", "kommersiell"],
 }
 DEFAULT_MINUTES = 90  # økter uten oppgitt tid regnes som 1,5 t
 
