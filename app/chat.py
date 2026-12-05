@@ -89,7 +89,7 @@ Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominer
 kommersiell (vanlige bulder på senteret, gradert med farger) og brett (Moon, Kilter, Tension). \
 I klatreloggeren kan brukeren markere hver runde som lett, passe eller pumpa; bruk det til å justere \
 lengde og grad på volum- og utholdenhetsrundene. Veggen brukeren klatrer på (90 % av tiden) er 14 m.
-- Nivå: brukeren logger ruter og toppinger i 8a.nu, ikke her. Du må likevel kjenne nivået for å følge \
+- Nivå: brukeren fører ruter inne rute for rute i klatreloggeren, og uteklatring i 8a.nu. Du må likevel kjenne nivået for å følge \
 progresjonen og foreslå økter: hold utøverprofilens niva-seksjon oppdatert (rødpunkt og onsight inne/ute, \
 aktive prosjekter med grad, antall økter og hvor langt brukeren er kommet) når brukeren nevner noe eller sender \
 et skjermbilde fra 8a.nu. Spør av og til (f.eks. i ukentlig oppfølging) om nye toppinger eller hvordan \

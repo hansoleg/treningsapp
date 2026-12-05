@@ -84,15 +84,6 @@ function setsText(e, type = e.type, withNotes = true) {
   return parts.join(" · ");
 }
 
-// Klatretype som tekst: "prosjekt", "volum", "kommersiell", "brett" … (tau/buldring står i tittelen)
-const CLIMB_LABELS = {
-  tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "volum" },
-  buldring: { kommersiell: "kommersiell", brett: "brett" },
-};
-function climbLabel(s) {
-  return CLIMB_LABELS[s.discipline]?.[s.climb_focus] || s.climb_focus || null;
-}
-
 // 1–10-velger for hvor hard økta var (ett trykk). Treneren har anslått en verdi; trykk for å rette.
 function rpePicker(s) {
   return `<div class="rpe-row" data-rpe-session="${s.id}"><span class="meta">Hvor hard? 1–10</span>
@@ -1907,7 +1898,6 @@ async function loadProgressList() {
   activityData = act;
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
-  // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
   const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + routesCard() + enduranceCards(endu) + trackerCards();
   const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
   if (!rows.length) {
@@ -2236,7 +2226,7 @@ function climbingCards(c) {
 
 // ---------- Ruter (inne) ----------
 // Fra klatreloggeren, én type om gangen (flisene øverst velger). Prosjekt: én rad per grad (tyngst øverst), mørk
-// del toppet, lys ikke toppet. Utholdenhet/volum: én rad per runde. Ute føres i 8a.nu.
+// del toppet, lys ikke toppet. Utholdenhet/volum: rutenett med runder. Ute føres i 8a.nu.
 let routeData = null, routeDisc = null, routeFocus = null, routePeriod = 30;
 const ROUTE_FOCUSES = {
   tau: [["prosjekt", "Prosjekt", "prosjekt"], ["utholdenhet", "Utholdenhet", "utholdenhet"], ["volum", "Volum", "volum"]],

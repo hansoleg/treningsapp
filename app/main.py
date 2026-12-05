@@ -434,13 +434,6 @@ def tests() -> list[dict]:
     return benchmarks.overview()
 
 
-@app.delete("/api/tests/{test_id}")
-def delete_test(test_id: int) -> dict:
-    if not db.delete_test(test_id):
-        raise HTTPException(404, "Fant ikke testen")
-    return {"ok": True}
-
-
 @app.get("/api/favorites")
 def favorites() -> list[dict]:
     return db.list_favorites()

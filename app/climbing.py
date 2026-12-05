@@ -1,16 +1,16 @@
 """Klatring, registrert grovt per økt: tid og type – tau og buldring hver for seg.
 
-Ruter og toppinger logger brukeren i 8a.nu, ikke her. Nivået (rødpunkt, onsight, prosjekter) holder
+Ruter inne føres rute for rute i klatreloggeren (Ruter inne); ute føres i 8a.nu. Nivået (rødpunkt, onsight, prosjekter) holder
 treneren oppdatert i utøverprofilen. En økt kan likevel ha en grad (max_grade) hvis brukeren nevner
 den, f.eks. graden på prosjektet; den vises i loggen og i sammendraget til treneren, men ikke som graf.
 
 Graderinger:
 - Tau: fransk skala (6a, 6a+, 6b … 8a)
-- Buldring inne: fargene på brukerens senter, fra lettest til tyngst (users.boulder_colors, satt under
+- Brett (Kilter, Moon …): fontskala (6a, 6a+ … 8b)
+- Buldring inne (kommersiell): fargene på brukerens senter, fra lettest til tyngst (users.boulder_colors, satt under
   Profil → Senter og utstyr). Standard: hvit, grønn, blå, gul, rød, svart
 """
 
-import re
 from datetime import date, timedelta
 
 from . import db
@@ -34,21 +34,6 @@ FOCUSES = {
 DEFAULT_MINUTES = 90  # økter uten oppgitt tid regnes som 1,5 t
 
 
-def grade_value(grade: str | None, discipline: str | None) -> float | None:
-    """Gjør en grad om til et tall som kan sorteres og tegnes. None hvis ukjent format."""
-    if not grade:
-        return None
-    g = grade.strip().lower()
-    if discipline == "buldring":
-        colors = boulder_colors()
-        return colors.index(g) + 1 if g in colors else None
-    m = re.fullmatch(r"([3-9])([abc])(\+?)", g)
-    if not m:
-        return None
-    # 6a = 12, 6a+ = 13, 6b = 14 … 8a = 24: ett steg per halvgrad
-    return (int(m.group(1)) - 4) * 6 + "abc".index(m.group(2)) * 2 + (1 if m.group(3) else 0)
-
-
 def _focus(s: dict) -> str:
     """Typen økta telles som. Ukjent type havner i den letteste kategorien."""
     options = FOCUSES[s["discipline"]]
@@ -63,15 +48,10 @@ def _sessions(start: date, end: date, discipline: str) -> list[dict]:
 def summary(today: date, discipline: str, days: int = 28) -> dict:
     sessions = _sessions(today - timedelta(days=days - 1), today, discipline)
     minutes = {f: 0 for f in FOCUSES[discipline]}
-    best = None
     for s in sessions:
         minutes[_focus(s)] += s["duration_min"] or DEFAULT_MINUTES
-        v = grade_value(s["max_grade"], discipline)
-        if v is not None and (best is None or v > best[0]):
-            best = (v, s["max_grade"])
     grades = [{"grade": s["max_grade"], "date": s["date"]} for s in sessions if s["max_grade"]]
-    return {"days": days, "sessions": len(sessions), "minutes": minutes, "hardest": best[1] if best else None,
-            "grades": grades}
+    return {"days": days, "sessions": len(sessions), "minutes": minutes, "grades": grades}
 
 
 def overview(today: date, weeks: int = 8) -> dict:

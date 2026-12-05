@@ -3,7 +3,7 @@
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
 buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med, men som egen økt bare når den varte
 mer enn FINGER_SESSION_MIN minutter. Det samme gjelder no hangs og mobilitet (no hangs er med i Totalt, ikke i klatring). Fingerbrett uten
-oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (ruter logges i 8a.nu).
+oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (de er i Ruter inne).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
 
