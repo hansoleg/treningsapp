@@ -69,13 +69,7 @@ class TestActivity(Base):
         self.session("2026-11-23", "klatring", 60)
         self.session("2026-11-24", "vedlikehold", 10)
         self.assertEqual(self.week("klatring")["minutes"], 60)
-        self.assertEqual(self.week("totalt")["sessions"], 2)
-
-    def test_total_counts_everything(self):
-        self.session("2026-11-23", "løping", 40)
-        self.session("2026-11-24", "fingerbrett", 20)
-        w = self.week("totalt")
-        self.assertEqual((w["sessions"], w["minutes"]), (2, 60))
+        self.assertEqual(self.week("totalt")["sessions"], 1)  # no hangs teller ikke i Totalt heller
 
 
 class TestFingerSessions(Base):
@@ -224,6 +218,16 @@ class TestRoutes(Base):
                      exercises=[{"name": "Rute", "grade": "5c", "notes": "toppet", "warmup": True},
                                 {"name": "Rute", "grade": "6b", "notes": "toppet"}])
         self.assertEqual([r["grade"] for r in db.logged_routes("2026-11-01")], ["6b"])
+
+
+class TestTotal(Base):
+    def test_total_follows_the_group_rules(self):
+        self.session(TODAY.isoformat(), "vedlikehold", 10)   # no hangs: ikke med
+        self.session(TODAY.isoformat(), "fingerbrett", 15)   # kort fingerbrett: bare tid
+        self.session(TODAY.isoformat(), "klatring", 75, discipline="tau", climb_focus="volum")
+        self.session(TODAY.isoformat(), "styrke", 30)
+        w = self.week("totalt")
+        self.assertEqual((w["sessions"], w["minutes"]), (2, 120))
 
 
 class TestTitles(Base):

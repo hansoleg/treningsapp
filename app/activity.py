@@ -2,7 +2,7 @@
 
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
 buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med, men som egen økt bare når den varte
-mer enn FINGER_SESSION_MIN minutter. No hangs telles ikke her. Fingerbrett uten
+mer enn FINGER_SESSION_MIN minutter. No hangs telles ikke her, heller ikke i Totalt. Fingerbrett uten
 oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (ruter logges i 8a.nu).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
@@ -39,8 +39,8 @@ def _minutes(s: dict) -> int:
 
 
 def _counts_as_session(s: dict, key: str) -> bool:
-    # I klatring telles korte fingerbrettøkter bare som tid, ikke som en egen økt
-    return not (key == "klatring" and s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
+    # I klatring (og totalt) telles korte fingerbrettøkter bare som tid, ikke som en egen økt
+    return not (key in ("klatring", "totalt") and s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
 
 
 def _totals(sessions: list[dict], key: str = "") -> dict:
@@ -57,7 +57,9 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    groups = [("totalt", "Totalt", rows, False)] if rows else []
+    # Totalt følger samme regler som gruppene: no hangs telles ikke, kort fingerbrett bare som tid
+    total = [s for s in rows if s["type"] != "vedlikehold"]
+    groups = [("totalt", "Totalt", total, False)] if total else []
     groups += [(key, title, [s for s in rows if s["type"] == type_
                              or (key == "klatring" and s["type"] == "fingerbrett")], distance)
                for key, (title, type_, distance) in ACTIVITIES.items()]
