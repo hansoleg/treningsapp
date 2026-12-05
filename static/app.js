@@ -2297,7 +2297,7 @@ function routesInner() {
     const list = inPeriod.filter((r) => r.focus === key), rk = rankIn(key), lb = labelIn(key);
     const hardest = list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rk(b) - rk(a))[0];
     const round = key === "utholdenhet" ? bestRound(list, rk) : [];
-    const best = key === "volum" ? (list.length ? `~${list.length * ROUTE_M} m` : null)
+    const best = key === "volum" ? (list.length ? metersText(list.length * ROUTE_M) : null)
       : key === "utholdenhet" ? (round.length ? round.map((r) => lb(r.grade)).join(" → ") : null)
       : hardest ? lb(hardest) : null;
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
@@ -2332,35 +2332,59 @@ function routesInner() {
 // Utholdenhet: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
 // Like runder samles på samme stolpe.
 const ROUND_FOCUSES = ["utholdenhet"];
+const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `~${m} m`;
 
-// Volum (aerob kapasitet): hvor lange runder og hvilke grader som passer. Øverst lengste runde uten å bli
-// pumpa (alt toppet), så én linje per økt: rundene, gradene, hvor pumpa, antall ruter og meter.
+// Volum (aerob kapasitet): hvilken lengde og grad som passer, og hvor mye. Tre tall øverst (meter, meter per økt,
+// lengste runde uten å bli pumpa), så et rutenett med runder: lengde (antall på rad) mot tyngste grad i runden –
+// fargen er hvor pumpa du ble (grå = ikke markert, stiplet = ikke fullført) – og meter per uke.
 function volumeView(list, rank) {
-  const span = (rs) => {
-    const gs = [...new Set(rs.map((r) => r.grade))].sort((a, b) => rank(a) - rank(b));
-    return gs.length > 1 ? `${gs[0]}–${gs.at(-1)}` : gs[0] || "";
-  };
   const groups = groupsOf(list);
   const pumpOf = (g) => g.find((r) => r.pump)?.pump;
+  const top = (g) => g.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
+  const sessions = new Set(list.map((r) => r.session)).size;
   const ok = groups.filter((g) => g.length > 1 && g.every((r) => r.topped) && pumpOf(g) !== "pumpa");
-  const top = ok.sort((a, b) => b.length - a.length || Math.max(...b.map((r) => rank(r.grade))) - Math.max(...a.map((r) => rank(r.grade))))[0];
-  const sessions = [...new Set(list.map((r) => r.session))].reverse().slice(0, 8);
-  const rows = sessions.map((id) => {
-    const rs = list.filter((r) => r.session === id), gs = groupsOf(rs), rounds = gs.filter((g) => g.length > 1);
-    const lens = rounds.map((g) => g.length);
-    // Like runder etter hverandre slås sammen: 2, 3, 3, 3, 3 → «2 + 4 × 3 på rad»
-    const runs = [];
-    for (const n of lens) runs.at(-1)?.[1] === n ? runs.at(-1)[0]++ : runs.push([1, n]);
-    const shape = !rounds.length ? "enkeltruter" : `${runs.map(([k, n]) => k > 1 ? `${k} × ${n}` : n).join(" + ")} på rad`;
-    const pumps = [...new Set(gs.map(pumpOf).filter(Boolean))].sort((a, b) => PUMPS.indexOf(a) - PUMPS.indexOf(b));
-    return `<div class="vol-row">
-      <span class="vol-date">${esc(formatDate(rs[0].date).replace(/\.$/, ""))}</span>
-      <span class="vol-main"><strong>${shape}</strong> · ${esc(span(rs))}${pumps.map(pumpTag).join("")}</span>
-      <span class="vol-n">${rs.length} ruter<br>~${rs.length * ROUTE_M} m</span></div>`;
-  }).join("");
-  return `${top ? `<div class="vol-best"><span class="meta">Lengste runde uten å bli pumpa</span>
-      <strong>${top.length} på rad · ${esc(span(top))}</strong>${pumpTag(pumpOf(top))}</div>` : ""}
-    <div class="vol-list">${rows}</div>`;
+  const longest = ok.sort((a, b) => b.length - a.length || rank(top(b)) - rank(top(a)))[0];
+  const stat = (v, l) => `<div class="vol-stat"><strong>${v}</strong><span>${l}</span></div>`;
+
+  // Rutenett: rader = runder med 1, 2, 3 … ruter på rad (lengst øverst), kolonner = tyngste grad i runden
+  const lens = [...new Set(groups.map((g) => g.length))].sort((a, b) => b - a);
+  const grades = [...new Set(groups.map(top))].sort((a, b) => rank(a) - rank(b));
+  const cell = (len, grade) => {
+    const gs = groups.filter((g) => g.length === len && top(g) === grade);
+    if (!gs.length) return `<span class="vg-cell"></span>`;
+    const done = gs.filter((g) => g.every((r) => r.topped));
+    const pumps = done.map(pumpOf).filter(Boolean);
+    const pump = pumps.includes("pumpa") ? "pumpa" : pumps.includes("passe") ? "passe" : pumps.length ? "lett" : null;
+    return `<span class="vg-cell on${pump ? ` pump-${pump}` : ""}${done.length ? "" : " miss"}"
+      title="${len} på rad, tyngst ${esc(grade)}: ${gs.length}×${pumps.length ? ` (${pumps.join(", ")})` : ""}">${gs.length}</span>`;
+  };
+  const grid = `<div class="vg" style="--cols:${grades.length}">
+    ${lens.map((len) => `<span class="vg-len">${len === 1 ? "enkelt" : `${len} på rad`}</span>${grades.map((g) => cell(len, g)).join("")}`).join("")}
+    <span></span>${grades.map((g) => `<span class="vg-grade">${esc(g)}</span>`).join("")}</div>`;
+
+  // Meter per uke (per måned når perioden er et år)
+  const monthly = routePeriod > 120;
+  const key = (d) => monthly ? d.slice(0, 7) : isoDate(mondayOf(new Date(d + "T12:00")));
+  const buckets = [];
+  for (let d = new Date(isoDate(addDays(new Date(), -routePeriod + 1)) + "T12:00"); d <= new Date(); d = addDays(d, monthly ? 28 : 7)) {
+    const k = key(isoDate(d));
+    if (!buckets.includes(k)) buckets.push(k);
+  }
+  if (!buckets.includes(key(isoDate(new Date())))) buckets.push(key(isoDate(new Date())));
+  const meters = buckets.map((k) => list.filter((r) => key(r.date) === k).length * ROUTE_M);
+  const maxM = Math.max(1, ...meters);
+  const label = (k) => monthly ? new Date(k + "-15").toLocaleDateString("no-NO", { month: "short" }).replace(".", "")
+    : `${Number(k.slice(8))}.${Number(k.slice(5, 7))}`;
+  const bars = `<div class="vb">${buckets.map((k, i) => `<div class="vb-col" title="${monthly ? "" : "uke fra "}${label(k)}: ~${meters[i]} m">
+      <span class="vb-val">${meters[i] || ""}</span><i style="height:${Math.round((meters[i] / maxM) * 80)}px"></i><span class="vb-lbl">${buckets.length > 8 && (buckets.length - 1 - i) % 2 ? "&nbsp;" : label(k)}</span></div>`).join("")}</div>`;
+
+  return `<div class="vol-stats">${stat(sessions, sessions === 1 ? "økt" : "økter")}
+      ${stat(`~${Math.round((list.length * ROUTE_M) / Math.max(1, sessions))} m`, "per økt")}
+      ${stat(longest ? `${longest.length} på rad` : "–", longest ? `lengste runde · ${esc(top(longest))}` : "lengste runde")}</div>
+    <div class="vol-sub">Runder: lengde og tyngste grad</div>${grid}
+    <div class="load-legend rt-legend"><span class="rt-key vg-key"></span>ikke markert <span class="rt-key vg-key pump-lett"></span>lett
+      <span class="rt-key vg-key pump-passe"></span>passe <span class="rt-key vg-key pump-pumpa"></span>pumpa</div>
+    <div class="vol-sub">Meter per ${monthly ? "måned" : "uke"}</div>${bars}`;
 }
 
 function roundBars(list, rank, gradeLabel) {
