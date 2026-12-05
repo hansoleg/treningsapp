@@ -2297,12 +2297,16 @@ function routesInner() {
     const list = inPeriod.filter((r) => r.focus === key), rk = rankIn(key), lb = labelIn(key);
     const hardest = list.filter((r) => r.topped).map((r) => r.grade).sort((a, b) => rk(b) - rk(a))[0];
     const round = key === "utholdenhet" ? bestRound(list, rk) : [];
+    // Prosjekt: tyngste grad du har prøvd, med antall forsøk til den er toppet
+    const project = key === "prosjekt" ? list.map((r) => r.grade).sort((a, b) => rk(b) - rk(a))[0] : null;
+    const projectSent = project && list.some((r) => r.grade === project && r.topped);
     const best = key === "volum" ? (list.length ? metersText(list.length * ROUTE_M) : null)
       : key === "utholdenhet" ? (round.length ? round.map((r) => lb(r.grade)).join(" → ") : null)
-      : hardest ? lb(hardest) : null;
+      : project ? lb(project) : hardest ? lb(hardest) : null;
     return `<button type="button" class="rt-tile climbvar-${color}${routeFocus === key ? " on" : ""}${list.length ? "" : " empty"}" data-rt-focus="${key}">
       <span class="rt-tile-label">${label}</span><strong class="${round.length > 1 ? "rt-combo-best" : ""}">${best || "–"}</strong>
-      <span class="rt-tile-n">${key === "volum" && list.length ? `${list.length} ruter` : list.length ? `${groupsOf(list).length} ${routeDisc === "buldring" ? (groupsOf(list).length === 1 ? "problem" : "problemer") : (groupsOf(list).length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
+      <span class="rt-tile-n">${project ? (projectSent ? "toppet ✓" : `${list.filter((r) => r.grade === project).length} forsøk`)
+        : key === "volum" && list.length ? `${list.length} ruter` : list.length ? `${groupsOf(list).length} ${routeDisc === "buldring" ? (groupsOf(list).length === 1 ? "problem" : "problemer") : (groupsOf(list).length === 1 ? "rute" : "ruter")}` : "ingen"}</span></button>`;
   }).join("");
 
   // Grader med data, tyngst øverst
@@ -2323,30 +2327,22 @@ function routesInner() {
     ${discs.length > 1 ? `<div class="act-chips">${discs.map((d) =>
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
     <div class="rt-tiles" style="grid-template-columns:repeat(${focuses.length}, 1fr)">${tiles}</div>
-    ${rows && routeFocus === "volum" ? volumeView(shown, rank) : rows ? `${ROUND_FOCUSES.includes(routeFocus) ? roundBars(shown, rank, gradeLabel) : `<div class="rt-bars">${rows}</div>`}
-      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>${ROUND_FOCUSES.includes(routeFocus) ? "fullført" : "toppet"}
-        <span class="rt-key rt-key-miss"></span>${ROUND_FOCUSES.includes(routeFocus) ? "ikke fullført" : "ikke toppet"}</div>`
+    ${rows && routeFocus === "volum" ? volumeView(shown, rank)
+      : rows && routeFocus === "utholdenhet" ? enduranceView(shown) + roundGrid(shown, rank)
+      : rows ? `<div class="rt-bars">${rows}</div>
+      <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet
+        <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
       : `<p class="hint rt-empty">Ingen ${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
-// Utholdenhet: én stolpe per runde (eller enkeltrute), satt sammen av rutene med graden i hver del.
-// Like runder samles på samme stolpe.
-const ROUND_FOCUSES = ["utholdenhet"];
 const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `~${m} m`;
 
-// Volum (aerob kapasitet): hvilken lengde og grad som passer, og hvor mye. Tre tall øverst (meter, meter per økt,
-// lengste runde uten å bli pumpa), så et rutenett med runder: lengde (antall på rad) mot tyngste grad i runden –
-// fargen er hvor pumpa du ble (grå = ikke markert, stiplet = ikke fullført).
-function volumeView(list, rank) {
+// Runder i et rutenett: rader = runder med 1, 2, 3 … ruter på rad (lengst øverst), kolonner = tyngste grad i
+// runden, tallet = hvor mange. Fargen er hvor pumpa du ble (grå = ikke markert), stiplet = ikke fullført.
+const pumpOf = (g) => g.find((r) => r.pump)?.pump;
+function roundGrid(list, rank) {
   const groups = groupsOf(list);
-  const pumpOf = (g) => g.find((r) => r.pump)?.pump;
   const top = (g) => g.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
-  const sessions = new Set(list.map((r) => r.session)).size;
-  const ok = groups.filter((g) => g.length > 1 && g.every((r) => r.topped) && pumpOf(g) !== "pumpa");
-  const longest = ok.sort((a, b) => b.length - a.length || rank(top(b)) - rank(top(a)))[0];
-  const stat = (v, l) => `<div class="vol-stat"><strong>${v}</strong><span>${l}</span></div>`;
-
-  // Rutenett: rader = runder med 1, 2, 3 … ruter på rad (lengst øverst), kolonner = tyngste grad i runden
   const lens = [...new Set(groups.map((g) => g.length))].sort((a, b) => b - a);
   const grades = [...new Set(groups.map(top))].sort((a, b) => rank(a) - rank(b));
   const cell = (len, grade) => {
@@ -2356,44 +2352,38 @@ function volumeView(list, rank) {
     const pumps = done.map(pumpOf).filter(Boolean);
     const pump = pumps.includes("pumpa") ? "pumpa" : pumps.includes("passe") ? "passe" : pumps.length ? "lett" : null;
     return `<span class="vg-cell on${pump ? ` pump-${pump}` : ""}${done.length ? "" : " miss"}"
-      title="${len} på rad, tyngst ${esc(grade)}: ${gs.length}×${pumps.length ? ` (${pumps.join(", ")})` : ""}">${gs.length}</span>`;
+      title="${len} på rad, tyngst ${esc(grade)}: ${done.length} av ${gs.length} fullført${pumps.length ? ` (${pumps.join(", ")})` : ""}">${gs.length}</span>`;
   };
-  const grid = `<div class="vg" style="--cols:${grades.length}">
+  return `<div class="vol-sub">Runder: lengde og tyngste grad</div>
+    <div class="vg" style="--cols:${grades.length}">
     ${lens.map((len) => `<span class="vg-len">${len === 1 ? "enkelt" : `${len} på rad`}</span>${grades.map((g) => cell(len, g)).join("")}`).join("")}
-    <span></span>${grades.map((g) => `<span class="vg-grade">${esc(g)}</span>`).join("")}</div>`;
+    <span></span>${grades.map((g) => `<span class="vg-grade">${esc(g)}</span>`).join("")}</div>
+    <div class="load-legend rt-legend vg-legend">${[["", "ikke markert"], [" pump-lett", "lett"], [" pump-passe", "passe"],
+      [" pump-pumpa", "pumpa"], [" vg-miss", "ikke fullført"]].map(([c, l]) => `<span><i class="rt-key vg-key${c}"></i>${l}</span>`).join("")}</div>`;
+}
+const volStat = (v, l) => `<div class="vol-stat"><strong>${v}</strong><span>${l}</span></div>`;
 
-  return `<div class="vol-stats">${stat(sessions, sessions === 1 ? "økt" : "økter")}
-      ${stat(`~${Math.round((list.length * ROUTE_M) / Math.max(1, sessions))} m`, `per økt · ~${Math.round(list.length / Math.max(1, sessions))} ruter`)}
-      ${stat(longest ? `${longest.length} på rad` : "–", longest ? `lengste runde · ${esc(top(longest))}` : "lengste runde")}</div>
-    <div class="vol-sub">Runder: lengde og tyngste grad</div>${grid}
-    <div class="load-legend rt-legend"><span class="rt-key vg-key"></span>ikke markert <span class="rt-key vg-key pump-lett"></span>lett
-      <span class="rt-key vg-key pump-passe"></span>passe <span class="rt-key vg-key pump-pumpa"></span>pumpa</div>`;
+// Volum (aerob kapasitet): hvilken lengde og grad som passer, og hvor mye. Tre tall (økter, meter per økt,
+// lengste runde uten å bli pumpa) og rutenettet.
+function volumeView(list, rank) {
+  const top = (g) => g.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
+  const sessions = new Set(list.map((r) => r.session)).size;
+  const ok = groupsOf(list).filter((g) => g.length > 1 && g.every((r) => r.topped) && pumpOf(g) !== "pumpa");
+  const longest = ok.sort((a, b) => b.length - a.length || rank(top(b)) - rank(top(a)))[0];
+  return `<div class="vol-stats">${volStat(sessions, sessions === 1 ? "økt" : "økter")}
+      ${volStat(`~${Math.round((list.length * ROUTE_M) / Math.max(1, sessions))} m`, `per økt · ~${Math.round(list.length / Math.max(1, sessions))} ruter`)}
+      ${volStat(longest ? `${longest.length} på rad` : "–", longest ? `lengste runde · ${esc(top(longest))}` : "lengste runde")}</div>
+    ${roundGrid(list, rank)}`;
 }
 
-function roundBars(list, rank, gradeLabel) {
-  const groups = groupsOf(list);
-  const avgRank = (g) => g.reduce((a, r) => a + rank(r.grade), 0) / g.length;
-  // Like runder (samme grader i samme rekkefølge) samles på én stolpe: hvor mange ganger, og hvor mange fullført
-  const byKey = new Map();
-  for (const g of groups) {
-    const key = g.map((r) => r.grade).join(", ");
-    const row = byKey.get(key) || { grades: g.map((r) => r.grade), total: 0, done: 0, rank: avgRank(g) };
-    row.total++;
-    if (g.every((r) => r.topped)) row.done++;
-    byKey.set(key, row);
-  }
-  const rows = [...byKey.values()].sort((a, b) => b.rank - a.rank || b.grades.length - a.grades.length);
-  const max = Math.max(1, ...rows.map((r) => r.total));
-  const color = ROUTE_FOCUSES[routeDisc].find(([k]) => k === routeFocus)?.[2] || "utholdenhet";
-  const seg = (cls, n) => n ? `<i class="rt-seg ${cls}" style="width:${(n / max) * 100}%"></i>` : "";
-
-  // Samme tekstbredde på alle rader (lengste kombinasjon, maks ca. halve kortet), så stolpene starter likt
-  const lw = Math.min(Math.max(...rows.map((r) => r.grades.join(", ").length), 4) + 1, 12);
-  return `<div class="rt-bars rt-round-bars" style="--lw:${lw}ch">${rows.map((r) => `
-    <div class="rt-row" title="${esc(r.grades.join(" → "))}: ${r.done} av ${r.total} fullført">
-      <span class="rt-grade rt-combo">${r.grades.map(gradeLabel).join(", ")}</span>
-      <span class="rt-track">${seg(`climbvar-${color}`, r.done)}${seg("rt-miss", r.total - r.done)}</span>
-      <span class="rt-n">${r.done}/${r.total}</span></div>`).join("")}</div>`;
+// Utholdenhet: det samme rutenettet, med økter, runder per økt og hvor mange runder som ble fullført
+function enduranceView(list) {
+  const groups = groupsOf(list), rounds = groups.filter((g) => g.length > 1);
+  const sessions = new Set(list.map((r) => r.session)).size;
+  const done = rounds.filter((g) => g.every((r) => r.topped)).length;
+  return `<div class="vol-stats">${volStat(sessions, sessions === 1 ? "økt" : "økter")}
+      ${volStat(num(Math.round((rounds.length / Math.max(1, sessions)) * 10) / 10), "runder per økt")}
+      ${volStat(`${done} av ${rounds.length}`, "runder fullført")}</div>`;
 }
 
 function routesCard() {
@@ -2520,7 +2510,7 @@ document.addEventListener("click", (e) => {
 
 let testData = null;
 
-const num = (n) => String(n).replace(".", ",");
+const num = (n) => String(Math.round(n * 100) / 100).replace(".", ","); // 42,5
 
 function testValue(t, r) {
   if (t.kind === "hr") return `${r.result} slag/min`;
@@ -2886,65 +2876,93 @@ function topSetsByDay(history) {
   return Object.keys(best).sort().map((d) => best[d]);
 }
 
+// Tall med komma (42,5) og vekt for øvelsesarket: «+12 kg», «62 kg», «40 kg» (trukket står i overskriften)
+const kgShort = (w, added) => `${added && w > 0 ? "+" : ""}${num(w)} kg`;
+
+// Ett sett kort: «40 kg», «+12 kg × 5», «33 kg · 2 sett», «10 s · +8 kg»
+function compactSet(e, added) {
+  const parts = [];
+  if (e.weight_kg != null) parts.push(kgShort(e.weight_kg, added) + (e.reps ? ` × ${e.reps}` : ""));
+  else if (e.reps) parts.push(`${e.reps} reps`);
+  if (e.duration_s) parts.unshift(`${e.duration_s} s`);
+  if (e.sets > 1) parts.push(`${e.sets} sett`);
+  if (e.edge_mm && !e.name.includes(`${e.edge_mm}`)) parts.push(`${e.edge_mm} mm`);
+  return parts.join(" · ") || setsText(e, e.type, false);
+}
+
 async function openProgress(name) {
   openSheet(name, `<p class="hint">Laster …</p>`);
   const data = await api(`/api/progress?name=${encodeURIComponent(name)}`);
   const h = data.history;
+  const first = h.find((e) => e.weight_kg != null) || h[0] || {};
+  const pulled = h.some((e) => e.weight_mode === "trukket");
+  const added = !pulled && (first.weight_mode ? first.weight_mode === "ekstra" : isAddedWeight(name, first.type));
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
   let html = `<button class="pin-toggle ${data.pinned ? "on" : ""}" data-pin="${esc(name)}">
     <span class="star ${data.pinned ? "on" : ""}">${data.pinned ? "★" : "☆"}</span><span>Vis i Progresjon</span></button>`;
+
+  // Neste gang: én linje per hånd, «sist → prøv»
   if (data.suggestions.length) {
-    html += `<div class="card"><div class="meta">Neste gang</div>
-      ${data.suggestions.map((s) => `<div class="suggestion">${esc(s.text)}</div>`).join("")}</div>`;
+    html += `<div class="card ex-next"><div class="meta">Neste gang${pulled ? " · kg trukket" : ""}</div>
+      ${data.suggestions.map((s) => s.last_kg != null && s.weight_kg != null
+        ? `<div class="ex-next-row">${s.side ? `<span class="ex-side">${cap(s.side)}</span>` : ""}
+            <span class="ex-from">${kgShort(s.last_kg, added)}</span><span class="ex-arrow">→</span>
+            <strong>${kgShort(s.weight_kg, added)}</strong>${s.weight_kg === s.last_kg ? `<span class="meta">bli på vekta, sist var tungt</span>` : ""}</div>`
+        : `<div class="ex-next-row">${esc(s.text)}</div>`).join("")}</div>`;
   }
   const tops = topSetsByDay(h);
   const bySide = ["høyre", "venstre"].map((side) => ({ side, points: topSetsByDay(h.filter((e) => e.side === side)) }))
     .filter((s) => s.points.length);
+  const width = Math.max(260, ($("#sheet-body").clientWidth || 360) - 34);
+  const title = `${pulled ? "Tyngste trekk" : "Tyngste sett"} per økt (kg${added ? " ekstravekt" : ""})`;
   if (bySide.length && tops.length >= 2) {
-    html += `<div class="card"><div class="meta">Tyngste sett per økt, per hånd</div>
-      ${chart(bySide.map((s, i) => ({ points: s.points, cls: i ? "alt" : "" })))}
-      <div class="legend">${bySide.map((s, i) => `<span><i class="sw ${i ? "c-alt" : "c-main"}"></i>${s.side[0].toUpperCase() + s.side.slice(1)}</span>`).join("")}</div></div>`;
+    html += `<div class="card"><div class="meta">${title}</div>
+      ${chart(bySide.map((s, i) => ({ points: s.points, cls: i ? "alt" : "" })), width, added)}
+      <div class="legend">${bySide.map((s, i) => `<span><i class="sw ${i ? "c-alt" : "c-main"}"></i>${cap(s.side)}</span>`).join("")}</div></div>`;
   } else if (tops.length >= 2) {
-    html += `<div class="card"><div class="meta">Tyngste sett per økt</div>${chart([{ points: tops, cls: "" }])}</div>`;
+    html += `<div class="card"><div class="meta">${title}</div>${chart([{ points: tops, cls: "" }], width, added)}</div>`;
   } else if (tops.length === 1) {
     html += `<p class="hint">Grafen vises når du har logget øvelsen på minst to dager.</p>`;
   }
-  // Tabell: én rad per dag, nyeste først, med alle settene den dagen
+  // Historikk: én blokk per dag, nyeste først; settene samlet per hånd på én linje
   const days = [...new Set(h.map((e) => e.date))].sort().reverse();
-  html += `<div class="card"><table>
-    ${days.map((d) => {
-      const rows = h.filter((e) => e.date === d);
-      // Kommentarer for dagen: på øvelsen og på økta (samme økt-kommentar bare én gang)
-      const notes = [...new Set([...rows.map((e) => e.notes), ...rows.map((e) => e.session_notes)].filter(Boolean))];
-      return `<tr><td>${esc(formatDate(d))}</td><td>${rows.map((e) => esc(setsText(e, e.type, false))).join("<br>")}
-        ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}</td></tr>`;
-    }).join("")}
-  </table></div>`;
+  html += `<div class="card ex-hist">${days.map((d) => {
+    const rows = h.filter((e) => e.date === d);
+    const notes = [...new Set([...rows.map((e) => e.notes), ...rows.map((e) => e.session_notes)].filter(Boolean))];
+    const sides = [...new Set(rows.map((e) => e.side || ""))].sort((a, b) => (b === "høyre") - (a === "høyre"));
+    return `<div class="ex-day"><div class="ex-date">${esc(formatDate(d))}</div><div class="ex-sets">
+      ${sides.map((side) => `<div>${side ? `<span class="ex-side">${cap(side)}</span>` : ""}${rows.filter((e) => (e.side || "") === side)
+        .map((e) => esc(compactSet(e, added))).join(`<span class="ex-sep">,</span> `)}</div>`).join("")}
+      ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}</div></div>`;
+  }).join("")}</div>`;
   $("#sheet-body").innerHTML = html;
 }
 
-// Linjegraf i SVG: tyngste sett per økt, med ekte tidsakse (avstand = tid mellom øktene).
-// series: én eller flere linjer [{ points, cls }], f.eks. høyre og venstre hånd.
-function chart(series) {
-  const W = 320, H = 170, pad = { l: 44, r: 12, t: 12, b: 26 };
+// Linjegraf i SVG: tyngste sett per økt, med ekte tidsakse (avstand = tid mellom øktene). Tegnes i faktisk
+// bredde (W), så teksten har vanlig størrelse. series: én eller flere linjer [{ points, cls }], f.eks. per hånd.
+function chart(series, W = 320, added = false) {
+  const H = 180, pad = { l: 40, r: 10, t: 10, b: 24 };
   const all = series.flatMap((s) => s.points).sort((a, b) => a.date.localeCompare(b.date));
-  const added = isAddedWeight(all[0].name, all[0].type) && all[0].weight_mode !== "trukket";
   const ys = all.map((p) => p.weight_kg);
-  let min = Math.min(...ys), max = Math.max(...ys);
-  if (min === max) { min -= 1; max += 1; }
+  // Pene trinn på aksen (1, 2, 2,5, 5, 10 kg …), tre–fire linjer
+  const raw = (Math.max(...ys) - Math.min(...ys)) / 3 || 1;
+  const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => s >= raw) || 50;
+  const min = Math.floor(Math.min(...ys) / step) * step, max = Math.max(Math.ceil(Math.max(...ys) / step) * step, min + step);
+  const ticks = [];
+  for (let v = min; v <= max + 1e-9; v += step) ticks.push(v);
   const t = (p) => new Date(p.date + "T12:00").getTime();
   const t0 = t(all[0]), t1 = t(all.at(-1));
   const x = (p) => t1 === t0 ? (pad.l + W - pad.r) / 2 : pad.l + ((t(p) - t0) / (t1 - t0)) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
+  const short = (d) => new Date(d + "T12:00").toLocaleDateString("no-NO", { day: "numeric", month: "short" }).replace(".", "");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tyngste sett per økt over tid">
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(max)}" y2="${y(max)}"/>
-    <line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(min)}" y2="${y(min)}"/>
-    <text x="0" y="${y(max) + 4}">${esc(kg(max, added))}</text>
-    <text x="0" y="${y(min) + 4}">${esc(kg(min, added))}</text>
+    ${ticks.map((v) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/>
+      <text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${esc(kgShort(v, added).replace(" kg", ""))}</text>`).join("")}
     ${series.map(({ points, cls }) => `
       <path class="line ${cls}" d="${points.map((p, i) => `${i ? "L" : "M"}${x(p)},${y(p.weight_kg)}`).join(" ")}"/>
-      ${points.map((p) => `<circle class="dot ${cls}" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4.5"><title>${esc(formatDate(p.date))}${p.side ? ` (${p.side})` : ""}: ${esc(kg(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}`).join("")}
-    <text x="${pad.l}" y="${H - 6}">${esc(formatDate(all[0].date))}</text>
-    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${esc(formatDate(all.at(-1).date))}</text>
+      ${points.map((p) => `<circle class="dot ${cls}" cx="${x(p)}" cy="${y(p.weight_kg)}" r="4"><title>${esc(formatDate(p.date))}${p.side ? ` (${p.side})` : ""}: ${esc(kgShort(p.weight_kg, added))}${p.reps ? ` × ${p.reps}` : ""}</title></circle>`).join("")}`).join("")}
+    <text x="${pad.l}" y="${H - 4}">${esc(short(all[0].date))}</text>
+    <text x="${W - pad.r}" y="${H - 4}" text-anchor="end">${esc(short(all.at(-1).date))}</text>
   </svg>`;
 }
 

@@ -64,7 +64,7 @@ def suggest_next(history: list[dict]) -> dict | None:
     wt = lambda w: weight_text(w, top["name"], top.get("type"), top.get("weight_mode"))
     if (top.get("rpe") or 0) >= 9:
         return {"text": f"Sist var tungt (RPE {top['rpe']}). Bli på {wt(weight)} til det sitter.",
-                "weight_kg": weight}
+                "weight_kg": weight, "last_kg": weight}
 
     if top.get("weight_mode") == "trukket":
         step = STRENGTH_STEP_KG  # måleverktøy: 2,5 kg-steg gir mening
@@ -74,9 +74,11 @@ def suggest_next(history: list[dict]) -> dict | None:
         step = LIGHT_STEP_KG
     else:
         step = STRENGTH_STEP_KG
-    # Rund opp til nærmeste vekt som går an å laste (62 -> 65, ikke 64.5)
-    nxt = math.ceil((weight + step) / step - 1e-9) * step
-    return {"text": f"Sist: {wt(weight)}. Prøv {wt(nxt)} neste gang.", "weight_kg": nxt}
+    if top.get("weight_mode") == "trukket":
+        nxt = weight + step  # målt trekk: hvilken som helst verdi går (33 -> 35,5)
+    else:  # rund opp til nærmeste vekt som går an å laste (62 -> 65, ikke 64.5)
+        nxt = math.ceil((weight + step) / step - 1e-9) * step
+    return {"text": f"Sist: {wt(weight)}. Prøv {wt(nxt)} neste gang.", "weight_kg": nxt, "last_kg": weight}
 
 
 def suggestions(history: list[dict]) -> list[dict]:
