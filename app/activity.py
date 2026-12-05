@@ -2,7 +2,7 @@
 
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
 buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med, men som egen økt bare når den varte
-mer enn FINGER_SESSION_MIN minutter. No hangs telles ikke her, heller ikke i Totalt. Fingerbrett uten
+mer enn FINGER_SESSION_MIN minutter. Det samme gjelder no hangs og mobilitet (no hangs er med i Totalt, ikke i klatring). Fingerbrett uten
 oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (ruter logges i 8a.nu).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
@@ -38,9 +38,12 @@ def _minutes(s: dict) -> int:
     return s["duration_min"] or endurance.DEFAULT_MINUTES.get(s["type"], 60)
 
 
-def _counts_as_session(s: dict, key: str) -> bool:
-    # I klatring (og totalt) telles korte fingerbrettøkter bare som tid, ikke som en egen økt
-    return not (key in ("klatring", "totalt") and s["type"] == "fingerbrett" and _minutes(s) <= FINGER_SESSION_MIN)
+# Fingerbrett, no hangs og mobilitet telles alltid som tid, men som egen økt bare når de varte mer enn 30 min
+SHORT_AS_TIME = ("fingerbrett", "vedlikehold", "mobilitet")
+
+
+def _counts_as_session(s: dict, key: str = "") -> bool:
+    return not (s["type"] in SHORT_AS_TIME and _minutes(s) <= FINGER_SESSION_MIN)
 
 
 def _totals(sessions: list[dict], key: str = "") -> dict:
@@ -57,9 +60,8 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    # Totalt følger samme regler som gruppene: no hangs telles ikke, kort fingerbrett bare som tid
-    total = [s for s in rows if s["type"] != "vedlikehold"]
-    groups = [("totalt", "Totalt", total, False)] if total else []
+    # Totalt: alt, med samme regel for korte økter (fingerbrett, no hangs, mobilitet ≤ 30 min er bare tid)
+    groups = [("totalt", "Totalt", rows, False)] if rows else []
     groups += [(key, title, [s for s in rows if s["type"] == type_
                              or (key == "klatring" and s["type"] == "fingerbrett")], distance)
                for key, (title, type_, distance) in ACTIVITIES.items()]

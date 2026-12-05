@@ -69,7 +69,7 @@ class TestActivity(Base):
         self.session("2026-11-23", "klatring", 60)
         self.session("2026-11-24", "vedlikehold", 10)
         self.assertEqual(self.week("klatring")["minutes"], 60)
-        self.assertEqual(self.week("totalt")["sessions"], 1)  # no hangs teller ikke i Totalt heller
+        self.assertEqual((self.week("totalt")["sessions"], self.week("totalt")["minutes"]), (1, 70))  # no hangs: bare tid
 
 
 class TestFingerSessions(Base):
@@ -222,12 +222,15 @@ class TestRoutes(Base):
 
 class TestTotal(Base):
     def test_total_follows_the_group_rules(self):
-        self.session(TODAY.isoformat(), "vedlikehold", 10)   # no hangs: ikke med
-        self.session(TODAY.isoformat(), "fingerbrett", 15)   # kort fingerbrett: bare tid
+        self.session(TODAY.isoformat(), "vedlikehold", 10)   # no hangs, fingerbrett og mobilitet ≤ 30 min: bare tid
+        self.session(TODAY.isoformat(), "fingerbrett", 15)
+        self.session(TODAY.isoformat(), "mobilitet", 9)
+        self.session(TODAY.isoformat(), "mobilitet", 40)    # lengre enn 30 min: egen økt
         self.session(TODAY.isoformat(), "klatring", 75, discipline="tau", climb_focus="volum")
         self.session(TODAY.isoformat(), "styrke", 30)
         w = self.week("totalt")
-        self.assertEqual((w["sessions"], w["minutes"]), (2, 120))
+        self.assertEqual((w["sessions"], w["minutes"]), (3, 179))
+        self.assertEqual(self.week("mobilitet")["sessions"], 1)
 
 
 class TestTitles(Base):
