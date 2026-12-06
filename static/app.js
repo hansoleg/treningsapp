@@ -2714,6 +2714,12 @@ function openEditSession(id) {
   $("#edit-entry-btn").addEventListener("click", () => editSession(s));
 }
 
+// Klatretypene per disiplin, som de vises i velgeren
+const CLIMB_LABELS = {
+  tau: { prosjekt: "prosjekt", utholdenhet: "utholdenhet", volum: "volum" },
+  buldring: { kommersiell: "kommersiell", brett: "brett" },
+};
+
 // Valgene i klatretype-velgeren: typene for økta sin disiplin (begge hvis ukjent)
 function climbOptions(s) {
   const discs = s.discipline ? [s.discipline] : ["tau", "buldring"];
@@ -2728,7 +2734,8 @@ function climbOptions(s) {
 
 // Redigering: notat på økta og på hver øvelse (samme øvelse flere ganger = én kommentar)
 function editSession(s) {
-  const groups = exerciseGroups(s);
+  // Ruter fra klatreloggeren har toppet/på rad/pump i notatet sitt: de redigeres ikke som kommentarer her
+  const groups = isRouteList(s) ? [] : exerciseGroups(s);
   const notesOf = (g) => g.rows.map((r) => r.notes).filter(Boolean).join("; ");
   openSheet(longDate(s.date), `<form id="edit-form">
       <div class="entry-title">${esc(s.title)}</div>
