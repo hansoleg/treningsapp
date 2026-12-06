@@ -2341,7 +2341,7 @@ function routesInner() {
 const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${m} m`;
 
 // Runder i et rutenett: rader = runder med 1, 2, 3 … ruter på rad (lengst øverst), kolonner = tyngste grad i
-// runden, tallet = hvor mange. Volum: fargen er hvor pumpa du ble. Stiplet = ikke fullført.
+// runden, tallet = hvor mange (utholdenhet: fullført/forsøkt). Volum: fargen er hvor pumpa du ble. Stiplet = ingen fullført.
 const pumpOf = (g) => g.find((r) => r.pump)?.pump;
 function roundGrid(list, rank, pumped = true) {
   const groups = groupsOf(list);
@@ -2355,7 +2355,7 @@ function roundGrid(list, rank, pumped = true) {
     const pumps = pumped ? done.map(pumpOf).filter(Boolean) : [];
     const pump = pumps.includes("pumpa") ? "pumpa" : pumps.includes("passe") ? "passe" : pumps.length ? "lett" : null;
     return `<span class="vg-cell on${pump ? ` pump-${pump}` : pumped ? "" : " vg-done"}${done.length ? "" : " miss"}"
-      title="${len} på rad, tyngst ${esc(grade)}: ${done.length} av ${gs.length} fullført${pumps.length ? ` (${pumps.join(", ")})` : ""}">${gs.length}</span>`;
+      title="${len} på rad, tyngst ${esc(grade)}: ${done.length} av ${gs.length} fullført${pumps.length ? ` (${pumps.join(", ")})` : ""}">${pumped ? gs.length : `${done.length}/${gs.length}`}</span>`;
   };
   return `<div class="vol-sub">Runder: lengde og tyngste grad</div>
     <div class="vg" style="--cols:${grades.length}">
