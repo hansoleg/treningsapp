@@ -763,6 +763,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .rt-empty { margin: 4px 0 2px; }
 /* Volum: tre tall og rutenett med runder (lengde × tyngste grad) */
 .vol-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+.vol-stats-2 { grid-template-columns: repeat(2, 1fr); }
 .vol-stat { display: flex; flex-direction: column; }
 .vol-stat strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .vol-stat span { font-size: 0.75rem; color: var(--muted); line-height: 1.3; }
@@ -773,6 +774,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .vg-cell { height: 30px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 7%, transparent);
   display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 600; }
 .vg-cell.on { --p: var(--muted); background: color-mix(in srgb, var(--p) 24%, transparent); color: var(--text); }
+.vg-cell.vg-done, .vg-key.vg-done { --p: var(--climb-utholdenhet); }
 .vg-cell.pump-lett, .vg-key.pump-lett { --p: var(--climb-prosjekt); }
 .vg-cell.pump-passe, .vg-key.pump-passe { --p: var(--climb-utholdenhet); }
 .vg-cell.pump-pumpa, .vg-key.pump-pumpa { --p: var(--danger); }
@@ -780,7 +782,6 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .vg-legend { flex-wrap: wrap; gap: 4px 12px; }
 .vg-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .vg-key { background: color-mix(in srgb, var(--p) 35%, transparent); }
-.vg-key:not([class*="pump-"]) { --p: var(--muted); }
 .vg-key.vg-miss { background: none; border: 1.5px dashed var(--border); }
 
 /* Flis med en runde («6b+ → 6b»): mindre tall så kombinasjonen får plass */

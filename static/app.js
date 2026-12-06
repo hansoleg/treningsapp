@@ -1001,7 +1001,7 @@ function workoutHtml() {
 function climbWorkoutHtml() {
   const w = workout, tau = w.discipline === "tau";
   const grades = gradeScale(w.discipline, w.focus);
-  const pumpOn = tau && ["volum", "utholdenhet"].includes(w.focus);
+  const pumpOn = tau && w.focus === "volum";
   const gradeChip = (g) => !usesColors(w.discipline, w.focus) ? esc(g)
     : `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}`;
   return `<div id="wo">
@@ -1632,7 +1632,7 @@ async function finishClimb() {
       ...(w.warmups || []).map((g) => ({ name: tau ? "Rute" : "Problem", grade: g, notes: "toppet", warmup: true })),
       ...w.routes.map((r) => ({ name: tau ? "Rute" : "Problem", grade: r.grade,
         notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "")
-          + (r.pump && ["volum", "utholdenhet"].includes(w.focus) ? `, ${r.pump}` : "") }))];
+          + (r.pump && w.focus === "volum" ? `, ${r.pump}` : "") }))];
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
@@ -2278,7 +2278,9 @@ function routesInner() {
   const all = routeData.routes, discs = ["tau", "buldring"].filter((d) => all.some((r) => r.discipline === d));
   routeDisc = discs.includes(routeDisc) ? routeDisc : discs[0];
   const from = isoDate(addDays(new Date(), -routePeriod + 1));
-  const inPeriod = all.filter((r) => r.discipline === routeDisc && r.date >= from);
+  // Volum teller bare runder der du har markert hvor pumpa du ble
+  const inPeriod = groupsOf(all.filter((r) => r.discipline === routeDisc && r.date >= from))
+    .filter((g) => g[0].focus !== "volum" || pumpOf(g)).flat();
   const focuses = ROUTE_FOCUSES[routeDisc];
   const rankIn = (focus) => { const order = routeOrder(routeDisc, focus); return (g) => order.indexOf(g); };
   // Alltid én type valgt (å slå dem sammen gir lite mening): standard er typen du klatret sist
@@ -2328,19 +2330,20 @@ function routesInner() {
       `<button class="act-chip rt-disc${d === routeDisc ? " on" : ""}" data-rt-disc="${d}">${d === "tau" ? "Tau" : "Buldring"}</button>`).join("")}</div>` : ""}
     <div class="rt-tiles" style="grid-template-columns:repeat(${focuses.length}, 1fr)">${tiles}</div>
     ${rows && routeFocus === "volum" ? volumeView(shown, rank)
-      : rows && routeFocus === "utholdenhet" ? enduranceView(shown) + roundGrid(shown, rank)
+      : rows && routeFocus === "utholdenhet" ? enduranceView(shown) + roundGrid(shown, rank, false)
       : rows ? `<div class="rt-bars">${rows}</div>
       <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet
         <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
+      : routeFocus === "volum" ? `<p class="hint rt-empty">Ingen volumruter med pump markert de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`
       : `<p class="hint rt-empty">Ingen ${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
 }
 
-const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `~${m} m`;
+const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${m} m`;
 
 // Runder i et rutenett: rader = runder med 1, 2, 3 … ruter på rad (lengst øverst), kolonner = tyngste grad i
-// runden, tallet = hvor mange. Fargen er hvor pumpa du ble (grå = ikke markert), stiplet = ikke fullført.
+// runden, tallet = hvor mange. Volum: fargen er hvor pumpa du ble. Stiplet = ikke fullført.
 const pumpOf = (g) => g.find((r) => r.pump)?.pump;
-function roundGrid(list, rank) {
+function roundGrid(list, rank, pumped = true) {
   const groups = groupsOf(list);
   const top = (g) => g.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
   const lens = [...new Set(groups.map((g) => g.length))].sort((a, b) => b - a);
@@ -2349,30 +2352,25 @@ function roundGrid(list, rank) {
     const gs = groups.filter((g) => g.length === len && top(g) === grade);
     if (!gs.length) return `<span class="vg-cell"></span>`;
     const done = gs.filter((g) => g.every((r) => r.topped));
-    const pumps = done.map(pumpOf).filter(Boolean);
+    const pumps = pumped ? done.map(pumpOf).filter(Boolean) : [];
     const pump = pumps.includes("pumpa") ? "pumpa" : pumps.includes("passe") ? "passe" : pumps.length ? "lett" : null;
-    return `<span class="vg-cell on${pump ? ` pump-${pump}` : ""}${done.length ? "" : " miss"}"
+    return `<span class="vg-cell on${pump ? ` pump-${pump}` : pumped ? "" : " vg-done"}${done.length ? "" : " miss"}"
       title="${len} på rad, tyngst ${esc(grade)}: ${done.length} av ${gs.length} fullført${pumps.length ? ` (${pumps.join(", ")})` : ""}">${gs.length}</span>`;
   };
   return `<div class="vol-sub">Runder: lengde og tyngste grad</div>
     <div class="vg" style="--cols:${grades.length}">
     ${lens.map((len) => `<span class="vg-len">${len === 1 ? "enkelt" : `${len} på rad`}</span>${grades.map((g) => cell(len, g)).join("")}`).join("")}
     <span></span>${grades.map((g) => `<span class="vg-grade">${esc(g)}</span>`).join("")}</div>
-    <div class="load-legend rt-legend vg-legend">${[["", "ikke markert"], [" pump-lett", "lett"], [" pump-passe", "passe"],
-      [" pump-pumpa", "pumpa"], [" vg-miss", "ikke fullført"]].map(([c, l]) => `<span><i class="rt-key vg-key${c}"></i>${l}</span>`).join("")}</div>`;
+    <div class="load-legend rt-legend vg-legend">${(pumped ? [[" pump-lett", "lett"], [" pump-passe", "passe"], [" pump-pumpa", "pumpa"]]
+      : [[" vg-done", "fullført"]]).concat([[" vg-miss", "ikke fullført"]]).map(([c, l]) => `<span><i class="rt-key vg-key${c}"></i>${l}</span>`).join("")}</div>`;
 }
 const volStat = (v, l) => `<div class="vol-stat"><strong>${v}</strong><span>${l}</span></div>`;
 
-// Volum (aerob kapasitet): hvilken lengde og grad som passer, og hvor mye. Tre tall (økter, meter per økt,
-// lengste runde uten å bli pumpa) og rutenettet.
+// Volum (aerob kapasitet): hvilken lengde og grad som passer, og hvor mye. Økter, meter per økt og rutenettet.
 function volumeView(list, rank) {
-  const top = (g) => g.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
   const sessions = new Set(list.map((r) => r.session)).size;
-  const ok = groupsOf(list).filter((g) => g.length > 1 && g.every((r) => r.topped) && pumpOf(g) !== "pumpa");
-  const longest = ok.sort((a, b) => b.length - a.length || rank(top(b)) - rank(top(a)))[0];
-  return `<div class="vol-stats">${volStat(sessions, sessions === 1 ? "økt" : "økter")}
-      ${volStat(`~${Math.round((list.length * ROUTE_M) / Math.max(1, sessions))} m`, `per økt · ~${Math.round(list.length / Math.max(1, sessions))} ruter`)}
-      ${volStat(longest ? `${longest.length} på rad` : "–", longest ? `lengste runde · ${esc(top(longest))}` : "lengste runde")}</div>
+  return `<div class="vol-stats vol-stats-2">${volStat(sessions, sessions === 1 ? "økt" : "økter")}
+      ${volStat(`${Math.round((list.length * ROUTE_M) / Math.max(1, sessions))} m`, `per økt · ${Math.round(list.length / Math.max(1, sessions))} ruter`)}</div>
     ${roundGrid(list, rank)}`;
 }
 
@@ -2760,7 +2758,7 @@ async function saveClimbEdit() {
       ...(w.warmups || []).map((g) => ({ name, grade: g, notes: "toppet", warmup: true })),
       ...w.routes.map((r) => ({ name, grade: r.grade,
         notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "")
-          + (r.pump && ["volum", "utholdenhet"].includes(w.focus) ? `, ${r.pump}` : "") }))];
+          + (r.pump && w.focus === "volum" ? `, ${r.pump}` : "") }))];
     await api(`/api/sessions/${w.editId}/routes`, { method: "PUT",
       body: JSON.stringify({ discipline: w.discipline, max_grade: hardestTopped(), routes }) });
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || w.duration || 60)));
