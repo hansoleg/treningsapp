@@ -844,6 +844,7 @@ const coachNote = () => storeGet("coachNote") || "";
 const setCoachNote = (text) => storeSet("coachNote", text);
 
 function saveWorkout() {
+  if (workout?.editId) return; // redigering av en lagret klatreøkt: ikke en pågående økt
   storeSet("workout", workout ? JSON.stringify(workout) : null);
   renderResume();
 }
@@ -934,6 +935,7 @@ function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode ===
 
 // Øverst i loggeren: hva slags økt (navnet settes når økta lagres), og stoppeklokke på fingerbrett
 function workoutHead() {
+  if (workout.editId) return `<div class="wo-head"><span class="wo-type">Rediger klatreøkt</span></div>`;
   return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span></div>
     ${workout.type === "fingerbrett" ? `<div class="wo-clock" id="wo-clock">${clockText()}</div>` : ""}`;
 }
@@ -1037,8 +1039,10 @@ function climbWorkoutHtml() {
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått</span>` : ""}</label>
-    <button class="primary" id="wo-finish">Ferdig – lagre økta</button>
-    <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
+    <button class="primary" id="wo-finish">${w.editId ? "Lagre endringene" : "Ferdig – lagre økta"}</button>
+    ${w.editId ? `<button class="link-btn wo-cancel" id="wo-cancel">Avbryt</button>
+      <button class="link-btn wo-cancel" id="wo-edit-more">Endre dato eller slett økta</button>`
+      : `<button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>`}
   </div>`;
 }
 
@@ -1618,6 +1622,7 @@ function workoutTitle(rows) {
 }
 
 async function finishClimb() {
+  if (workout.editId) return saveClimbEdit();
   const btn = $("#wo-finish");
   btn.disabled = true;
   const w = workout, tau = w.discipline === "tau";
@@ -1772,6 +1777,10 @@ $("#sheet-body").addEventListener("click", (e) => {
     workout.exercises.splice(Number(exEl.dataset.ex), 1);
   } else if (e.target.id === "wo-finish") {
     return finishWorkout();
+  } else if (workout.editId && (e.target.id === "wo-cancel" || e.target.id === "wo-edit-more")) {
+    const s = loggedSessions[workout.editId];
+    endClimbEdit();
+    return s ? (e.target.id === "wo-edit-more" ? editSession(s) : openEditSession(s.id)) : closeSheet();
   } else if (e.target.id === "wo-cancel") {
     if (!confirm("Avbryte økta? Det du har ført inn, blir slettet.")) return;
     nohangStop();
@@ -1844,6 +1853,7 @@ function openSheet(title, html, onBack = null) {
 }
 
 function closeSheet() {
+  if (workout?.editId) endClimbEdit();
   $("#sheet").hidden = true;
   profileUnlocked = false;
   // Skjermlåsen slippes når loggeren lukkes, med mindre en tidtaker går (no hangs, mølle)
@@ -2711,7 +2721,59 @@ function openEditSession(id) {
     <h3 class="sub">Notater</h3>
     <div class="card">${notes}</div>
     <div class="sheet-actions"><button class="secondary" id="edit-entry-btn">Rediger</button></div>`);
-  $("#edit-entry-btn").addEventListener("click", () => editSession(s));
+  $("#edit-entry-btn").addEventListener("click", () => (climbEditable(s) ? editClimb(s) : editSession(s)));
+}
+
+// ---------- Redigere en klatreøkt inne i klatreloggeren ----------
+// Økta lastes inn som en «økt» i loggeren (ruter, oppvarming, på rad, pump, type, RPE, tid, notat). En pågående
+// økt parkeres så lenge og hentes tilbake etterpå. Dato og sletting ligger i det vanlige skjemaet.
+let parkedWorkout;
+const climbEditable = (s) => s.type === "klatring" && !s.outdoor && (!s.exercises.length || isRouteList(s));
+
+async function editClimb(s) {
+  climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
+  const routes = [];
+  for (const e of s.exercises.filter((x) => !x.warmup)) {
+    const n = e.notes || "";
+    routes.push({ grade: e.grade, topped: !/ikke toppet/.test(n), chain: /på rad/.test(n) && routes.length > 0,
+                  ...(n.match(/\b(lett|passe|pumpa)\b/) ? { pump: n.match(/\b(lett|passe|pumpa)\b/)[1] } : {}) });
+  }
+  parkedWorkout = workout;
+  workout = { type: "klatring", editId: s.id, date: s.date, start: Date.now(), exercises: [],
+              discipline: s.discipline || "tau", focus: s.climb_focus || null, routes,
+              warmups: s.exercises.filter((x) => x.warmup).map((x) => x.grade), warm: false,
+              notes: s.notes || "", rpe: s.rpe || null, duration: s.duration_min || null };
+  openSheet(longDate(s.date), workoutHtml());
+}
+
+function endClimbEdit() {
+  workout = parkedWorkout ?? null;
+  parkedWorkout = undefined;
+}
+
+async function saveClimbEdit() {
+  const w = workout, tau = w.discipline === "tau", btn = $("#wo-finish");
+  btn.disabled = true;
+  try {
+    const name = tau ? "Rute" : "Problem";
+    const routes = [
+      ...(w.warmups || []).map((g) => ({ name, grade: g, notes: "toppet", warmup: true })),
+      ...w.routes.map((r) => ({ name, grade: r.grade,
+        notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "")
+          + (r.pump && ["volum", "utholdenhet"].includes(w.focus) ? `, ${r.pump}` : "") }))];
+    await api(`/api/sessions/${w.editId}/routes`, { method: "PUT",
+      body: JSON.stringify({ discipline: w.discipline, max_grade: hardestTopped(), routes }) });
+    const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || w.duration || 60)));
+    await api(`/api/sessions/${w.editId}`, { method: "PATCH", body: JSON.stringify({
+      notes: w.notes.trim(), duration_min: minutes, climb_focus: w.focus, ...(w.rpe ? { rpe: w.rpe } : {}) }) });
+    const id = w.editId;
+    endClimbEdit();
+    await loadLog();
+    if (loggedSessions[id]) openEditSession(id); else closeSheet();
+  } catch (err) {
+    btn.disabled = false;
+    alert(err.message);
+  }
 }
 
 // Klatretypene per disiplin, som de vises i velgeren

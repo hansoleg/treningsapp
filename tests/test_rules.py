@@ -270,6 +270,14 @@ class TestTitles(Base):
         db.update_session(sid, {"climb_focus": "brett"})
         self.assertEqual(db.get_session(sid)["title"], "Buldring: brett")
 
+    def test_routes_can_be_replaced(self):
+        sid = self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="volum",
+                           exercises=[{"name": "Rute", "grade": "5c", "notes": "toppet"}])
+        db.replace_routes(sid, "tau", "6a", [{"name": "Rute", "grade": "5c", "notes": "toppet", "warmup": True},
+                                             {"name": "Rute", "grade": "6a", "notes": "toppet"}])
+        self.assertEqual([r["grade"] for r in db.logged_routes("2026-11-01")], ["6a"])
+        self.assertEqual(db.get_session(sid)["title"], "Tau: volum 6a")
+
     def test_pump_is_read_from_route_notes(self):
         self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="volum",
                      exercises=[{"name": "Rute", "grade": "5c", "notes": "toppet"},

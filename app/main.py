@@ -395,6 +395,22 @@ def session_update(session_id: int, req: SessionUpdate) -> dict:
     return {"ok": True}
 
 
+class RoutesUpdate(BaseModel):
+    discipline: Literal["tau", "buldring"]
+    max_grade: str | None = Field(None, max_length=20)
+    routes: list[ai.Exercise] = Field(default_factory=list, max_length=150)
+
+
+@app.put("/api/sessions/{session_id}/routes")
+def routes_update(session_id: int, req: RoutesUpdate) -> dict:
+    """Rutene i en klatreøkt, redigert i klatreloggeren (erstatter de gamle)."""
+    if any(r.name not in ("Rute", "Problem") for r in req.routes):
+        raise HTTPException(422, "Bare ruter og problemer")
+    if not db.replace_routes(session_id, req.discipline, req.max_grade, [r.model_dump() for r in req.routes]):
+        raise HTTPException(404, "Fant ikke klatreøkta")
+    return {"ok": True}
+
+
 @app.patch("/api/exercises/{exercise_id}")
 def exercise_notes(exercise_id: int, req: NotesUpdate) -> dict:
     """Kommentar på en øvelse."""

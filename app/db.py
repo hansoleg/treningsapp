@@ -828,6 +828,23 @@ def move_session(session_id: int, new_date: str) -> bool:
         return True
 
 
+def replace_routes(session_id: int, discipline: str, max_grade: str | None, routes: list[dict]) -> bool:
+    """Bytter ut rutene (Rute/Problem) i en klatreøkt inne, f.eks. etter redigering i klatreloggeren."""
+    with connect() as conn:
+        row = conn.execute("SELECT type FROM sessions WHERE id = ? AND user_id = ?", (session_id, uid())).fetchone()
+        if not row or row["type"] != "klatring":
+            return False
+        conn.execute("UPDATE sessions SET discipline = ?, max_grade = ?, outdoor = COALESCE(outdoor, 0) WHERE id = ?",
+                     (discipline, max_grade, session_id))
+        conn.execute("DELETE FROM exercises WHERE session_id = ? AND name IN ('Rute', 'Problem')", (session_id,))
+        for ex in routes:
+            conn.execute(f"""INSERT INTO exercises (session_id, {", ".join(EXERCISE_FIELDS)})
+                             VALUES (?, {", ".join("?" for _ in EXERCISE_FIELDS)})""",
+                         (session_id, *(ex.get(f) for f in EXERCISE_FIELDS)))
+        retitle(conn, session_id)
+        return True
+
+
 def update_session(session_id: int, fields: dict) -> bool:
     """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype)."""
     fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus")}
