@@ -296,6 +296,13 @@ class TestTitles(Base):
                                 {"name": "Rute", "grade": "6a", "notes": "toppet, på rad med forrige, passe"}])
         self.assertEqual([r["pump"] for r in db.logged_routes("2026-11-01")], [None, "passe"])
 
+    def test_project_routes_keep_their_name(self):
+        self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="prosjekt",
+                     exercises=[{"name": "Rute", "grade": "6b", "notes": "toppet", "warmup": True},
+                                {"name": "Rute", "grade": "7b", "notes": "ikke toppet", "route_name": "Gul 7b"},
+                                {"name": "Rute", "grade": "6a", "notes": "toppet", "warmup": True}])
+        self.assertEqual([(r["grade"], r["name"]) for r in db.logged_routes("2026-11-01")], [("7b", "Gul 7b")])
+
 
 class TestTreadmill(unittest.TestCase):
     def test_plan_is_cleaned_to_cover_the_whole_session(self):

@@ -124,19 +124,20 @@ function isRouteList(s) {
 function routesHtml(s) {
   const groups = [], warm = s.exercises.filter((e) => e.warmup);
   for (const e of s.exercises.filter((x) => !x.warmup)) {
-    const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || ""), pump: (e.notes || "").match(/\b(lett|passe|pumpa)\b/)?.[1] };
+    const r = { grade: e.grade, topped: !/ikke toppet/.test(e.notes || ""), pump: (e.notes || "").match(/\b(lett|passe|pumpa)\b/)?.[1],
+                name: e.route_name };
     if (/på rad/.test(e.notes || "") && groups.length) groups.at(-1).push(r); else groups.push([r]);
   }
   const boulder = s.discipline === "buldring" && s.climb_focus !== "brett"; // brett har grader, ikke farger
   const pill = (r) => `<span class="wo-pill ${r.topped ? "" : "miss"}">${boulder
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(r.grade) ? "edge" : ""}" style="background:${esc(colorOf(r.grade))}"></i>` : ""}${esc(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></span>`;
   const n = s.exercises.length - warm.length;
-  const prob = s.discipline === "buldring", project = s.climb_focus === "prosjekt";
-  return `<div class="route-list"><div class="meta">${project ? `${n} støt${warm.length ? ` + ${warm.length} andre ruter` : ""}`
+  const prob = s.discipline === "buldring", project = STOT_FOCUSES.includes(s.climb_focus);
+  return `<div class="route-list"><div class="meta">${project ? `${groups.length} støt${warm.length ? ` + ${warm.length} andre ruter` : ""}`
       : `${n} ${prob ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}${warm.length ? ` + ${warm.length} i oppvarming` : ""}${prob || !n ? "" : ` · ~${n * ROUTE_M} m`}`}</div>
     ${warm.length ? `<div class="route-line route-warm"><span class="wo-warm-label">${project ? "Andre" : "Oppvarming"}</span>${warm.map((e) => `<span class="wo-pill warm">${boulder
       ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(e.grade) ? "edge" : ""}" style="background:${esc(colorOf(e.grade))}"></i>` : ""}${esc(e.grade)}</span>`).join("")}</div>` : ""}
-    ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}${pumpTag(g.find((r) => r.pump)?.pump)}</div>`).join("")}</div>`;
+    ${groups.map((g) => `<div class="route-line">${g.map(pill).join(`<span class="wo-arrow">→</span>`)}${pumpTag(g.find((r) => r.pump)?.pump)}${g[0].name ? `<span class="route-name">${esc(g[0].name)}</span>` : ""}</div>`).join("")}</div>`;
 }
 const pumpTag = (p) => p ? `<span class="pump-tag pump-${p}">${p}</span>` : "";
 
@@ -823,6 +824,15 @@ const WORKOUT_TYPES = { styrke: "Styrkeøkt", fingerbrett: "Fingerbrett", klatri
 const ROUTE_GRADES = ["5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+",
   "8a", "8a+", "8b", "8b+"];
 const CLIMB_FOCUSES = { tau: ["prosjekt", "utholdenhet", "volum"], buldring: ["kommersiell", "brett"] };
+// Prosjekt og utholdenhet: ingen oppvarmingsfase. Alt føres, og du markerer hvilke ruter/runder som var støt;
+// resten (oppvarming, nedklatring) lagres som oppvarming og teller ikke i oversikten. Prosjektruter kan få navn.
+const STOT_FOCUSES = ["prosjekt", "utholdenhet"];
+let projectNames = null; // navn du har brukt på prosjekter før (forslag i navnefeltet), sist brukt først
+async function loadProjectNames() {
+  if (projectNames) return;
+  const routes = (routeData || await api("/api/routes").catch(() => ({ routes: [] }))).routes || [];
+  projectNames = [...new Set(routes.filter((r) => r.name).reverse().map((r) => r.name))];
+}
 // Hvor pumpa en runde (eller enkeltrute) var, på volum og utholdenhet: ett trykk går til neste
 const PUMPS = ["lett", "passe", "pumpa"];
 const ROUTE_M = 14; // veggen brukeren klatrer på det meste av tiden
@@ -922,7 +932,10 @@ let exerciseOverview = null;
 async function openWorkout() {
   if (!workout) return;
   exerciseOverview ??= await api("/api/progress/overview").catch(() => []);
-  if (workout.type === "klatring") climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
+  if (workout.type === "klatring") {
+    climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
+    await loadProjectNames();
+  }
   if (workout.type === "vedlikehold") nohangSetup ??= (await api("/api/me").catch(() => ({}))).nohang;
   openSheet("Pågående økt", workoutHtml());
   tickClock();
@@ -1004,7 +1017,7 @@ function climbWorkoutHtml() {
   const w = workout, tau = w.discipline === "tau";
   const grades = gradeScale(w.discipline, w.focus);
   const pumpOn = tau && w.focus === "volum";
-  const project = w.focus === "prosjekt"; // ingen oppvarmingsfase: alt føres, og du markerer hvilke ruter som var støt
+  const project = STOT_FOCUSES.includes(w.focus), named = w.focus === "prosjekt";
   const gradeChip = (g) => !usesColors(w.discipline, w.focus) ? esc(g)
     : `<i class="grade-dot boulder ${["hvit", "svart"].includes(g) ? "edge" : ""}" style="background:${esc(colorOf(g))}"></i>${esc(g)}`;
   return `<div id="wo">
@@ -1028,9 +1041,12 @@ function climbWorkoutHtml() {
           aria-label="Hvor pumpa">${w.routes[b].pump || "pump?"}</button>` : ""}
         ${gi || b > a ? `<button type="button" class="wo-chain ${b > a ? "on" : ""}" data-wo-chain aria-pressed="${b > a}"
           aria-label="${b > a ? "Del opp" : "På rad med forrige"}"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg></button>` : ""}
-        <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern siste">✕</button></div>`).join("")
+        <button type="button" class="link-btn" data-wo-route-remove aria-label="Fjern siste">✕</button>
+        ${named && w.routes[a].stot ? `<input class="wo-route-name" data-wo-name list="wo-projects" value="${esc(w.routes[a].name || "")}"
+          placeholder="Navn på prosjektet (valgfritt)" aria-label="Navn på prosjektet" autocomplete="off">` : ""}</div>`).join("")
         || (w.warm && !project ? "" : `<p class="hint">Trykk på graden${usesColors(w.discipline, w.focus) ? " (fargen)" : ""} etter hver ${tau ? "rute" : "problem"}.</p>`)}
-      ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}${pumpOn ? ". «pump?»: hvor pumpa du ble (lett, passe, pumpa)" : ""}${project ? ". Marker «støt» på forsøkene på prosjektet; resten (oppvarming, nedklatring) teller ikke i oversikten" : ""}.</p>` : ""}
+      ${w.routes.length ? `<p class="meta wo-chain-hint">Trykk på en ${tau ? "rute" : "problem"} for toppet/ikke toppet${w.routes.length > 1 ? `, og på lenken for ${tau ? "ruter" : "problemer"} gjort på rad uten pause` : ""}${pumpOn ? ". «pump?»: hvor pumpa du ble (lett, passe, pumpa)" : ""}${project ? `. Marker «støt» på ${named ? "forsøkene på prosjektet" : "rundene du gikk for"}; resten (oppvarming, nedklatring) teller ikke i oversikten` : ""}.</p>` : ""}
+      ${named ? `<datalist id="wo-projects">${(projectNames || []).map((n) => `<option value="${esc(n)}">`).join("")}</datalist>` : ""}
       ${project ? "" : w.warm ? `<div class="wo-warm-bar"><span><strong>Oppvarming</strong> – rutene du legger til nå teller ikke i oversikten</span>
           <button type="button" class="secondary small-btn" data-wo-warm-done>Ferdig oppvarmet</button></div>`
         : !w.routes.length ? `<button type="button" class="link-btn wo-warm-back" data-wo-warm-back>Tilbake til oppvarming</button>` : ""}
@@ -1627,15 +1643,16 @@ function workoutTitle(rows) {
 
 // Rutene som øvelser. Oppvarming, og på prosjekt alt som ikke er støt, lagres med warmup (teller ikke i oversikten).
 function climbExercises(w) {
-  const name = w.discipline === "tau" ? "Rute" : "Problem", project = w.focus === "prosjekt";
+  const name = w.discipline === "tau" ? "Rute" : "Problem", project = STOT_FOCUSES.includes(w.focus);
   return [
     ...(w.warmups || []).map((g) => ({ name, grade: g, notes: "toppet", warmup: true })),
     ...w.routes.map((r) => ({ name, grade: r.grade,
       notes: (r.topped ? "toppet" : "ikke toppet") + (r.chain ? ", på rad med forrige" : "")
-        + (r.pump && w.focus === "volum" ? `, ${r.pump}` : ""), ...(project && !r.stot ? { warmup: true } : {}) }))];
+        + (r.pump && w.focus === "volum" ? `, ${r.pump}` : ""), ...(project && !r.stot ? { warmup: true } : {}),
+      route_name: w.focus === "prosjekt" && r.stot && r.name?.trim() || null }))];
 }
 // Prosjekt uten noen støt markert: spør før lagring (ellers havner ingenting i prosjektoversikten)
-const missingStot = (w) => w.focus === "prosjekt" && w.routes.length && !w.routes.some((r) => r.stot)
+const missingStot = (w) => STOT_FOCUSES.includes(w.focus) && w.routes.length && !w.routes.some((r) => r.stot)
   && !confirm("Ingen ruter er markert som støt, så økta vises ikke i prosjektoversikten. Lagre likevel?");
 
 async function finishClimb() {
@@ -1654,7 +1671,7 @@ async function finishClimb() {
     const groups = [];
     w.routes.forEach((r) => (r.chain && groups.length ? groups.at(-1).push(r) : groups.push([r])));
     const routes = groups.map((g) => {
-      const t = g.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}${r.stot && w.focus === "prosjekt" ? " (støt)" : ""}`).join(" → ");
+      const t = g.map((r) => `${r.grade} ${r.topped ? "✓" : "✗"}${r.stot && STOT_FOCUSES.includes(w.focus) ? ` (støt${r.name?.trim() ? `: ${r.name.trim()}` : ""})` : ""}`).join(" → ");
       const pump = g.find((r) => r.pump)?.pump;
       return (g.length > 1 ? `[${t}] ${g.length} på rad` : t) + (pump ? ` (${pump})` : "");
     }).join(", ");
@@ -1711,6 +1728,11 @@ $("#sheet-body").addEventListener("input", (e) => {
     return saveWorkout();
   }
   if (e.target.id === "wo-duration") { workout.duration = e.target.value.trim() || null; return saveWorkout(); }
+  if (e.target.matches("[data-wo-name]")) {
+    const g = e.target.closest("[data-gstart]");
+    for (let i = Number(g.dataset.gstart); i <= Number(g.dataset.gend); i++) workout.routes[i].name = e.target.value;
+    return saveWorkout();
+  }
   const f = e.target.dataset.f, set = e.target.closest("[data-set]"), ex = e.target.closest("[data-ex]");
   if (!f || !set || !ex) return;
   workout.exercises[ex.dataset.ex].sets[set.dataset.set][f] = e.target.value;
@@ -1739,19 +1761,20 @@ $("#sheet-body").addEventListener("click", (e) => {
       workout.routes = []; workout.warmups = [];
     }
     workout.focus = next;
-    if (next === "prosjekt" && (workout.warmups || []).length) { // oppvarmingen blir vanlige ruter (ikke støt)
+    if (STOT_FOCUSES.includes(next) && (workout.warmups || []).length) { // oppvarmingen blir vanlige ruter (ikke støt)
       workout.routes = [...workout.warmups.map((g) => ({ grade: g, topped: true })), ...workout.routes];
       workout.warmups = [];
     }
   } else if (grade) {
-    if (workout.warm && workout.focus !== "prosjekt") (workout.warmups ??= []).push(grade.dataset.woGrade);
+    if (workout.warm && !STOT_FOCUSES.includes(workout.focus)) (workout.warmups ??= []).push(grade.dataset.woGrade);
     else workout.routes.push({ grade: grade.dataset.woGrade, topped: true });
   } else if (route) { // trykk på en rute: toppet / ikke toppet
     const r = workout.routes[route.dataset.route];
     r.topped = !r.topped;
   } else if (group && e.target.closest("[data-wo-stot]")) { // støt på prosjektet (hele raden)
     const a = Number(group.dataset.gstart), b = Number(group.dataset.gend), on = !workout.routes[a].stot;
-    for (let i = a; i <= b; i++) workout.routes[i].stot = on;
+    const name = on ? workout.routes.slice(0, a).reverse().find((r) => r.stot && r.name)?.name : undefined;
+    for (let i = a; i <= b; i++) { workout.routes[i].stot = on; if (name && !workout.routes[i].name) workout.routes[i].name = name; }
   } else if (group && e.target.closest("[data-wo-pump]")) { // lett → passe → pumpa → ikke satt
     const a = Number(group.dataset.gstart), b = Number(group.dataset.gend), cur = workout.routes[b].pump;
     for (let i = a; i <= b; i++) delete workout.routes[i].pump;
@@ -1760,7 +1783,8 @@ $("#sheet-body").addEventListener("click", (e) => {
   } else if (group && e.target.closest("[data-wo-chain]")) {
     // Lenken: koble raden til raden over, eller dele den siste ruta ut av en gruppe igjen
     const a = Number(group.dataset.gstart), b = Number(group.dataset.gend);
-    if (b > a) workout.routes[b].chain = false; else workout.routes[a].chain = true;
+    if (b > a) workout.routes[b].chain = false;
+    else { workout.routes[a].chain = true; workout.routes[a].stot = workout.routes[a - 1].stot; } // runden er støt eller ikke
   } else if (group && e.target.closest("[data-wo-route-remove]")) { // ✕: fjern siste rute i raden
     const b = Number(group.dataset.gend);
     workout.routes.splice(b, 1);
@@ -2358,11 +2382,26 @@ function routesInner() {
     <div class="rt-tiles" style="grid-template-columns:repeat(${focuses.length}, 1fr)">${tiles}</div>
     ${rows && routeFocus === "volum" ? volumeView(shown, rank)
       : rows && routeFocus === "utholdenhet" ? enduranceView(shown) + roundGrid(shown, rank, false)
-      : rows ? `<div class="rt-bars">${rows}</div>
+      : rows ? `${routeFocus === "prosjekt" ? projectsView(shown, rank) : ""}<div class="rt-bars">${rows}</div>
       <div class="load-legend rt-legend"><span class="rt-key rt-key-sent"></span>toppet
         <span class="rt-key rt-key-miss"></span>ikke toppet</div>`
       : routeFocus === "volum" ? `<p class="hint rt-empty">Ingen volumruter med pump markert de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`
       : `<p class="hint rt-empty">Ingen ${focuses.find(([k]) => k === routeFocus)[1].toLowerCase()}-${routeDisc === "buldring" ? "problemer" : "ruter"} de siste ${ROUTE_PERIODS.find(([d]) => d === routePeriod)[1].replace("i år", "12 månedene")}.</p>`}`;
+}
+
+// Prosjektene med navn: grad, forsøk over hvor mange økter, og når det ble toppet. Sist prøvd øverst.
+function projectsView(list, rank) {
+  const names = [...new Set(list.filter((r) => r.name).reverse().map((r) => r.name))];
+  if (!names.length) return "";
+  return `<div class="vol-sub">Prosjekter</div><div class="rt-projects">${names.map((n) => {
+    const tries = list.filter((r) => r.name === n), sent = tries.find((r) => r.topped);
+    const grade = tries.map((r) => r.grade).sort((a, b) => rank(b) - rank(a))[0];
+    const sessions = new Set(tries.map((r) => r.session)).size;
+    const upTo = sent ? tries.indexOf(sent) + 1 : tries.length;
+    return `<div class="rt-project${sent ? " sent" : ""}"><span class="rt-project-name">${esc(n)}</span>
+      <span class="rt-project-grade">${esc(grade)}</span>
+      <span class="meta">${sent ? `toppet ${esc(shortDay(sent.date))} · ` : ""}${upTo} forsøk · ${sessions} ${sessions === 1 ? "økt" : "økter"}</span></div>`;
+  }).join("")}</div>`;
 }
 
 const metersText = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${m} m`;
@@ -2757,12 +2796,13 @@ const climbEditable = (s) => s.type === "klatring" && !s.outdoor && (!s.exercise
 
 async function editClimb(s) {
   climbColors ??= (await api("/api/me").catch(() => ({}))).boulder_colors || [];
+  await loadProjectNames();
   // Prosjekt: alle rutene i rekkefølge, der støt er de som ikke er lagret som oppvarming
-  const project = s.climb_focus === "prosjekt", routes = [];
+  const project = STOT_FOCUSES.includes(s.climb_focus), routes = [];
   for (const e of s.exercises.filter((x) => project || !x.warmup)) {
     const n = e.notes || "";
     routes.push({ grade: e.grade, topped: !/ikke toppet/.test(n), chain: /på rad/.test(n) && routes.length > 0,
-                  ...(project && !e.warmup ? { stot: true } : {}),
+                  ...(project && !e.warmup ? { stot: true } : {}), ...(e.route_name ? { name: e.route_name } : {}),
                   ...(n.match(/\b(lett|passe|pumpa)\b/) ? { pump: n.match(/\b(lett|passe|pumpa)\b/)[1] } : {}) });
   }
   parkedWorkout = workout;

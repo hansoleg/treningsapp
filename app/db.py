@@ -246,7 +246,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 EXERCISE_FIELDS = [
     "name", "side", "sets", "reps", "weight_kg", "weight_mode", "duration_s",
-    "edge_mm", "grip", "distance_km", "grade", "notes", "warmup",
+    "edge_mm", "grip", "distance_km", "grade", "notes", "warmup", "route_name",
 ]
 
 
@@ -275,7 +275,8 @@ def init_db() -> None:
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
-        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER"})
+        add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER",
+                                                "route_name": "TEXT"})  # navn på et prosjekt (rute inne)
         conn.execute("UPDATE exercises SET weight_kg = NULL WHERE weight_kg = 0")  # 0 kg = ingen vekt
         if "start_time" in add_missing_columns(conn, "sessions", {"start_time": "TEXT"}):
             backfill_start_times(conn)
@@ -515,7 +516,7 @@ def logged_routes(from_date: str) -> list[dict]:
     """Ruter og buldreproblemer ført i klatreloggeren (inne): dato, disiplin, økttype, grad og om den ble toppet."""
     with connect() as conn:
         rows = conn.execute(
-            """SELECT s.id AS session_id, s.date, s.discipline, s.climb_focus, e.grade, e.notes
+            """SELECT s.id AS session_id, s.date, s.discipline, s.climb_focus, e.grade, e.notes, e.route_name
                FROM exercises e JOIN sessions s ON s.id = e.session_id
                WHERE s.user_id = ? AND s.type = 'klatring' AND COALESCE(s.outdoor, 0) = 0
                  AND e.name IN ('Rute', 'Problem') AND e.grade IS NOT NULL AND s.date >= ?
@@ -523,7 +524,7 @@ def logged_routes(from_date: str) -> list[dict]:
                ORDER BY s.date, e.id""", (uid(), from_date)).fetchall()
     return [{"session": r["session_id"], "date": r["date"], "discipline": r["discipline"] or "tau",
              "focus": r["climb_focus"], "grade": r["grade"], "topped": "ikke toppet" not in (r["notes"] or ""),
-             "chain": "på rad" in (r["notes"] or ""), "pump": _pump(r["notes"])} for r in rows]
+             "chain": "på rad" in (r["notes"] or ""), "pump": _pump(r["notes"]), "name": r["route_name"]} for r in rows]
 
 
 def _pump(notes: str | None) -> str | None:

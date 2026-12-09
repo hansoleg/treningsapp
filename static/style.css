@@ -608,7 +608,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .grade-chip:active { transform: scale(0.95); background: var(--accent-soft); }
 
 /* Ruter på rad står på samme linje, med pil mellom; trykk på en rute = toppet/ikke */
-.wo-group { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
+.wo-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
 .wo-ex-head + .wo-group { border-top: none; }
 .wo-group-routes { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .wo-pill { font: inherit; font-size: 0.92rem; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;
@@ -622,6 +622,17 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-chain svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wo-chain.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .wo-chain-hint { margin: 6px 0 0; }
+/* Navn på prosjektet: på egen linje under ruta */
+.wo-route-name { flex-basis: 100%; font: inherit; font-size: 0.9rem; padding: 7px 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); margin-top: 2px; }
+.route-name { font-size: 0.8rem; color: var(--muted); margin-left: 6px; }
+.rt-projects { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.rt-project { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 8px 10px; border-radius: 10px;
+  background: color-mix(in srgb, var(--climb-prosjekt) 8%, transparent); }
+.rt-project-name { font-weight: 600; }
+.rt-project-grade { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rt-project .meta { grid-column: 1 / -1; }
+.rt-project.sent .rt-project-grade::after { content: " ✓"; color: var(--climb-prosjekt); }
 /* Støt på prosjektet */
 .wo-stot { font: inherit; font-size: 0.78rem; font-weight: 600; height: 30px; padding: 0 10px; flex-shrink: 0;
   border-radius: 99px; border: 1px dashed var(--border); background: none; color: var(--muted); }

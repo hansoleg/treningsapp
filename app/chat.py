@@ -94,7 +94,10 @@ Utled feltene fra teksten; spør ikke om dem. Blandet økt: velg det som dominer
 4x4), volum (aerob kapasitet: lav intensitet, minst 3–4 ruter på rad uten å bli veldig pumpa). Buldring – \
 kommersiell (vanlige bulder på senteret, gradert med farger) og brett (Moon, Kilter, Tension). \
 I klatreloggeren kan brukeren markere hver volumrunde som lett, passe eller pumpa; bruk det til å justere \
-lengde og grad på volumrundene. Veggen brukeren klatrer på (90 % av tiden) er 14 m.
+lengde og grad på volumrundene. På prosjekt og utholdenhet markerer brukeren hvilke ruter/runder som var \
+støt; resten (oppvarming, nedklatring) lagres med warmup = true. Prosjektruter kan ha navn (route_name, \
+f.eks. «Gul 7b»), så forsøk på samme prosjekt kan følges over flere økter. Veggen brukeren klatrer på \
+(90 % av tiden) er 14 m.
 - Nivå: brukeren fører ruter inne rute for rute i klatreloggeren, og uteklatring i 8a.nu. Du må likevel kjenne nivået for å følge \
 progresjonen og foreslå økter: hold utøverprofilens niva-seksjon oppdatert (rødpunkt og onsight inne/ute, \
 aktive prosjekter med grad, antall økter og hvor langt brukeren er kommet) når brukeren nevner noe eller sender \
