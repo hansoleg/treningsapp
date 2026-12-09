@@ -19,7 +19,9 @@ DEFAULT_MINUTES = {"klatring": 90, "fjelltur": 180, "ski": 120, "løping": 45, "
 # RPE når den mangler (eldre økter): anslått ut fra hardhet eller klatretype
 RPE_FROM_INTENSITY = {"rolig": 3, "moderat": 5, "hard": 8}
 RPE_FROM_CLIMB = {"prosjekt": 8, "hard": 8, "kommersiell": 8, "brett": 8, "utholdenhet": 7, "volum": 4}
-FINGER_CLIMB_FOCUS = {"prosjekt", "hard", "kommersiell", "brett"}
+FINGER_CLIMB_FOCUS = {"hard", "kommersiell", "brett"}
+# Prosjekt på tau: mye av økta er oppvarming, pauser mellom støtene og sikring, så den teller ¾
+PROJECT_FINGER_SHARE = 0.75
 # Volum og utholdenhet sliter også på fingrene, men mindre på fingerstyrken: teller halvt. Utholdenhet har
 # høyere RPE enn volum, så belastningen blir likevel høyere.
 VOLUME_FINGER_SHARE = 0.5
@@ -34,11 +36,13 @@ def session_load(s: dict) -> int:
 
 
 def finger_share(s: dict) -> float:
-    """Hvor stor del av økta som regnes som fingerbelastning: 1 for fingerbrett, no hangs og prosjekt/hard
-    buldring/brett, halvparten for annen klatring (volum, utholdenhet), 0 ellers."""
+    """Hvor stor del av økta som regnes som fingerbelastning: 1 for fingerbrett, no hangs og buldring
+    (kommersiell, brett), ¾ for prosjekt på tau, halvparten for annen klatring (volum, utholdenhet), 0 ellers."""
     if s["type"] in ("fingerbrett", "vedlikehold"):
         return 1
     if s["type"] == "klatring":
+        if s["climb_focus"] == "prosjekt":
+            return PROJECT_FINGER_SHARE
         return 1 if s["climb_focus"] in FINGER_CLIMB_FOCUS else VOLUME_FINGER_SHARE
     return 0
 

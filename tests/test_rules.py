@@ -118,7 +118,8 @@ class TestFingerSessions(Base):
 class TestLoad(Base):
     def test_finger_share(self):
         self.assertEqual(load.finger_share({"type": "fingerbrett", "climb_focus": None}), 1)
-        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "prosjekt"}), 1)
+        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "prosjekt"}), 0.75)
+        self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "brett"}), 1)
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "volum"}), 0.5)
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "utholdenhet"}), 0.5)
 
