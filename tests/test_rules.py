@@ -122,12 +122,24 @@ class TestLoad(Base):
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "volum"}), 0.5)
         self.assertEqual(load.finger_share({"type": "klatring", "climb_focus": "utholdenhet"}), 0.5)
 
-    def test_ratio_compares_with_the_three_weeks_before(self):
+    def test_ratio_compares_with_the_last_four_weeks(self):
         for d in ("2026-11-05", "2026-11-12", "2026-11-17"):  # én økt i hver av de tre ukene før
             self.session(d, "løping", 60, rpe=5)
         self.session("2026-11-24", "løping", 60, rpe=5)          # én økt siste 7 dager
         r = load.ratios(TODAY)["total"]
         self.assertEqual((r["acute"], r["chronic"], r["ratio"]), (300, 300, 1.0))
+        self.session("2026-11-25", "løping", 60, rpe=5)          # dobbelt så mye siste 7 dager: snittet øker også
+        r = load.ratios(TODAY)["total"]
+        self.assertEqual((r["acute"], r["chronic"], r["ratio"]), (600, 375, 1.6))
+
+    def test_ratio_needs_history(self):
+        self.session("2026-11-24", "løping", 60, rpe=5)
+        self.assertIsNone(load.ratios(TODAY)["total"]["ratio"])
+
+    def test_bars_end_today(self):
+        self.session("2026-11-24", "løping", 60, rpe=5)
+        last = load.overview(TODAY)["weeks"][-1]
+        self.assertEqual((last["week_end"], last["other"]), (TODAY.isoformat(), 300))
         self.assertEqual(load.finger_share({"type": "løping", "climb_focus": None}), 0)
 
 

@@ -540,9 +540,7 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
   font-variant-numeric: tabular-nums; }
 .wo-set input:focus { outline: none; border-color: var(--accent); }
-.wo-check { height: 40px; border-radius: 10px; background: var(--border); color: var(--muted); font-weight: 700; font-size: 1.05rem; }
-.wo-set.done .wo-check { background: var(--accent); color: var(--accent-text); }
-.wo-set.done input { background: var(--accent-soft); border-color: transparent; }
+.wo-set-remove { height: 40px; border: none; background: none; color: var(--muted); font-size: 0.95rem; }
 .wo-add-set { margin-top: 10px; }
 .wo-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .wo-add input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px;
@@ -588,7 +586,9 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-clock { position: sticky; top: 0; z-index: 2; text-align: center; font-variant-numeric: tabular-nums;
   font-weight: 700; font-size: 4.2rem; line-height: 1; letter-spacing: -0.02em; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--bg)); padding: 16px 12px; border-radius: 20px;
-  margin: 4px 0 12px; }
+  margin: 4px 0 12px; display: block; width: 100%; border: none; font-family: inherit; cursor: pointer; }
+/* Styrke og klatring: mindre, bare for å følge med på pausene */
+.wo-clock.small { font-size: 2rem; padding: 8px 12px; border-radius: 14px; margin: 2px 0 10px; }
 .wo-last-note { font-size: 0.86rem; color: var(--muted); font-style: italic; margin-top: 2px; }
 .wo-last-note .meta { font-style: normal; }
 .wo-ex-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
@@ -622,6 +622,11 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-chain svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wo-chain.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .wo-chain-hint { margin: 6px 0 0; }
+/* Støt på prosjektet */
+.wo-stot { font: inherit; font-size: 0.78rem; font-weight: 600; height: 30px; padding: 0 10px; flex-shrink: 0;
+  border-radius: 99px; border: 1px dashed var(--border); background: none; color: var(--muted); }
+.wo-stot.on { border: 1px solid transparent; color: var(--climb-prosjekt);
+  background: color-mix(in srgb, var(--climb-prosjekt) 16%, transparent); }
 /* Hvor pumpa en runde var: lett (grønn), passe (gul), pumpa (rød) */
 .wo-pump { font: inherit; font-size: 0.78rem; font-weight: 600; height: 30px; padding: 0 10px; flex-shrink: 0;
   border-radius: 99px; border: 1px dashed var(--border); background: none; color: var(--muted); }

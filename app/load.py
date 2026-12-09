@@ -3,8 +3,9 @@
 Brukes til å se om belastningen øker for brått (en vanlig skaderisiko), både totalt
 og for fingrene alene – det er fingrene som oftest blir skadet hos klatrere.
 
-"Forholdet" er belastningen siste 7 dager delt på snittet per uke de 21 dagene før (uten siste uke i
-snittet, så et brått hopp ikke dempes av seg selv).
+"Forholdet" er belastningen siste 7 dager delt på snittet per 7 dager de siste 28 dagene (siste uke
+medregnet, så én rolig uke før ikke gir et dramatisk tall). Grafen viser de samme 7-dagersperiodene,
+med siste søyle = tallet øverst og streken = snittet det sammenlignes med.
 Rundt 0,8–1,3 regnes som en trygg økning; over ca. 1,5 øker skaderisikoen. Det er en
 tommelfingerregel (forskningen på eksakte grenser er omdiskutert), ikke en fasit.
 """
@@ -47,29 +48,32 @@ def _sum(sessions: list[dict], finger: bool = False) -> int:
 
 
 def ratios(today: date) -> dict:
-    """Siste 7 dager mot snitt per uke de 21 dagene før, totalt og for fingrene."""
+    """Siste 7 dager mot snitt per 7 dager de siste 28 dagene, totalt og for fingrene. Uten økter før
+    siste uke finnes det ikke noe å sammenligne med."""
     last28 = db.sessions_between((today - timedelta(days=27)).isoformat(), today.isoformat())
     week_start = (today - timedelta(days=6)).isoformat()
     last7 = [s for s in last28 if s["date"] >= week_start]
-    before = [s for s in last28 if s["date"] < week_start]
+    history = any(s["date"] < week_start for s in last28)
     out = {}
     for key, finger in (("total", False), ("finger", True)):
-        acute, chronic = _sum(last7, finger), _sum(before, finger) / 3
+        acute, chronic = _sum(last7, finger), _sum(last28, finger) / 4
         out[key] = {"acute": acute, "chronic": round(chronic),
-                    "ratio": round(acute / chronic, 2) if chronic else None}
+                    "ratio": round(acute / chronic, 2) if chronic and history else None}
     return out
 
 
 def overview(today: date, weeks: int = 8) -> dict:
-    monday = today - timedelta(days=today.weekday())
-    first = monday - timedelta(weeks=weeks - 1)
+    """Belastning per 7-dagersperiode som ender i dag (siste søyle = siste 7 dager)."""
+    first = today - timedelta(days=7 * weeks - 1)
     sessions = db.sessions_between(first.isoformat(), today.isoformat())
     week_rows = []
     for i in range(weeks):
-        start = first + timedelta(weeks=i)
-        in_week = [s for s in sessions if start.isoformat() <= s["date"] <= (start + timedelta(days=6)).isoformat()]
+        start = first + timedelta(days=7 * i)
+        end = start + timedelta(days=6)
+        in_week = [s for s in sessions if start.isoformat() <= s["date"] <= end.isoformat()]
         finger = _sum(in_week, finger=True)
-        week_rows.append({"week_start": start.isoformat(), "finger": finger, "other": _sum(in_week) - finger})
+        week_rows.append({"week_start": start.isoformat(), "week_end": end.isoformat(),
+                          "finger": finger, "other": _sum(in_week) - finger})
     return {"weeks": week_rows, **ratios(today)}
 
 
@@ -78,7 +82,7 @@ def summary_text(today: date) -> str:
     def line(name, d):
         if not d["chronic"]:
             return f"{name}: {d['acute']} siste 7 dager (for lite historikk til å sammenligne)."
-        return (f"{name}: {d['acute']} siste 7 dager mot snitt {d['chronic']} per uke de 3 ukene før "
+        return (f"{name}: {d['acute']} siste 7 dager mot snitt {d['chronic']} per 7 dager de siste 4 ukene "
                 f"→ forhold {d['ratio']:.2f}.")
     return ("Belastning (RPE × min; forhold over ~1,3 = brå økning, over ~1,5 = økt skaderisiko): "
             + line("Totalt", r["total"]) + " " + line("Fingre", r["finger"]))

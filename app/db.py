@@ -250,6 +250,12 @@ EXERCISE_FIELDS = [
 ]
 
 
+
+def _exercise_values(ex: dict) -> list:
+    """Verdiene i EXERCISE_FIELDS-rekkefølge. 0 kg er det samme som ingen vekt (kroppsvekt)."""
+    return [None if f == "weight_kg" and ex.get(f) == 0 else ex.get(f) for f in EXERCISE_FIELDS]
+
+
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row          # rader kan leses som dict: row["name"]
@@ -270,6 +276,7 @@ def init_db() -> None:
                                                "intensity": "TEXT", "distance_km": "REAL",
                                                "elevation_m": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER"})
+        conn.execute("UPDATE exercises SET weight_kg = NULL WHERE weight_kg = 0")  # 0 kg = ingen vekt
         if "start_time" in add_missing_columns(conn, "sessions", {"start_time": "TEXT"}):
             backfill_start_times(conn)
         # Engangs: faste titler. Den gamle tittelen tas vare på i title_orig, så den kan hentes tilbake.
@@ -446,7 +453,7 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
             conn.execute(
                 f"""INSERT INTO exercises (session_id, {", ".join(EXERCISE_FIELDS)})
                     VALUES (?, {", ".join("?" for _ in EXERCISE_FIELDS)})""",
-                (session_id, *(ex.get(f) for f in EXERCISE_FIELDS)),
+                (session_id, *_exercise_values(ex)),
             )
         return session_id
 
@@ -840,7 +847,7 @@ def replace_routes(session_id: int, discipline: str, max_grade: str | None, rout
         for ex in routes:
             conn.execute(f"""INSERT INTO exercises (session_id, {", ".join(EXERCISE_FIELDS)})
                              VALUES (?, {", ".join("?" for _ in EXERCISE_FIELDS)})""",
-                         (session_id, *(ex.get(f) for f in EXERCISE_FIELDS)))
+                         (session_id, *_exercise_values(ex)))
         retitle(conn, session_id)
         return True
 
