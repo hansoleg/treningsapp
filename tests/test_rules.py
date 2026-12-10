@@ -145,6 +145,13 @@ class TestLoad(Base):
 
 
 class TestPlanning(Base):
+    def test_add_and_delete_plan_item(self):
+        item_id, week = db.add_plan_item({"date": "2026-11-26", "type": "styrke", "title": "Styrke"})
+        self.assertEqual(week, "2026-11-23")
+        self.assertEqual([p["title"] for p in db.plan_for_week(week)], ["Styrke"])
+        self.assertTrue(db.delete_plan_item(item_id))
+        self.assertEqual(db.plan_for_week(week), [])
+
     def plan(self, items):
         db.replace_open_plan("2026-11-23", items)
         return planning.check_week("2026-11-23")

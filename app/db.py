@@ -731,6 +731,26 @@ def replace_open_plan(week_start: str, items: list[dict]) -> tuple[list[int], in
         return ids, kept
 
 
+def add_plan_item(item: dict) -> tuple[int, str]:
+    """Ett punkt lagt til for hånd i planen (sist på dagen). Gir (id, uka)."""
+    week_start = week_of(item["date"])
+    with connect() as conn:
+        sort = conn.execute("SELECT COALESCE(MAX(sort), -1) + 1 FROM plan_items WHERE user_id = ? AND week_start = ?",
+                            (uid(), week_start)).fetchone()[0]
+        item_id = conn.execute(
+            """INSERT INTO plan_items (user_id, week_start, date, type, title, duration_min, sort)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (uid(), week_start, item["date"], item["type"], item["title"], item.get("duration_min"), sort)).lastrowid
+        return item_id, week_start
+
+
+def delete_plan_item(item_id: int) -> bool:
+    """Fjerner et åpent punkt fra planen (punkter som er gjort, blir stående)."""
+    with connect() as conn:
+        return conn.execute("""DELETE FROM plan_items WHERE id = ? AND user_id = ?
+                               AND session_id IS NULL AND done_manual = 0""", (item_id, uid())).rowcount > 0
+
+
 def plan_for_week(week_start: str) -> list[dict]:
     """Ukeplanen, dag for dag, med status: done og (hvis koblet) økta som fullførte punktet."""
     with connect() as conn:

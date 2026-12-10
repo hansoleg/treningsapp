@@ -614,6 +614,28 @@ def plan_move(item_id: int, req: PlanMove) -> dict:
     return {"ok": True, "warnings": [w for w in planning.check_week(week_start) if w not in before]}
 
 
+class PlanAdd(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    type: ai.SessionType
+    title: str = Field(min_length=1, max_length=80)
+    duration_min: int | None = Field(None, ge=1, le=600)
+
+
+@app.post("/api/plan")
+def plan_add(req: PlanAdd) -> dict:
+    """Legg til en økt i planen for hånd (+ på en dag). Nye regelbrudd sendes tilbake som varsel."""
+    before = set(planning.check_week(db.week_of(req.date)))
+    item_id, week_start = db.add_plan_item(req.model_dump())
+    return {"id": item_id, "warnings": [w for w in planning.check_week(week_start) if w not in before]}
+
+
+@app.delete("/api/plan/{item_id}")
+def plan_delete(item_id: int) -> dict:
+    if not db.delete_plan_item(item_id):
+        raise HTTPException(404, "Fant ikke økta i planen (eller den er allerede gjort)")
+    return {"ok": True}
+
+
 PLAN_WEEKS_AHEAD = 3  # denne uka + 3 til i Plan
 
 

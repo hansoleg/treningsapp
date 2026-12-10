@@ -235,6 +235,12 @@ button.plan-item { width: 100%; text-align: left; font: inherit; color: inherit;
 .plan-tips { margin: 4px 0; padding-left: 18px; }
 .plan-tips li { margin: 6px 0; }
 .plan-days .plan-item { padding: 4px 0; border-top: none; }
+/* + under datoen: legg til en økt den dagen */
+.plan-add { margin-top: 6px; width: 26px; height: 26px; border-radius: 50%; border: 1px dashed var(--border);
+  background: none; color: var(--muted); font-size: 1rem; line-height: 1; padding: 0; }
+.plan-add-form { display: flex; flex-direction: column; gap: 8px; }
+.plan-add-form #plan-add-title { font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--card); color: var(--text); }
 .plan-days .diary-entries { gap: 6px; }
 .diary-day.today .diary-num, .diary-day.today .diary-wd { color: var(--accent); }
 /* Dagen i dag lyser svakt opp i planen */

@@ -663,7 +663,8 @@ async function loadWeek() {
     const items = week.plan.filter((p) => p.date === iso);
     const weekday = d.toLocaleDateString("no-NO", { weekday: "short" }).replace(".", "");
     days += `<div class="diary-day ${iso === todayIso ? "today" : ""}" data-day="${iso}">
-      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
+      <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span>
+        <button type="button" class="plan-add" data-plan-add="${iso}" aria-label="Legg til økt">+</button></div>
       <div class="diary-entries">${dayEntries(iso, items)}</div></div>`;
   }
 
@@ -804,7 +805,78 @@ function planSheetHtml(p) {
   if (!p.exercises.length && !tips.length && !facts.length) html += `<p class="hint">Ingen beskrivelse. Spør treneren hvis du vil ha detaljer.</p>`;
   if (WORKOUT_TYPES[p.type] && !p.done) html += `<button class="primary" data-start-workout="${p.id}">Start økta</button>`;
   else if (p.type === "løping" && !p.done) html += `<button class="primary" data-start-molle="${p.id}">Start på mølle</button>`;
+  if (!p.done) html += `<button class="link-btn wo-cancel" data-plan-delete="${p.id}">Fjern fra planen</button>`;
   return html;
+}
+
+// ---------- Legg til en økt i planen for hånd (+ på en dag) ----------
+// Type og en kort tittel (fylles ut etter typen), ev. varighet. Treneren får beskjed med neste melding.
+const PLAN_TYPES = [["klatring", "Klatring"], ["fingerbrett", "Fingerbrett"], ["styrke", "Styrke"], ["løping", "Løping"],
+  ["vedlikehold", "No hangs"], ["mobilitet", "Mobilitet"], ["fjelltur", "Fjelltur"], ["ski", "Ski"], ["annet", "Annet"]];
+let planDraft = null;
+
+function openPlanAdd(iso) {
+  planDraft = { date: iso, type: null, title: "", touched: false, minutes: "" };
+  openSheet(`Ny økt ${longDate(iso).toLowerCase()}`, planAddHtml());
+}
+
+function planAddHtml() {
+  const d = planDraft;
+  return `<form id="plan-add-form" class="plan-add-form">
+    <div class="wo-label">Type</div>
+    <div class="act-chips">${PLAN_TYPES.map(([k, l]) =>
+      `<button type="button" class="act-chip${k === d.type ? " on" : ""}" data-plan-type="${k}">${l}</button>`).join("")}</div>
+    <label class="wo-label" for="plan-add-title">Tittel</label>
+    <input id="plan-add-title" value="${esc(d.title)}" maxlength="80" placeholder="F.eks. Tau: volum" autocomplete="off">
+    <label class="wo-duration"><span class="wo-label">Varighet</span>
+      <input id="plan-add-min" inputmode="numeric" value="${esc(String(d.minutes || ""))}" placeholder="–" aria-label="Varighet i minutter"> min</label>
+    <button class="primary" type="submit" ${d.type ? "" : "disabled"}>Legg til i planen</button>
+  </form>`;
+}
+
+$("#sheet-body").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-plan-type]");
+  if (!chip || !planDraft) return;
+  planDraft.type = chip.dataset.planType;
+  if (!planDraft.touched) planDraft.title = PLAN_TYPES.find(([k]) => k === planDraft.type)[1];
+  planDraft.minutes = $("#plan-add-min").value;
+  $("#sheet-body").innerHTML = planAddHtml();
+});
+$("#sheet-body").addEventListener("input", (e) => {
+  if (e.target.id === "plan-add-title" && planDraft) { planDraft.title = e.target.value; planDraft.touched = true; }
+});
+$("#sheet-body").addEventListener("submit", async (e) => {
+  if (e.target.id !== "plan-add-form") return;
+  e.preventDefault();
+  const d = planDraft, title = $("#plan-add-title").value.trim() || PLAN_TYPES.find(([k]) => k === d.type)[1];
+  const minutes = Math.round(toNum($("#plan-add-min").value)) || null;
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    const res = await api("/api/plan", { method: "POST", body: JSON.stringify({
+      date: d.date, type: d.type, title, duration_min: minutes && Math.min(600, Math.max(1, minutes)) }) });
+    setCoachNote([coachNote(), `Brukeren la selv til en økt i planen: ${d.date} ${title} (${d.type}${minutes ? `, ${minutes} min` : ""}).`].join("\n").trim());
+    planDraft = null;
+    planWarnings = res.warnings || [];
+    closeSheet();
+    loadWeek();
+  } catch (err) {
+    btn.disabled = false;
+    alert(err.message);
+  }
+});
+
+async function deletePlanItem(id) {
+  const p = planItems[id];
+  if (!p || !confirm(`Fjerne «${p.title}» fra planen?`)) return;
+  try {
+    await api(`/api/plan/${id}`, { method: "DELETE" });
+    setCoachNote([coachNote(), `Brukeren fjernet selv en økt fra planen: ${p.date || "denne uka"} ${p.title}.`].join("\n").trim());
+    closeSheet();
+    loadWeek();
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 function openPlanItem(id) {
@@ -2947,6 +3019,10 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close-sheet]")) return closeSheet();
   const planItem = e.target.closest("[data-plan-item]");
   if (planItem) return openPlanItem(Number(planItem.dataset.planItem));
+  const planAdd = e.target.closest("[data-plan-add]");
+  if (planAdd) return openPlanAdd(planAdd.dataset.planAdd);
+  const planDel = e.target.closest("[data-plan-delete]");
+  if (planDel) return deletePlanItem(Number(planDel.dataset.planDelete));
   const test = e.target.closest("[data-test]");
   if (test) return openTest(test.dataset.test);
   if (e.target.closest("#assess-btn")) {
