@@ -16,11 +16,11 @@ primary_region = "arn"   # Stockholm, nærmest Norge
 [http_service]
   internal_port = 8080
   force_https = true
-  # Serveren stopper når den ikke brukes, og starter automatisk ved neste besøk.
-  # Det holder kostnaden nede; første forespørsel etter en pause tar et par sekunder.
-  auto_stop_machines = "stop"
+  # Serveren går hele tiden (ingen ventetid når appen åpnes). Den minste maskinen koster ca. 2,20 dollar i
+  # måneden. Starter den på nytt (ny versjon, feil), starter den automatisk.
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
 [[vm]]
   size = "shared-cpu-1x"
