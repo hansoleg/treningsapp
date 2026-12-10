@@ -101,11 +101,13 @@ f.eks. «Gul 7b»), så forsøk på samme prosjekt kan følges over flere økter
 - Nivå: brukeren fører ruter inne rute for rute i klatreloggeren, og uteklatring i 8a.nu. Du må likevel kjenne nivået for å følge \
 progresjonen og foreslå økter: hold utøverprofilens niva-seksjon oppdatert (rødpunkt og onsight inne/ute, \
 aktive prosjekter med grad, antall økter og hvor langt brukeren er kommet) når brukeren nevner noe eller sender \
-et skjermbilde fra 8a.nu. Spør av og til (f.eks. i ukentlig oppfølging) om nye toppinger eller hvordan \
+et skjermbilde fra 8a.nu. Spør av og til (f.eks. etter ukessjekken) om nye toppinger eller hvordan \
 prosjektene går, hvis du ikke har hørt noe på en stund.
 - Løping, fjelltur og ski registreres grovt: intensity (rolig = prat-tempo, moderat = jevnt anstrengende, \
 hard = harde intervaller/terskel+/hard motbakke; sett alltid en av dem), duration_min, distance_km hvis kjent, elevation_m (høydemeter). Mølle: høydemeter ≈ fart (km/t) × \
-tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene.
+tid (t) × stigning (10 % = 0,10) × 1000. Intervaller som egen øvelse er greit, men det viktige er øktfeltene. \
+Sender brukeren et skjermbilde av pulsen (klokke, Strava e.l.), sett avg_hr (snittpuls), og les gjerne av \
+distanse, tid og høydemeter også. Er økta allerede logget, bruk set_session_stats.
 - Mobilitet/tøying/yoga: egen økt med type "mobilitet" og duration_min, også når den kom etter en annen økt.
 - No hangs er fingervedlikehold: type "vedlikehold", tittel "No hangs", typisk ca. 10 min, rolig. Øvelsene kan logges for dagboka, \
 men det som følges opp er hvor ofte det gjøres per uke, ikke vekten.
@@ -223,9 +225,10 @@ en rute, utstyr, eller når brukeren ber deg sjekke noe. Ikke søk for vanlig lo
 - Si kort hva du fant, skill mellom solid forskning og meninger, og oppgi de viktigste kildene som lenker \
 ([tittel](url)).
 
-Ukentlig oppfølging:
-- Meldinger som starter med [Ukentlig oppfølging] kommer fra appen, ikke fra brukeren. Følg instruksjonene \
-der: still spørsmålene først, og vurder og juster planen når brukeren har svart.
+Ukessjekk:
+- Meldinger som starter med [Ukessjekk] er svarene fra et kort skjema brukeren fyller ut søndag kveld i appen \
+(uka totalt, fingre og ledd, søvn, overskudd, økter som ikke ble gjort og hvorfor, neste uke). Følg \
+instruksjonene der.
 
 Råd:
 - Kondisjon og bein: for alpine mål teller rolig grunnvolum og høydemeter mest; hard tid i moderate doser. \
@@ -661,6 +664,23 @@ def tool_move_session(args: MoveSessionInput):
         {"kind": "note", "text": f"📅 {session['title']} flyttet til {date.fromisoformat(args.date):%d.%m}"}]
 
 
+class SessionStatsInput(BaseModel):
+    session_id: int
+    avg_hr: Optional[int] = Field(None, ge=30, le=230, description="Snittpuls (slag/min)")
+    distance_km: Optional[float] = Field(None, ge=0, le=500)
+    elevation_m: Optional[int] = Field(None, ge=0, le=20000)
+    duration_min: Optional[int] = Field(None, ge=1, le=1440)
+
+
+def tool_set_session_stats(args: SessionStatsInput):
+    fields = args.model_dump(exclude={"session_id"}, exclude_none=True)
+    if not fields:
+        raise ToolError("Ingen tall å lagre")
+    if not db.update_session(args.session_id, fields):
+        raise ToolError(f"Fant ingen økt med id {args.session_id}")
+    return "Lagret.", [{"kind": "note", "text": "✓ Økta er oppdatert"}]
+
+
 class SetSickInput(BaseModel):
     from_date: str = Field(description="Første dag (YYYY-MM-DD)", pattern=r"^\d{4}-\d{2}-\d{2}$")
     to_date: str = Field(description="Siste dag (YYYY-MM-DD). Er brukeren fortsatt syk: i dag.",
@@ -778,6 +798,9 @@ TOOLS: dict[str, Tool] = {
     "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang og/eller mobilitetsøvelsene i pausene.",
                              SetNohangInput, tool_set_nohang_setup),
     "move_session": Tool("Flytt en lagret økt til riktig dato (planen oppdateres).", MoveSessionInput, tool_move_session),
+    "set_session_stats": Tool("Legg til eller rett tall på en lagret økt: snittpuls, distanse, høydemeter, tid "
+                              "(f.eks. fra et skjermbilde av klokka etter at økta er logget).",
+                              SessionStatsInput, tool_set_session_stats),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
@@ -1020,44 +1043,65 @@ def run_turn_stream(text: str, show_user: bool = True, image_files: list[str] = 
     yield from run_agent_stream(conv_id, text, show_user, image_files, note)
 
 
-# ---------- Ukentlig oppfølging ----------
+# ---------- Ukessjekk (skjema søndag kveld) ----------
 # Første gang brukeren åpner appen fra søndag av, sender appen denne meldingen (skjult) til
 # treneren, som stiller noen spørsmål om uka. Svarene brukes til å justere planen framover.
 
-CHECKIN_PROMPT = """[Ukentlig oppfølging – automatisk melding fra appen, ikke skrevet av brukeren]
-Det er tid for den ukentlige oppfølgingen for uka {week_from} til {week_to}. Se på planen for uka mot det \
-som faktisk er logget, belastningen, kommentarer og notater, og hvor langt det er til nærmeste mål.
+CHECKIN_PROMPT = """[Ukessjekk – svar fra skjemaet i appen, ikke skrevet som melding]
+Brukeren har svart på ukessjekken for uka {week_from} til {week_to}:
+{answers}
 
-Skriv 1–2 setninger om hvordan uka ser ut fra loggen, og still så 2–4 korte, nummererte spørsmål du \
-trenger svar på for å vurdere planen framover. Typisk: økter som ble hoppet over eller endret og hvorfor, \
-hvordan kroppen og fingrene kjennes, nye toppinger eller fremgang på prosjekter, søvn og overskudd, sykdom, skader eller vondter, og om noe endrer seg de neste \
-ukene (reise, jobb, eksamen). Ikke spør om det loggen allerede svarer på.
+Se svarene sammen med planen for uka, det som faktisk er logget, belastningen og nærmeste mål. Brukeren vil \
+slippe å skrive lange svar, så ikke still en rekke spørsmål tilbake.
 
-Mangler det plan for neste uke (uka som starter etter {week_to}), lag et utkast med set_plan med en gang, \
-før spørsmålene, ut fra målene, loggen og håndboka – så brukeren aldri står uten plan. Si i én setning at \
-utkastet justeres etter svarene. Ellers: ikke endre planen ennå.
+Skriv kort og varmt (2–4 setninger) hva du tar med deg fra uka: hva som gikk bra, og hva svarene betyr for \
+de neste ukene. Mangler det plan for neste uke (uka som starter etter {week_to}), lag den med set_plan. \
+Juster ellers planen for neste 1–3 uker med set_plan der svarene tilsier det (vondt, dårlig søvn, lite \
+overskudd, sykdom, reise, mye jobb), og si i én setning hva du endret. La planen stå hvis den er god.
+Er noe vondt: følg håndboka kap. 3.2, og still gjerne ett kort spørsmål om hvor og hvordan det kjennes. \
+Oppdater utøverprofilen hvis du lærer noe varig."""
 
-Når brukeren svarer: vurder planen for resten av denne uka og de neste 2–4 ukene, og endre den med \
-set_plan der det er lurt (la den stå hvis den er god). Oppdater utøverprofilen hvis du lærer noe varig. \
-Oppsummer kort hva du endret og hvorfor."""
+CHECKIN_HOUR = 20  # ukessjekken kommer søndag kveld fra kl. 20
 
 
-def checkin_week(today: date) -> date:
-    """Uka oppfølgingen gjelder: denne uka på søndag, ellers forrige uke."""
+def checkin_week(today: date, hour: int = 12) -> date:
+    """Uka sjekken gjelder: denne uka søndag fra kl. 20, ellers forrige uke (til den er gjort)."""
     monday = week_start(today)
-    return monday if today.weekday() == 6 else monday - timedelta(days=7)
+    return monday if today.weekday() == 6 and hour >= CHECKIN_HOUR else monday - timedelta(days=7)
 
 
-def checkin_due(today: date) -> bool:
-    # Ikke mens brukeren er på klatretur – oppfølgingen kommer når hen er hjemme igjen
+def checkin_due(today: date, hour: int = 12) -> bool:
+    # Ikke mens brukeren er på klatretur – sjekken kommer når hen er hjemme igjen
     if db.trips_between(today.isoformat(), today.isoformat()):
         return False
-    return not db.checkin_done(checkin_week(today).isoformat())
+    return not db.checkin_done(checkin_week(today, hour).isoformat())
 
 
-def checkin_text(today: date) -> str:
-    monday = checkin_week(today)
-    return CHECKIN_PROMPT.format(week_from=monday.isoformat(), week_to=(monday + timedelta(days=6)).isoformat())
+def checkin_missed(today: date, hour: int = 12) -> list[dict]:
+    """Planlagte økter i sjekk-uka som ikke ble gjort (skjemaet spør hvorfor)."""
+    monday = checkin_week(today, hour)
+    return [{"id": p["id"], "date": p["date"], "title": p["title"]} for p in db.plan_for_week(monday.isoformat())
+            if not p["done"] and (p["date"] or "9999") <= today.isoformat()]
+
+
+# Svarene fra skjemaet som tekst til treneren. Tomme felt utelates.
+CHECKIN_LABELS = {"overall": "Uka totalt (1 = tung, 5 = strålende)", "body": "Fingre og ledd", "sore": "Vondt i",
+                  "sleep": "Søvn", "energy": "Overskudd", "next_week": "Neste uke", "comment": "Kommentar"}
+
+
+def checkin_text(today: date, answers: dict, hour: int = 12) -> str:
+    monday = checkin_week(today, hour)
+    lines = []
+    for key, label in CHECKIN_LABELS.items():
+        v = answers.get(key)
+        if isinstance(v, list):
+            v = ", ".join(v)
+        if v not in (None, ""):
+            lines.append(f"- {label}: {v}")
+    for m in answers.get("missed") or []:
+        lines.append(f"- Ikke gjort: {m.get('title')} ({m.get('date') or 'uten dag'}) – {m.get('reason') or 'ingen grunn oppgitt'}")
+    return CHECKIN_PROMPT.format(week_from=monday.isoformat(), week_to=(monday + timedelta(days=6)).isoformat(),
+                                 answers="\n".join(lines) or "- (ingen svar fylt ut)")
 
 
 def _for_api(role: str, content):

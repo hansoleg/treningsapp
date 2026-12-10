@@ -235,16 +235,36 @@ def invite_accept(token: str, req: InviteAccept, request: Request, response: Res
     return {"ok": True}
 
 
+class MissedSession(BaseModel):
+    title: str = Field(max_length=120)
+    date: str | None = Field(None, max_length=10)
+    reason: str | None = Field(None, max_length=40)
+
+
+class CheckinAnswers(BaseModel):
+    overall: int | None = Field(None, ge=1, le=5)
+    body: str | None = Field(None, max_length=40)
+    sore: list[str] = Field(default_factory=list, max_length=10)
+    sleep: str | None = Field(None, max_length=40)
+    energy: str | None = Field(None, max_length=40)
+    missed: list[MissedSession] = Field(default_factory=list, max_length=20)
+    next_week: list[str] = Field(default_factory=list, max_length=10)
+    comment: str = Field("", max_length=1000)
+
+
 class ChatRequest(BaseModel):
     text: str = ""
     note: str = Field("", max_length=4000)  # beskjed fra appen til treneren (f.eks. økt ført i øktloggeren)
-    checkin: bool = False  # appen ber om den ukentlige oppfølgingen (teksten lages på serveren)
+    checkin: CheckinAnswers | None = None  # svarene fra ukessjekken (teksten til treneren lages på serveren)
     images: list[str] = Field(default_factory=list, max_length=images.MAX_IMAGES)  # base64-JPEG
 
 
 @app.get("/api/checkin")
 def checkin_status() -> dict:
-    return {"due": chat.checkin_due(datetime.now(chat.TZ).date())}
+    """Er ukessjekken klar (søndag fra kl. 20 til den er gjort)? I så fall også øktene som ikke ble gjort."""
+    now = datetime.now(chat.TZ)
+    due = chat.checkin_due(now.date(), now.hour)
+    return {"due": due, "missed": chat.checkin_missed(now.date(), now.hour) if due else []}
 
 
 class PasswordCheck(BaseModel):
@@ -293,11 +313,11 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
     """
     text, show_user, checkin_key = req.text.strip(), True, None
     if req.checkin:
-        today = datetime.now(chat.TZ).date()
-        checkin_key = chat.checkin_week(today).isoformat()
+        now = datetime.now(chat.TZ)
+        checkin_key = chat.checkin_week(now.date(), now.hour).isoformat()
         if not db.claim_checkin(checkin_key):
-            raise HTTPException(409, "Ukas oppfølging er allerede gjort")
-        text, show_user = chat.checkin_text(today), False
+            raise HTTPException(409, "Ukessjekken er allerede sendt")
+        text, show_user = chat.checkin_text(now.date(), req.checkin.model_dump(), now.hour), False
     if not text and not req.images:
         raise HTTPException(400, "Tom melding")
     try:
@@ -377,6 +397,9 @@ class SessionUpdate(BaseModel):
     rpe: int | None = Field(None, ge=1, le=10)
     intensity: Literal["rolig", "moderat", "hard"] | None = None
     climb_focus: Literal["prosjekt", "utholdenhet", "volum", "kommersiell", "hard", "brett"] | None = None
+    distance_km: float | None = Field(None, ge=0, le=500)
+    elevation_m: int | None = Field(None, ge=0, le=20000)
+    avg_hr: int | None = Field(None, ge=30, le=230)
 
 
 @app.patch("/api/sessions/{session_id}")

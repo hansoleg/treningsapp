@@ -274,7 +274,7 @@ def init_db() -> None:
         add_missing_columns(conn, "sessions", {"discipline": "TEXT", "climb_focus": "TEXT",
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
-                                               "elevation_m": "INTEGER"})
+                                               "elevation_m": "INTEGER", "avg_hr": "INTEGER"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER",
                                                 "route_name": "TEXT"})  # navn på et prosjekt (rute inne)
         conn.execute("UPDATE exercises SET weight_kg = NULL WHERE weight_kg = 0")  # 0 kg = ingen vekt
@@ -438,8 +438,8 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
                                      discipline, climb_focus, outdoor, max_grade,
-                                     intensity, distance_km, elevation_m, start_time, title_orig)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     intensity, distance_km, elevation_m, start_time, title_orig, avg_hr)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (uid(), session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
@@ -447,7 +447,7 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
              None if session.get("outdoor") is None else int(session["outdoor"]),
              session.get("max_grade"),
              session.get("intensity"), session.get("distance_km"), session.get("elevation_m"),
-             session.get("start_time"), session.get("title_orig")),
+             session.get("start_time"), session.get("title_orig"), session.get("avg_hr")),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):
@@ -874,8 +874,9 @@ def replace_routes(session_id: int, discipline: str, max_grade: str | None, rout
 
 
 def update_session(session_id: int, fields: dict) -> bool:
-    """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype)."""
-    fields = {k: v for k, v in fields.items() if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus")}
+    """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype, distanse, høydemeter, snittpuls)."""
+    fields = {k: v for k, v in fields.items()
+              if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus", "distance_km", "elevation_m", "avg_hr")}
     if not fields:
         return False
     with connect() as conn:

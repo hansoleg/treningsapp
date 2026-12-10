@@ -70,6 +70,8 @@ class Session(BaseModel):
     # For løping, fjelltur og ski: grovt
     distance_km: Optional[float] = Field(None, description="Hele øktas distanse, hvis kjent")
     elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")
+    avg_hr: Optional[int] = Field(None, ge=30, le=230, description="Snittpuls (slag/min), f.eks. fra et skjermbilde "
+                                                                  "av klokka. Bare når den er kjent.")
     exercises: list[Exercise]
 
 

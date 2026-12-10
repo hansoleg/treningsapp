@@ -115,6 +115,38 @@ function treadmillHtml(t) {
     }).join("")}</div>`;
 }
 
+// ---------- Nøkkeltall per økt (inspirert av Strava: store tall med liten etikett) ----------
+const TYPE_NAMES = { klatring: "Klatring", fingerbrett: "Fingerbrett", styrke: "Styrke", løping: "Løping",
+  fjelltur: "Fjelltur", ski: "Ski", mobilitet: "Mobilitet", vedlikehold: "No hangs", annet: "Annet" };
+const typeName = (t) => TYPE_NAMES[t] || t;
+const durText = (m) => m >= 60 ? `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
+// Tempo på løping: min/km ut fra tid og distanse (5:23)
+function paceText(s) {
+  if (s.type !== "løping" || !s.distance_km || !s.duration_min) return null;
+  const sec = Math.round((s.duration_min * 60) / s.distance_km);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+// [verdi, enhet, etikett]. Rekkefølgen er viktigst først; oppslaget viser alle, lista de første.
+function sessionStats(s) {
+  const km = s.distance_km ? [num(Math.round(s.distance_km * 10) / 10), "km", "Distanse"] : null;
+  const time = s.duration_min ? [durText(s.duration_min), "", "Tid"] : null;
+  const pace = paceText(s) ? [paceText(s), "/km", "Tempo"] : null;
+  const hm = s.elevation_m ? [s.elevation_m, "m", "Høydemeter"] : null;
+  const hr = s.avg_hr ? [s.avg_hr, "bpm", "Snittpuls"] : null;
+  const rpe = s.rpe ? [s.rpe, "/10", "RPE"] : null;
+  if (["løping", "fjelltur", "ski"].includes(s.type)) return [km, time, pace, hm, hr, rpe].filter(Boolean);
+  if (s.type === "klatring") {
+    const main = s.exercises.filter((e) => !e.warmup && e.grade), tau = s.discipline !== "buldring";
+    const n = isRouteList(s) ? main.length : 0;
+    return [time, n ? [n, "", tau ? (n === 1 ? "Rute" : "Ruter") : (n === 1 ? "Problem" : "Problemer")] : null,
+      n && tau && !s.outdoor ? [n * ROUTE_M, "m", "Klatret"] : null,
+      s.max_grade ? [s.max_grade, "", "Hardeste"] : null, rpe].filter(Boolean);
+  }
+  const sets = s.exercises.reduce((a, e) => a + (e.sets || 0), 0);
+  return [time, ["styrke", "fingerbrett"].includes(s.type) && sets ? [sets, "", "Sett"] : null, km, hm, hr, rpe].filter(Boolean);
+}
+const statHtml = ([v, unit, label]) => `<div><span>${label}</span><strong>${esc(String(v))}${unit ? `<small> ${esc(unit)}</small>` : ""}</strong></div>`;
+
 // Kompakt kort for én økt. Øvelsesnavn kan trykkes på for å se progresjon.
 // Klatreøkter fra loggeren: rutene som «6b ✓ → 6c ✓», én linje per gruppe på rad (samme som i loggeren)
 function isRouteList(s) {
@@ -133,7 +165,7 @@ function routesHtml(s) {
     ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(r.grade) ? "edge" : ""}" style="background:${esc(colorOf(r.grade))}"></i>` : ""}${esc(r.grade)}<span class="ok">${r.topped ? "✓" : "✗"}</span></span>`;
   const n = s.exercises.length - warm.length;
   const prob = s.discipline === "buldring", project = STOT_FOCUSES.includes(s.climb_focus);
-  return `<div class="route-list"><div class="meta">${project ? `${groups.length} støt${warm.length ? ` + ${warm.length} andre ruter` : ""}`
+  return `<div class="route-list"><div class="meta">${project ? `${groups.length} støt${groups.length !== n ? ` (${n} ruter)` : ""}${warm.length ? ` + ${warm.length} andre ruter` : ""}`
       : `${n} ${prob ? (n === 1 ? "problem" : "problemer") : (n === 1 ? "rute" : "ruter")}${warm.length ? ` + ${warm.length} i oppvarming` : ""}${prob || !n ? "" : ` · ~${n * ROUTE_M} m`}`}</div>
     ${warm.length ? `<div class="route-line route-warm"><span class="wo-warm-label">${project ? "Andre" : "Oppvarming"}</span>${warm.map((e) => `<span class="wo-pill warm">${boulder
       ? `<i class="grade-dot boulder ${["hvit", "svart"].includes(e.grade) ? "edge" : ""}" style="background:${esc(colorOf(e.grade))}"></i>` : ""}${esc(e.grade)}</span>`).join("")}</div>` : ""}
@@ -163,6 +195,8 @@ function sessionCard(s, action = "", editable = false) {
       <div class="session-head"><span class="tag">${esc(s.type)}</span>
         <span class="meta">${esc(meta.join(" · "))}</span>${action}</div>
       ${showTitle ? `<div class="session-title">${esc(s.title)}</div>` : ""}
+      ${["løping", "fjelltur", "ski"].includes(s.type) && sessionStats(s).length > 1
+        ? `<div class="stat-grid small">${sessionStats(s).slice(0, 4).map(statHtml).join("")}</div>` : ""}
 
       ${isRouteList(s) ? routesHtml(s) : exercises ? `<ul class="ex-list">${exercises}</ul>` : ""}
       ${parseTreadmill(s.notes) ? `<div class="ml-in-card">${treadmillHtml(parseTreadmill(s.notes))}</div>`
@@ -410,15 +444,86 @@ $("#chat-pending").addEventListener("click", (e) => {
   renderPending();
 });
 
-// Ukentlig oppfølging: første gang appen åpnes fra søndag av, stiller treneren noen spørsmål
-// om uka (meldingen til treneren lages på serveren og vises ikke).
+// Ukessjekk: søndag fra kl. 20 (og til den er sendt) kommer et kort skjema opp når appen åpnes. Svarene
+// går til treneren, som oppsummerer uka og justerer planen. «Senere» skjuler det til appen åpnes igjen.
+const CHECKIN_QS = [
+  ["body", "Fingre og ledd", ["kjennes bra", "litt stive", "vondt"]],
+  ["sleep", "Søvn", ["dårlig", "ok", "god"]],
+  ["energy", "Overskudd", ["lavt", "ok", "høyt"]],
+];
+const CHECKIN_SORE = ["fingre", "albue", "skulder", "kne", "rygg", "annet"];
+const CHECKIN_MISSED = ["tid", "sliten", "syk", "vondt", "valgte noe annet"];
+const CHECKIN_NEXT = ["ingenting spesielt", "reise", "mye jobb", "eksamen", "annet"];
+let checkinDraft = null, checkinSnoozed = false;
+
 async function maybeCheckin() {
-  if (sending) return;
+  if (sending || checkinSnoozed || !$("#sheet").hidden) return;
   try {
-    const { due } = await api("/api/checkin");
-    if (due) await streamChat({ checkin: true }, null);
+    const { due, missed } = await api("/api/checkin");
+    if (!due || !$("#sheet").hidden) return;
+    checkinDraft ??= { overall: null, body: null, sore: [], sleep: null, energy: null, next_week: [], comment: "",
+                       missed: missed.map((m) => ({ ...m, reason: null })) };
+    openSheet("Ukessjekk", checkinHtml());
   } catch { /* prøver igjen neste gang */ }
 }
+
+function checkinHtml() {
+  const d = checkinDraft;
+  const chips = (key, opts, multi = false, i = null) => `<div class="act-chips">${opts.map((o) => {
+    const on = i != null ? d.missed[i].reason === o : multi ? d[key].includes(o) : d[key] === o;
+    return `<button type="button" class="act-chip${on ? " on" : ""}" data-ci="${key}" data-v="${esc(o)}"${i != null ? ` data-i="${i}"` : ""}>${esc(o)}</button>`;
+  }).join("")}</div>`;
+  return `<div id="checkin" class="checkin">
+    <p class="meta">Noen trykk om uka, så justerer treneren planen.</p>
+    <div class="ci-q"><div class="wo-label">Hvordan var uka?</div>
+      <div class="rpe-buttons ci-scale">${[1, 2, 3, 4, 5].map((n) =>
+        `<button type="button" class="rpe${d.overall === n ? " on" : ""}" data-ci="overall" data-v="${n}">${n}</button>`).join("")}</div>
+      <div class="ci-ends meta"><span>tung</span><span>strålende</span></div></div>
+    ${CHECKIN_QS.map(([key, label, opts]) => `<div class="ci-q"><div class="wo-label">${label}</div>${chips(key, opts)}
+      ${key === "body" && d.body === "vondt" ? `<div class="meta ci-sub">Hvor?</div>${chips("sore", CHECKIN_SORE, true)}` : ""}</div>`).join("")}
+    ${d.missed.length ? `<div class="ci-q"><div class="wo-label">Ble ikke gjort</div>${d.missed.map((m, i) =>
+      `<div class="ci-missed"><div class="ci-missed-title">${esc(m.title)}${m.date ? ` <span class="meta">${esc(formatDate(m.date))}</span>` : ""}</div>
+        ${chips("missed", CHECKIN_MISSED, false, i)}</div>`).join("")}</div>` : ""}
+    <div class="ci-q"><div class="wo-label">Neste uke</div>${chips("next_week", CHECKIN_NEXT, true)}</div>
+    <input class="wo-note wide" id="ci-comment" value="${esc(d.comment)}" placeholder="Noe mer treneren bør vite? (valgfritt)">
+    <button class="primary" id="ci-send" ${d.overall ? "" : "disabled"}>Send til treneren</button>
+    <button class="link-btn wo-cancel" id="ci-later">Senere</button>
+  </div>`;
+}
+
+$("#sheet-body").addEventListener("click", (e) => {
+  if (!checkinDraft || !e.target.closest("#checkin")) return;
+  const d = checkinDraft, b = e.target.closest("[data-ci]");
+  if (b) {
+    const key = b.dataset.ci, v = b.dataset.v;
+    if (key === "overall") d.overall = d.overall === Number(v) ? null : Number(v);
+    else if (key === "missed") { const m = d.missed[b.dataset.i]; m.reason = m.reason === v ? null : v; }
+    else if (Array.isArray(d[key])) {
+      // «ingenting spesielt» utelukker de andre valgene for neste uke
+      const none = "ingenting spesielt";
+      d[key] = d[key].includes(v) ? d[key].filter((x) => x !== v)
+        : v === none ? [none] : [...d[key].filter((x) => x !== none), v];
+    } else d[key] = d[key] === v ? null : v;
+    if (key === "body" && d.body !== "vondt") d.sore = [];
+    const panel = $(".sheet-panel"), top = panel.scrollTop;
+    $("#sheet-body").innerHTML = checkinHtml();
+    panel.scrollTop = top;
+  } else if (e.target.id === "ci-later") {
+    checkinSnoozed = true;
+    closeSheet();
+  } else if (e.target.id === "ci-send") {
+    const answers = { ...d, comment: $("#ci-comment").value.trim(),
+                      missed: d.missed.map(({ title, date, reason }) => ({ title, date, reason })) };
+    checkinDraft = null;
+    closeSheet();
+    showView("chat");
+    appendItems([{ kind: "note", text: "✓ Ukessjekken er sendt" }]);
+    streamChat({ checkin: answers }, null);
+  }
+});
+$("#sheet-body").addEventListener("input", (e) => {
+  if (e.target.id === "ci-comment" && checkinDraft) checkinDraft.comment = e.target.value;
+});
 
 // Sender en melding og viser svaret mens det strømmer inn. userItem = null: ingen brukerboble.
 async function streamChat(body, userItem) {
@@ -2797,8 +2902,10 @@ function diaryDay(day, sessions) {
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
-        const meta = [s.type, s.duration_min ? `${s.duration_min} min` : null,
-        ].filter(Boolean); // klatretype og grad står i tittelen
+        const meta = [typeName(s.type), s.duration_min ? durText(s.duration_min) : null,
+          ...(["løping", "fjelltur", "ski"].includes(s.type) ? [paceText(s) ? `${paceText(s)} /km` : null,
+            s.avg_hr ? `♥ ${s.avg_hr}` : null] : []),
+        ].filter(Boolean); // klatretype, grad og km står i tittelen
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
@@ -2821,17 +2928,9 @@ function exerciseGroups(s) {
 function openEditSession(id) {
   const s = loggedSessions[id];
   if (!s) return;
-  // Øverst: type som en diskret linje, og nøkkeltallene som store tall (ikke knapper)
-  const kind = s.type; // resten (klatretype, grad, km) står i tittelen
-  const sets = s.exercises.reduce((a, e) => a + (e.sets || 0), 0);
-  const stats = [
-    s.duration_min ? [s.duration_min, "min"] : null,
-    s.distance_km ? [num(Math.round(s.distance_km * 10) / 10), "km"] : null,
-    s.elevation_m ? [s.elevation_m, "høydemeter"] : null,
-    s.max_grade ? [s.max_grade, "hardeste"] : null,
-    !s.distance_km && !s.max_grade && sets && ["styrke", "fingerbrett"].includes(s.type) ? [sets, "sett"] : null,
-    s.rpe ? [`${s.rpe}<small>/10</small>`, "RPE"] : null,
-  ].filter(Boolean).slice(0, 4);
+  // Som Strava: type og klokkeslett øverst, tittelen stort, kommentaren som beskrivelse, og nøkkeltallene i et
+  // rutenett med etikett over store tall
+  const stats = sessionStats(s);
   const groups = exerciseGroups(s);
   const exercises = isRouteList(s) ? `<h3 class="sub">${s.discipline === "buldring" ? "Problemer" : "Ruter"}</h3><div class="card">${routesHtml(s)}</div>`
     : groups.length ? `<h3 class="sub">Øvelser</h3><div class="card">${groups.map((g) => {
@@ -2844,18 +2943,13 @@ function openEditSession(id) {
     </div>`;
   }).join("")}</div>` : "";
   const mill = parseTreadmill(s.notes), noteText = mill ? mill.rest : s.notes;
-  const notes = noteText
-    ? `<p class="diary-note">${esc(noteText).replace(/\n/g, "<br>")}</p>`
-    : `<p class="hint">Ingen notater ennå.</p>`;
   openSheet(longDate(s.date), `
-    <div class="entry-title">${esc(s.title)}</div>
-    <div class="entry-kind"><i class="type-dot t-${esc(s.type)}"></i>${esc(kind)}</div>
-    ${stats.length ? `<div class="entry-stats" style="--n:${stats.length}">${stats.map(([v, label]) =>
-      `<div><strong>${typeof v === "string" && v.includes("<small>") ? v : esc(String(v))}</strong><span>${label}</span></div>`).join("")}</div>` : ""}
+    <div class="entry-kind"><i class="type-dot t-${esc(s.type)}"></i>${esc(typeName(s.type))}${s.start_time ? ` · kl. ${esc(s.start_time)}` : ""}${s.outdoor ? " · ute" : ""}</div>
+    <div class="entry-title big">${esc(s.title)}</div>
+    ${noteText ? `<p class="entry-desc">${esc(noteText).replace(/\n/g, "<br>")}</p>` : ""}
+    ${stats.length ? `<div class="stat-grid${stats.length % 3 === 0 || stats.length === 5 ? " three" : ""}">${stats.map(statHtml).join("")}</div>` : ""}
     ${mill ? `<h3 class="sub">Mølleøkta</h3><div class="card ml-plan">${treadmillHtml(mill)}</div>` : ""}
     ${exercises}
-    <h3 class="sub">Notater</h3>
-    <div class="card">${notes}</div>
     <div class="sheet-actions"><button class="secondary" id="edit-entry-btn">Rediger</button></div>`);
   $("#edit-entry-btn").addEventListener("click", () => (climbEditable(s) ? editClimb(s) : editSession(s)));
 }
@@ -2945,6 +3039,14 @@ function editSession(s) {
           <select id="edit-rpe">${["", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) =>
             `<option value="${v}" ${v === (s.rpe ?? "") ? "selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
       </div>
+      ${["løping", "fjelltur", "ski"].includes(s.type) ? `<div class="field-row">
+        <label class="field"><span class="field-label"><strong>Distanse</strong> <span class="meta">(km)</span></span>
+          <input id="edit-km" inputmode="decimal" value="${s.distance_km != null ? num(s.distance_km) : ""}"></label>
+        <label class="field"><span class="field-label"><strong>Høydem.</strong></span>
+          <input id="edit-hm" inputmode="numeric" value="${s.elevation_m ?? ""}"></label>
+        <label class="field"><span class="field-label"><strong>Snittpuls</strong></span>
+          <input id="edit-hr" inputmode="numeric" value="${s.avg_hr ?? ""}"></label>
+      </div>` : ""}
       ${s.type === "klatring" ? `
       <label class="field"><span class="field-label"><strong>Klatretype</strong></span>
         <select id="edit-climb">${climbOptions(s).map(([v, label]) =>
@@ -2982,6 +3084,13 @@ function editSession(s) {
     if (rpe && rpe !== s.rpe) {
       changes.rpe = rpe;
       if (s.type !== "klatring") s.intensity = rpe <= 4 ? "rolig" : rpe <= 6 ? "moderat" : "hard"; // som på serveren
+    }
+    // Distanse, høydemeter og snittpuls (løping, fjelltur, ski)
+    for (const [id, key, conv] of [["#edit-km", "distance_km", (v) => Math.round(v * 100) / 100],
+                                   ["#edit-hm", "elevation_m", Math.round], ["#edit-hr", "avg_hr", Math.round]]) {
+      if (!$(id)) continue;
+      const v = toNum($(id).value), val = v == null || Number.isNaN(v) ? null : conv(v);
+      if (val !== (s[key] ?? null)) changes[key] = val;
     }
     if ($("#edit-climb")) {
       const focus = $("#edit-climb").value || null;

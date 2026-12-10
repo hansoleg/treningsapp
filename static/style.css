@@ -398,7 +398,6 @@ svg.bars rect[class^="climb-"] { stroke: var(--card); stroke-width: 1.5px; }
 .entry-ex { padding: 8px 0; border-top: 1px solid var(--border); }
 .entry-ex:first-child { border-top: none; padding-top: 0; }
 .entry-set { color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-.diary-note { margin: 0; font-family: ui-serif, "New York", Georgia, serif; font-size: 1.05rem; line-height: 1.55; }
 
 
 /* Redigering av kommentarer */
@@ -559,8 +558,8 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-duration { display: flex; align-items: center; gap: 8px; margin: 14px 2px 4px; flex-wrap: wrap; }
 .wo-label { font-weight: 600; }
 .wo-rpe { margin: 16px 2px 0; }
-.wo-rpe .rpe { background: var(--card); border: 1px solid var(--border); height: 36px; }
-.wo-rpe .rpe.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.wo-rpe .rpe, .ci-scale .rpe { background: var(--card); border: 1px solid var(--border); height: 36px; }
+.wo-rpe .rpe.on, .ci-scale .rpe.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .wo-duration input { width: 64px; font: inherit; font-size: 16px; text-align: center; padding: 8px 4px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 
@@ -743,16 +742,23 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .ml-in-card .ml-summary { font-size: 0.86rem; margin: 0 0 4px; }
 .ml-in-card .ml-row { font-size: 0.86rem; padding: 5px 0; grid-template-columns: 52px 1fr auto; }
 
-/* Toppen av en økt i Logg: type som diskret linje, nøkkeltall som store tall */
-.entry-kind { color: var(--muted); font-size: 0.9rem; margin: 2px 0 12px; }
-.entry-stats { display: grid; grid-template-columns: repeat(var(--n), 1fr); background: var(--card);
-  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 4px; margin-bottom: 4px; }
-.entry-stats div { text-align: center; border-left: 1px solid var(--border); padding: 0 4px; min-width: 0; }
-.entry-stats div:first-child { border-left: none; }
-.entry-stats strong { display: block; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.entry-stats strong small { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
-.entry-stats span { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 1px; white-space: nowrap;
+/* Toppen av en økt i Logg (som Strava): type og klokkeslett, stor tittel, kommentaren som beskrivelse,
+   nøkkeltallene i et rutenett med liten etikett over store tall */
+.entry-kind { color: var(--muted); font-size: 0.88rem; margin: 0 0 4px; }
+.entry-title.big { font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 6px; }
+.entry-desc { margin: 0 0 4px; font-size: 1rem; line-height: 1.5; color: var(--text); }
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 12px; margin: 16px 0 6px; }
+.stat-grid.three { grid-template-columns: repeat(3, 1fr); }
+.stat-grid div { min-width: 0; }
+.stat-grid span { display: block; color: var(--muted); font-size: 0.78rem; margin-bottom: 1px; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
+.stat-grid strong { display: block; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-grid strong small { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+/* I chatten: samme tall, mindre og på én rad */
+.stat-grid.small { grid-template-columns: repeat(4, auto); justify-content: start; gap: 4px 18px; margin: 8px 0 2px; }
+.stat-grid.small strong { font-size: 1.05rem; }
+.stat-grid.small span { font-size: 0.72rem; }
 
 /* Ruter inne: fliser (hardeste toppet per type, også filter) og stolper per grad */
 .climbvar-prosjekt { --c: var(--climb-prosjekt); } .climbvar-utholdenhet { --c: var(--climb-utholdenhet); }
@@ -834,3 +840,14 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .ex-sets { font-size: 0.92rem; line-height: 1.55; font-variant-numeric: tabular-nums; }
 .ex-sep { color: var(--muted); }
 .ex-sets .ex-note { font-size: 0.82rem; line-height: 1.4; margin-top: 4px; }
+
+/* Ukessjekken: ett spørsmål per blokk, valg som knapper */
+.checkin { display: flex; flex-direction: column; gap: 14px; }
+.checkin > .meta { margin: 0; }
+.ci-q { display: flex; flex-direction: column; gap: 6px; }
+.ci-scale { display: grid; grid-template-columns: repeat(5, 1fr); }
+.ci-ends { display: flex; justify-content: space-between; font-size: 0.75rem; }
+.ci-sub { margin-top: 2px; }
+.ci-missed { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
+.ci-missed + .ci-missed { border-top: 1px solid var(--border); padding-top: 10px; }
+.ci-missed-title { font-weight: 600; }

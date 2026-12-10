@@ -304,6 +304,13 @@ class TestTitles(Base):
                                 {"name": "Rute", "grade": "6a", "notes": "toppet, på rad med forrige, passe"}])
         self.assertEqual([r["pump"] for r in db.logged_routes("2026-11-01")], [None, "passe"])
 
+    def test_heart_rate_and_distance_can_be_added(self):
+        sid = self.session("2026-11-24", "løping", 30, rpe=4)
+        db.update_session(sid, {"avg_hr": 148, "distance_km": 5.2})
+        s = db.get_session(sid)
+        self.assertEqual((s["avg_hr"], s["distance_km"]), (148, 5.2))
+        self.assertIn("5,2 km", s["title"])
+
     def test_project_routes_keep_their_name(self):
         self.session("2026-11-24", "klatring", 90, discipline="tau", climb_focus="prosjekt",
                      exercises=[{"name": "Rute", "grade": "6b", "notes": "toppet", "warmup": True},
@@ -349,6 +356,17 @@ class TestTripsAndSickness(Base):
         db.save_trip({"name": "El Chorro", "start_date": "2026-12-27", "end_date": "2027-01-07"})
         self.assertFalse(chat.checkin_due(date(2026, 12, 30)))
         self.assertTrue(chat.checkin_due(date(2027, 1, 8)))
+
+    def test_checkin_sunday_evening(self):
+        sunday = date(2026, 11, 29)
+        self.assertEqual(chat.checkin_week(sunday, 19), date(2026, 11, 16))  # før kl. 20: forrige uke
+        self.assertEqual(chat.checkin_week(sunday, 20), date(2026, 11, 23))  # fra kl. 20: denne uka
+        text = chat.checkin_text(sunday, {"overall": 4, "sore": ["fingre"], "comment": "",
+                                          "missed": [{"title": "Styrke", "date": "2026-11-26", "reason": "tid"}]}, 21)
+        self.assertIn("Uka totalt (1 = tung, 5 = strålende): 4", text)
+        self.assertIn("Vondt i: fingre", text)
+        self.assertIn("Ikke gjort: Styrke (2026-11-26) – tid", text)
+        self.assertNotIn("Kommentar", text)
 
     def test_sick_periods(self):
         chat.execute_tool("set_sick", {"from_date": "2026-11-16", "to_date": "2026-11-17"})
