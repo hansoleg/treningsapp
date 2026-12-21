@@ -121,8 +121,10 @@ const TYPE_NAMES = { klatring: "Klatring", fingerbrett: "Fingerbrett", styrke: "
 const typeName = (t) => TYPE_NAMES[t] || t;
 const durText = (m) => m >= 60 ? `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
 // Tempo på løping: min/km ut fra tid og distanse (5:23)
+// På mølla sier tempoet lite (stigningen gjør jobben): der vises høydemeter i stedet
+const isMill = (s) => s.type === "løping" && /^Mølle/.test(s.title || "");
 function paceText(s) {
-  if (s.type !== "løping" || !s.distance_km || !s.duration_min) return null;
+  if (s.type !== "løping" || isMill(s) || !s.distance_km || !s.duration_min) return null;
   const sec = Math.round((s.duration_min * 60) / s.distance_km);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
@@ -1313,13 +1315,13 @@ function hardestTopped() {
 }
 
 // ---------- No hangs: tidtaker ----------
-// 10 s heng / 20 s pause × 20 (vanlig) eller 10 s / 50 s × 20 med beinmobilitet i pausene (tar lengre tid). Grepene går på
+// 10 s heng / 20 s pause × 20 (vanlig) eller 10 s / 50 s × 20 med mobilitet i pausene (tar lengre tid). Grepene går på
 // rundgang etter brukerens oppsett (treneren kan endre det). Tiden regnes fra tidsstempler, så den stemmer
 // selv om telefonen låses en stund. Lyd ved start/slutt på hvert heng; skjermen holdes på mens økta går.
 
 const NOHANG_VARIANTS = {
   vanlig: { label: "Vanlig", on: 10, off: 20, reps: 20, desc: "10 s på · 20 s av · 20 heng" },
-  mobilitet: { label: "Med mobilitet", on: 10, off: 50, reps: 20, desc: "10 s på · 50 s av · 20 heng (ca. 20 min), beinmobilitet i pausene" },
+  mobilitet: { label: "Med mobilitet", on: 10, off: 50, reps: 20, desc: "10 s på · 50 s av · 20 heng (ca. 20 min), mobilitet i pausene" },
 };
 const NOHANG_PREP = 5; // nedtelling før første heng
 let nohangSetup = null, nohangTimer = null, nohangWake = null, nohangAudio = null, nohangLast = "";
@@ -1377,7 +1379,6 @@ function nohangHtml() {
       <div class="nh-num" id="nh-num"></div>
       <div class="nh-rep" id="nh-rep"></div>
       <div class="nh-grip" id="nh-grip"></div>
-      <div class="nh-mob" id="nh-mob"></div>
       <div class="nh-bar"><i id="nh-bar"></i></div>
     </div>
     <button class="secondary" data-nh-toggle id="nh-toggle">${w.running ? "Pause" : "Fortsett"}</button>
@@ -1499,14 +1500,13 @@ function nohangTick() {
 function nohangRender(st = nohangState()) {
   const el = $("#nh-timer");
   if (!el) return;
-  const seq = nohangSequence(workout.variant), mob = nohangSetup?.mobility || [];
+  const seq = nohangSequence(workout.variant);
   el.className = `nh-timer nh-${st.phase}${workout.running ? "" : " paused"}`;
   $("#nh-phase").textContent = !workout.running ? "Pause" : { klar: "Gjør deg klar", heng: "Heng", pause: "Hvil", ferdig: "Ferdig" }[st.phase];
   $("#nh-num").textContent = st.left || "✓";
   $("#nh-rep").textContent = st.phase === "ferdig" ? "" : `Heng ${Math.min(st.i + 1, st.reps)} av ${st.reps}`;
   const next = st.phase === "pause" ? seq[st.i + 1] : seq[st.i];
   $("#nh-grip").textContent = next ? (st.phase === "heng" ? next : `Neste: ${next}`) : "";
-  $("#nh-mob").textContent = workout.variant === "mobilitet" && st.phase === "pause" && mob.length ? mob[st.i % mob.length] : "";
   const span = st.phase === "heng" ? st.on : st.phase === "pause" ? st.off : NOHANG_PREP;
   $("#nh-bar").style.width = `${st.phase === "ferdig" ? 100 : Math.max(0, 100 - (st.left / span) * 100)}%`;
 }
@@ -1525,7 +1525,7 @@ async function finishNohang() {
   const w = workout, v = NOHANG_VARIANTS[w.variant];
   const seq = nohangSequence(w.variant).slice(0, done);
   const exercises = groupRuns(seq).map(([g, n]) => ({ name: g, sets: n, duration_s: v.on }));
-  // Med mobilitet deles tiden likt: halvparten no hangs, halvparten mobilitet (full økt: 10 + 10 min)
+  // Med mobilitet: halvparten av tiden hver, rundet likt (full økt er 19 min og noen sekunder: 10 + 10 min)
   const total = Math.max(1, Math.round(nohangElapsed() / 60000));
   const minutes = w.variant === "mobilitet" ? Math.max(1, Math.round(total / 2)) : total;
   try {
@@ -1534,15 +1534,10 @@ async function finishNohang() {
     const items = [{ kind: "session_saved", session: res.session }, ...(res.linked ? [{ kind: "note", text: "✓ Huket av i planen" }] : [])];
     let mobText = "";
     if (w.variant === "mobilitet") {
-      const mob = nohangSetup?.mobility || [], pauses = Math.max(0, done - (st.phase === "ferdig" ? 1 : 0));
-      const used = [...new Set(Array.from({ length: pauses }, (_, k) => mob[k % mob.length]).filter(Boolean))];
-      if (pauses) {
-        const m = await api("/api/workout", { method: "POST", body: JSON.stringify({
-          type: "mobilitet", title: "Beinmobilitet", start_time: startTimeOf(w), duration_min: Math.max(1, total - minutes), rpe: 2,
-          exercises: used.map((name) => ({ name })) }) });
-        items.push({ kind: "session_saved", session: m.session });
-        mobText = ` Pluss beinmobilitet i pausene (${used.join(", ")}), lagret som egen mobilitetsøkt.`;
-      }
+      const m = await api("/api/workout", { method: "POST", body: JSON.stringify({
+        type: "mobilitet", title: "Mobilitet", start_time: startTimeOf(w), duration_min: minutes, rpe: 2, exercises: [] }) });
+      items.push({ kind: "session_saved", session: m.session });
+      mobText = ` Pluss mobilitet i pausene (${minutes} min), lagret som egen mobilitetsøkt.`;
     }
     setCoachNote([coachNote(), `Brukeren gjorde no hangs i appen (allerede lagret, ikke logg på nytt): ${res.session.date}, `
       + `${v.on} s på / ${v.off} s av, ${done} av ${v.reps} heng (${groupRuns(seq).map(([g, n]) => `${g} ${n}`).join(", ")}), ${minutes} min.${mobText}`].join("\n").trim());
@@ -3073,6 +3068,7 @@ function diaryDay(day, sessions) {
         // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
         const meta = [s.duration_min ? durText(s.duration_min) : null,
           ...(["løping", "fjelltur", "ski"].includes(s.type) ? [paceText(s) ? `${paceText(s)} /km` : null,
+            isMill(s) && s.elevation_m ? `${s.elevation_m} hm` : null,
             s.avg_hr ? `♥ ${s.avg_hr}` : null] : []),
         ].filter(Boolean); // type, klatretype, grad og km står i tittelen; prikken viser typen med farge
         return `<button class="diary-entry" data-edit-session="${s.id}">

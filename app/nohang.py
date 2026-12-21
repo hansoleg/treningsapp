@@ -1,4 +1,4 @@
-"""No hangs-økta i appen: grepene på rundgang og mobilitetsøvelsene i pausene, per bruker.
+"""No hangs-økta i appen: grepene på rundgang, per bruker.
 
 Treneren kan endre oppsettet (set_nohang_setup). Uten eget oppsett brukes standarden under:
 fire fingre først og sist, tofingergrepene i midten når fingrene er varme. Antallet er for den vanlige
@@ -19,11 +19,6 @@ DEFAULT_GRIPS = [
     {"grip": "Half crimp", "reps": 3},
 ]
 
-DEFAULT_MOBILITY = [
-    "90/90 hofte", "Dyp knebøy (hold)", "Hoftebøyer-tøy (utfall)", "Froskestilling",
-    "Cossack squat", "Hamstring (fremoverbøy)", "Sommerfugl", "Due (pigeon)",
-]
-
 
 def setup(raw: str | None) -> dict:
     """Brukerens oppsett, med standard der noe mangler."""
@@ -31,4 +26,4 @@ def setup(raw: str | None) -> dict:
         data = json.loads(raw) if raw else {}
     except ValueError:
         data = {}
-    return {"grips": data.get("grips") or DEFAULT_GRIPS, "mobility": data.get("mobility") or DEFAULT_MOBILITY}
+    return {"grips": data.get("grips") or DEFAULT_GRIPS}

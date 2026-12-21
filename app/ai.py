@@ -53,7 +53,8 @@ class Session(BaseModel):
     rpe: Optional[int] = Field(None, ge=1, le=10, description=(
         "Opplevd anstrengelse for hele økta, 1–10. Sett alltid: bruk tallet brukeren oppgir, ellers anslå ut "
         "fra teksten (rolig tur ≈ 3, jevnt anstrengende ≈ 5–6, hard økt ≈ 7–8, helt kjørt ≈ 9–10)."))
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, description="Det tallene ikke sier (følelse, kropp, forhold). Gjenta aldri "
+                                                   "det som har eget felt; utelat hvis det ikke er noe å si.")
     start_time: Optional[str] = Field(
         None, pattern=r"^\d{2}:\d{2}$",
         description="Omtrent når økta startet (HH:MM), bare hvis brukeren sier det: «i morges» ≈ 07:00, «lunsj» ≈ 12:00, "

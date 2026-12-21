@@ -678,7 +678,6 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   margin: 6px 0 4px; }
 .nh-rep { color: var(--muted); font-weight: 600; }
 .nh-grip { font-size: 1.5rem; font-weight: 700; margin-top: 10px; min-height: 1.9rem; }
-.nh-mob { font-size: 1.1rem; font-weight: 600; color: var(--alt); margin-top: 6px; min-height: 1.4rem; }
 .nh-bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 14px; overflow: hidden; }
 .nh-bar i { display: block; height: 100%; width: 0; background: currentColor; transition: width 0.2s linear; }
 .nh-heng { background: var(--accent); border-color: transparent; color: var(--accent-text); }

@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, benchmarks, climbing, db, endurance, images, load, nohang, planning, profile, progression, titles
+from . import ai, benchmarks, climbing, db, endurance, images, load, planning, profile, progression, titles
 
 log = logging.getLogger("uvicorn.error")
 
@@ -71,9 +71,9 @@ enn å gjette.
 som løping med distanse og høydemeter – ikke logg den på nytt. Justeringer brukeren gjorde underveis står i \
 notatet; bruk dem neste gang du foreslår fart.
 - No hangs i appen: «start no hangs» åpner en tidtaker (10 s på / 20 s av, 20 heng, eller 10 s på / 50 s av, \
-20 heng med mobilitet i pausene). Økta (og mobiliteten) lagres av appen – ikke logg den på nytt. Grepene og \
-mobilitetsøvelsene ligger i brukerens oppsett; endre dem med set_nohang_setup når brukeren ber om det \
-(mobilitetsøvelsene velger du ut fra profilen og hva brukeren vil fokusere på).
+20 heng med mobilitet i pausene). Økta (og mobiliteten) lagres av appen – ikke logg den på nytt. Grepene \
+ligger i brukerens oppsett; endre dem med set_nohang_setup når brukeren ber om det. Hva brukeren gjør av \
+mobilitet i pausene, velger brukeren selv.
 - Øktloggeren: brukeren kan føre styrke- og fingerbrettøkter sett for sett selv (skriv «start styrkeøkt» \
 eller «start fingerbrett» i chatten, eller «Start økta» på en økt i planen), og klatreøkter inne rute for rute \
 med grad og toppet/ikke («start klatreøkt»). Kommentarer brukeren skriver på en øvelse, står i notatet og bør \
@@ -119,6 +119,10 @@ Utstyr og faste øvelsesnavn står i utøverprofilen.
 (står i sammendraget; bruk nøyaktig de fargenavnene i max_grade). Ute: fransk grad på tau, Font-grad på buldring.
 - Kommentarer ("skulderen var stram på benken"): lagre med set_notes på økta eller øvelsen. \
 Ta hensyn til kommentarer i historikken når du gir råd.
+- Notatet på en økt (notes) står rett ved nøkkeltallene i loggen. Ikke gjenta det som har eget felt: tid, distanse, \
+tempo, snittpuls, høydemeter, RPE, grad, klatretype, sett og vekter. Skriv det tallene ikke sier: hvordan det kjentes, \
+kroppen, forholdene, hva som var annerledes, og detaljer uten eget felt (makspuls, stigning på mølla, \
+antall forsøk eller ruter). Kort, 1–2 setninger. Er det ikke noe slikt å si, la notes stå tomt.
 
 Utøverprofil og mål:
 - Mål (grad, tur, styrke, form) lagres med set_goal og endres med update_goal. Spør etter måldato hvis den mangler.
@@ -635,17 +639,12 @@ class NohangGrip(BaseModel):
 
 
 class SetNohangInput(BaseModel):
-    grips: Optional[list[NohangGrip]] = Field(
-        None, description="Grepene i rekkefølge for den vanlige varianten (10 s på / 20 s av); summen bør være 20")
-    mobility: Optional[list[str]] = Field(None, description="Mobilitetsøvelser i pausene (varianten med mobilitet)")
+    grips: list[NohangGrip] = Field(
+        min_length=1, description="Grepene i rekkefølge for den vanlige varianten (10 s på / 20 s av); summen bør være 20")
 
 
 def tool_set_nohang_setup(args: SetNohangInput):
-    current = nohang.setup((db.get_user(db.uid()) or {}).get("nohang_json"))
-    if args.grips:
-        current["grips"] = [g.model_dump() for g in args.grips]
-    if args.mobility:
-        current["mobility"] = [m.strip() for m in args.mobility if m.strip()]
+    current = {"grips": [g.model_dump() for g in args.grips]}
     db.update_user(db.uid(), {"nohang_json": json.dumps(current, ensure_ascii=False)})
     total = sum(g["reps"] for g in current["grips"])
     return f"Lagret. {total} heng i den vanlige varianten.", [{"kind": "note", "text": "No hangs-økta er oppdatert"}]
@@ -795,7 +794,7 @@ TOOLS: dict[str, Tool] = {
                            TrackerIdInput, tool_delete_tracker),
     "delete_tracker_entry": Tool("Slett én registrering i en egen måling (ved retting).",
                                  TrackerEntryIdInput, tool_delete_tracker_entry),
-    "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang og/eller mobilitetsøvelsene i pausene.",
+    "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang.",
                              SetNohangInput, tool_set_nohang_setup),
     "move_session": Tool("Flytt en lagret økt til riktig dato (planen oppdateres).", MoveSessionInput, tool_move_session),
     "set_session_stats": Tool("Legg til eller rett tall på en lagret økt: snittpuls, distanse, høydemeter, tid "

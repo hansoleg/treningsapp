@@ -207,13 +207,11 @@ class TestNohang(Base):
     def test_default_setup_is_20_hangs(self):
         setup = nohang.setup(None)
         self.assertEqual(sum(g["reps"] for g in setup["grips"]), 20)
-        self.assertTrue(setup["mobility"])
 
-    def test_coach_can_change_mobility_only(self):
-        chat.execute_tool("set_nohang_setup", {"mobility": ["Dyp knebøy", "Froskestilling"]})
+    def test_coach_can_change_grips(self):
+        chat.execute_tool("set_nohang_setup", {"grips": [{"grip": "Half crimp", "reps": 10}, {"grip": "Trefinger drag", "reps": 10}]})
         setup = nohang.setup(db.get_user(1)["nohang_json"])
-        self.assertEqual(setup["mobility"], ["Dyp knebøy", "Froskestilling"])
-        self.assertEqual(setup["grips"], nohang.DEFAULT_GRIPS)  # grepene står som før
+        self.assertEqual([g["grip"] for g in setup["grips"]], ["Half crimp", "Trefinger drag"])
 
     def test_app_saves_no_hangs_without_exercise_check(self):
         sid = self.session("2026-11-25", "vedlikehold", 10, title="No hangs",
