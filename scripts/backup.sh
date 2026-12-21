@@ -15,7 +15,16 @@ DUMP=aW1wb3J0IGJhc2U2NCwgb3MsIHNxbGl0ZTMsIHN5cwpzID0gc3FsaXRlMy5jb25uZWN0KCIvZGF
 mkdir -p "$DIR"
 out="$DIR/trening-$(date +%F).db"
 tmp="$(mktemp)"
-trap 'rm -f "$tmp" "$tmp.b64"' EXIT
+# Feiler noe (f.eks. utløpt innlogging hos Fly), står det i loggen og du får et varsel på Macen
+finish() {
+  code=$?
+  rm -f "$tmp" "$tmp.b64"
+  if (( code != 0 )); then
+    echo "$(date '+%F %T') FEIL: ingen sikkerhetskopi (kode $code). Prøv: fly auth login" >&2
+    osascript -e 'display notification "Kjør «fly auth login» i terminalen, og så scripts/backup.sh." with title "Treningslogg: sikkerhetskopien feilet"' || true
+  fi
+}
+trap finish EXIT
 
 curl -s -o /dev/null --max-time 30 "https://$APP.fly.dev/" || true  # vekk maskinen hvis den sover
 "$FLY" ssh console -a "$APP" -C "sh -c 'echo $DUMP | base64 -d | python3'" 2>/dev/null | grep -v '^Connecting' > "$tmp.b64"

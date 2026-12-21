@@ -3,6 +3,9 @@
 app = "treningslogg-1b1f"
 primary_region = "arn"   # Stockholm, nærmest Norge
 
+# Vekselminne på disk: uten det krasjer serveren når de 256 MB minnet er brukt opp.
+swap_size_mb = 512
+
 [build]
 
 [env]
