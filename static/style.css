@@ -877,3 +877,21 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .reordering .wo-ex.lifted { transition: none; position: relative; z-index: 3; border-color: var(--accent);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 @media (prefers-reduced-motion: reduce) { .reordering .wo-ex { transition: none; } }
+
+/* Likte du økta? */
+.liked { margin: 16px 2px 0; }
+.liked .act-chips { margin-top: 6px; }
+.liked .act-chip { --c: var(--accent); }
+/* ✓ toppet prosjekt og ★ ny pers i loggen */
+.mark { font-size: 0.9em; }
+.sent-mark { color: var(--climb-prosjekt); }
+.star-mark { color: var(--climb-utholdenhet); }
+/* Løping: rolig / moderat / hard på de siste øktene */
+.run-split { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.run-split-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.run-dots { display: flex; gap: 8px; margin: 10px 0 8px; }
+.run-dots i { width: 16px; height: 16px; border-radius: 50%; }
+.run-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.88rem; color: var(--muted); }
+.run-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.run-rolig { background: var(--climb-prosjekt); } .run-moderat { background: var(--climb-utholdenhet); } .run-hard { background: var(--danger); }
+#review-btn { margin-top: 8px; }

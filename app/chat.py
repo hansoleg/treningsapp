@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, benchmarks, climbing, db, endurance, images, load, planning, profile, progression, titles
+from . import ai, benchmarks, climbing, db, endurance, images, load, planning, profile, progression, review, titles
 
 log = logging.getLogger("uvicorn.error")
 
@@ -139,6 +139,11 @@ kan resultatene ikke sammenlignes. Ber brukeren om en formvurdering, gjør den e
 i styrker_svakheter.
 - Bruk profilen aktivt: individualiser rådene – prioriter svakhetene som betyr mest for målet, ta hensyn til \
 skader og rammer, og foreslå en test når nivået i noe viktig er ukjent.
+- «Hva har funket»-gjennomgang (når brukeren ber om det): hent get_training_review. Svar kort med tre deler: \
+hva som ser ut til å ha funket, hva som ikke har det, og hva brukeren liker. Sammenlign perioder (mye mot lite av \
+noe) med hvordan kroppen, overskuddet, testene og gradene utviklet seg. Vær ærlig om usikkerheten: én person, mange \
+ting på en gang, så det er hint og ikke bevis. Er det for lite data til å si noe, si det, og hva som mangler (ofte \
+en ny test). Avslutt med ett eller to konkrete forslag å prøve de neste ukene, og lagre det viktigste i utøverprofilen.
 
 Planlegging (dagplan for uka):
 - Brukeren vil ha en plan dag for dag: legg alle punktene på en dag (date). Fleksible økter (mobilitet, \
@@ -152,6 +157,9 @@ lettere uke ca. hver 4. uke, og nedtrapping før målet.
 6 timer teller som én). Maks ca. 3 av dem er tunge; resten fylles med no hangs (kap. 3.1) på dager uten klatring \
 og tung fingertrening, eller minst 6 t fra klatringen samme dag. No hangs er korte og kommer i tillegg til de \
 5–6 vanlige øktene. Kontrollen i set_plan sier fra hvis uka har for få.
+- Løping: ca. 80 % av øktene rolige og ca. 20 % harde (intervaller), med få moderate. Sammendraget viser fordelingen \
+på de siste 10 øktene; bruk den når du velger hardhet på neste løpeøkt. Med få løpeturer i uka blir det en hard \
+økt omtrent hver femte tur. Klatremål, tunge fingerdager og belastning går foran.
 - Restitusjon: minst én ekte hviledag i uka uten fingerbelastning – heller ikke no hangs (lett mobilitet er greit); tunge fingerøkter (max hangs, \
 lifts, prosjekt, buldring (kommersiell og brett) – ikke volum eller utholdenhet) ~48 t fra hverandre og maks ~3 i uka; ikke hard \
 fingertrening dagen før prosjekt; ikke løping dagen etter lang tur eller hard løping, med mindre det er bevisst. \
@@ -669,6 +677,18 @@ class SessionStatsInput(BaseModel):
     distance_km: Optional[float] = Field(None, ge=0, le=500)
     elevation_m: Optional[int] = Field(None, ge=0, le=20000)
     duration_min: Optional[int] = Field(None, ge=1, le=1440)
+    liked: Optional[Literal[1, 2, 3]] = Field(None, description="Likte brukeren økta? 1 nei, 2 ok, 3 ja")
+    sent: Optional[bool] = Field(None, description="Prosjektøkt: ble prosjektet toppet?")
+
+
+class ReviewInput(BaseModel):
+    weeks: int = Field(12, ge=4, le=52, description="Antall uker bakover")
+
+
+def tool_training_review(args: ReviewInput):
+    today = datetime.now(TZ).date()
+    db.update_user(db.uid(), {"review_date": today.isoformat()})
+    return review.text(today, args.weeks), []
 
 
 def tool_set_session_stats(args: SessionStatsInput):
@@ -797,9 +817,12 @@ TOOLS: dict[str, Tool] = {
     "set_nohang_setup": Tool("Endre no hangs-økta i appen: grepene på rundgang.",
                              SetNohangInput, tool_set_nohang_setup),
     "move_session": Tool("Flytt en lagret økt til riktig dato (planen oppdateres).", MoveSessionInput, tool_move_session),
-    "set_session_stats": Tool("Legg til eller rett tall på en lagret økt: snittpuls, distanse, høydemeter, tid "
-                              "(f.eks. fra et skjermbilde av klokka etter at økta er logget).",
+    "set_session_stats": Tool("Legg til eller rett tall på en lagret økt: snittpuls, distanse, høydemeter, tid, om "
+                              "brukeren likte den, om prosjektet ble toppet (f.eks. fra et skjermbilde av klokka etter at økta er logget).",
                               SessionStatsInput, tool_set_session_stats),
+    "get_training_review": Tool("Tallene til en «hva har funket»-gjennomgang: treningen uke for uke, svarene fra "
+                                "ukessjekken, hva brukeren likte, toppede prosjekter, styrke og tester.",
+                                ReviewInput, tool_training_review),
     "set_sick": Tool("Marker dager brukeren var (eller er) syk. De vises som «Syk» i stedet for hvile.",
                      SetSickInput, tool_set_sick),
     "set_goal": Tool("Lagre et nytt treningsmål.", SetGoalInput, tool_set_goal),
@@ -883,6 +906,10 @@ def fmt_session(s: dict) -> str:
              f"hardeste {s['max_grade']}" if s.get("max_grade") else None]
     if any(climb):
         head += " [" + ", ".join(c for c in climb if c) + "]"
+    if s.get("sent"):
+        head += " (prosjektet toppet)"
+    if s.get("liked"):
+        head += f" (likte økta: {review.LIKED[s['liked']]})"
     body = "; ".join(fmt_exercise(e) for e in s["exercises"])
     line = f"{head} | {body}" if body else head
     if s.get("notes"):
@@ -1099,8 +1126,10 @@ def checkin_text(today: date, answers: dict, hour: int = 12) -> str:
             lines.append(f"- {label}: {v}")
     for m in answers.get("missed") or []:
         lines.append(f"- Ikke gjort: {m.get('title')} ({m.get('date') or 'uten dag'}) – {m.get('reason') or 'ingen grunn oppgitt'}")
+    extra = ("\n\nDet er nå nok ukessjekker til en «hva har funket»-gjennomgang. Tilby den i én setning til slutt "
+             "(ikke gjør den nå)." if review.due(today) else "")
     return CHECKIN_PROMPT.format(week_from=monday.isoformat(), week_to=(monday + timedelta(days=6)).isoformat(),
-                                 answers="\n".join(lines) or "- (ingen svar fylt ut)")
+                                 answers="\n".join(lines) or "- (ingen svar fylt ut)") + extra
 
 
 def _for_api(role: str, content):

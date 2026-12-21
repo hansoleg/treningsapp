@@ -31,7 +31,7 @@ load_dotenv()  # leser .env (der API-nøkkelen ligger) før AI-klienten opprette
 
 from datetime import date, datetime, timedelta, timezone  # noqa: E402
 
-from . import activity, ai, benchmarks, chat, climbing, db, endurance, images, load, planning, profile, progression, report, titles, treadmill, users  # noqa: E402
+from . import activity, ai, benchmarks, chat, climbing, db, endurance, highlights, images, load, planning, profile, progression, report, titles, treadmill, users  # noqa: E402
 
 app = FastAPI(title="Treningsapp")
 db.init_db()
@@ -315,7 +315,7 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
     if req.checkin:
         now = datetime.now(chat.TZ)
         checkin_key = chat.checkin_week(now.date(), now.hour).isoformat()
-        if not db.claim_checkin(checkin_key):
+        if not db.claim_checkin(checkin_key, req.checkin.model_dump()):
             raise HTTPException(409, "Ukessjekken er allerede sendt")
         text, show_user = chat.checkin_text(now.date(), req.checkin.model_dump(), now.hour), False
     if not text and not req.images:
@@ -376,7 +376,7 @@ def profile_set(key: str, req: ProfileSectionIn) -> dict:
 
 @app.get("/api/sessions")
 def sessions(limit: int = 50) -> list[dict]:
-    return db.list_sessions(limit)
+    return highlights.decorate(db.list_sessions(limit), db.strength_rows())
 
 
 @app.delete("/api/sessions/{session_id}")
@@ -400,6 +400,7 @@ class SessionUpdate(BaseModel):
     distance_km: float | None = Field(None, ge=0, le=500)
     elevation_m: int | None = Field(None, ge=0, le=20000)
     avg_hr: int | None = Field(None, ge=30, le=230)
+    liked: int | None = Field(None, ge=1, le=3)
 
 
 @app.patch("/api/sessions/{session_id}")
@@ -595,6 +596,7 @@ class WorkoutIn(BaseModel):
     climb_focus: Literal["prosjekt", "utholdenhet", "volum", "kommersiell", "hard", "brett"] | None = None
     max_grade: str | None = Field(None, max_length=20)
     notes: str | None = Field(None, max_length=4000)
+    liked: int | None = Field(None, ge=1, le=3)  # likte du økta? 1 nei, 2 ok, 3 ja
     # Bare mølle/løping
     distance_km: float | None = Field(None, ge=0, le=100)
     elevation_m: int | None = Field(None, ge=0, le=10000)
@@ -607,7 +609,7 @@ def workout_save(req: WorkoutIn) -> dict:
         raise HTTPException(422, "Økta har ingen sett")
     today = datetime.now(chat.TZ).date().isoformat()
     data = {"date": min(req.date or today, today), "type": req.type, "title": req.title.strip(),
-            "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes, "start_time": req.start_time,
+            "duration_min": req.duration_min, "rpe": req.rpe, "notes": req.notes, "start_time": req.start_time, "liked": req.liked,
             "exercises": [e.model_dump() for e in req.exercises]}
     if req.type == "klatring":
         data.update(discipline=req.discipline, climb_focus=req.climb_focus, max_grade=req.max_grade, outdoor=False)

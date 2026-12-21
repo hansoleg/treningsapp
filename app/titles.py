@@ -138,7 +138,7 @@ def standard_title(s: dict, exercises: list[dict] | None = None) -> str:
         names = list(dict.fromkeys(e["name"] for e in exercises if not e.get("warmup") and e.get("name")))
         body = [(", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")) or _description(s)]
     elif t == "løping":
-        mill = (s.get("notes") or "").startswith("Mølle.") or "mølle" in (s.get("title_orig") or s.get("title") or "").lower()
+        mill = bool(re.match(r"Mølle\b", s.get("notes") or "")) or "mølle" in (s.get("title_orig") or s.get("title") or "").lower()
         head = "Mølle" if mill else "Løping"
         body = [s.get("intensity"), _km(s["distance_km"]) if s.get("distance_km") else None]
     elif t in ("fjelltur", "ski"):

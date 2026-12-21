@@ -52,6 +52,24 @@ def finger_windows(sessions: list[dict]) -> int:
     return total
 
 
+RUN_SPLIT = 10  # siste løpeøkter som vises; målet er ca. 80 % rolige
+
+
+def run_split(today: date) -> list[dict]:
+    """Hardheten på de siste løpeøktene, eldste først. Telles i økter, ikke minutter (en intervalløkt har også
+    rolig oppvarming og pauser)."""
+    rows = [s for s in _sessions(today - timedelta(days=365), today, ("løping",))]
+    return [{"date": s["date"], "intensity": _intensity(s)} for s in rows[-RUN_SPLIT:]]
+
+
+def run_split_text(today: date) -> str:
+    runs = [r["intensity"] for r in run_split(today)]
+    if not runs:
+        return ""
+    return (f" Løping, siste {len(runs)} økter: {runs.count('rolig')} rolige, {runs.count('moderat')} moderate, "
+            f"{runs.count('hard')} harde (mål ca. 80 % rolige, resten harde).")
+
+
 def overview(today: date, weeks: int = 8) -> dict:
     monday = today - timedelta(days=today.weekday())
     first = monday - timedelta(weeks=weeks - 1)
@@ -116,6 +134,6 @@ def summary_text(today: date) -> str:
                  f"hard {hours(s['minutes']['hard'])}), "
                  f"{s['elevation_m']} høydemeter" + (f", {s['km']} km" if s["km"] else "") + "."
                  if s["sessions"] else f"Ingen kondisjonsøkter siste {s['days']} dager.")
-    return endurance + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} økter." \
+    return endurance + run_split_text(today) + f" Styrke: {s['strength_sessions']} økter, {s['strength_min']} min. Mobilitet: {s['mobility_min']} min. No hangs (vedlikehold): {s['maintenance_count']} økter." \
         + f" Fingerøkter totalt (klatring + fingerbrett + no hangs; belastning innen 6 t teller som én; brukerens mål 6–8 i uka): {s['finger_total']} " \
         + f"siste {s['days']} dager (snitt {s['finger_total'] * 7 / s['days']:.1f} per uke)."

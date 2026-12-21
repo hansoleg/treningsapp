@@ -274,7 +274,10 @@ def init_db() -> None:
         add_missing_columns(conn, "sessions", {"discipline": "TEXT", "climb_focus": "TEXT",
                                                "outdoor": "INTEGER", "max_grade": "TEXT",
                                                "intensity": "TEXT", "distance_km": "REAL",
-                                               "elevation_m": "INTEGER", "avg_hr": "INTEGER"})
+                                               "elevation_m": "INTEGER", "avg_hr": "INTEGER",
+                                               "liked": "INTEGER",    # likte du økta? 1 nei, 2 ok, 3 ja
+                                               "sent": "INTEGER"})    # prosjektet ble toppet (ellers ut fra rutene)
+        add_missing_columns(conn, "weekly_checkins", {"answers_json": "TEXT"})
         add_missing_columns(conn, "exercises", {"weight_mode": "TEXT", "side": "TEXT", "warmup": "INTEGER",
                                                 "route_name": "TEXT"})  # navn på et prosjekt (rute inne)
         conn.execute("UPDATE exercises SET weight_kg = NULL WHERE weight_kg = 0")  # 0 kg = ingen vekt
@@ -294,7 +297,7 @@ def init_db() -> None:
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
         # Senter og utstyr per bruker. Eieren hadde MX22 som fast testkant før dette ble en innstilling.
-        add_missing_columns(conn, "users", {"nohang_json": "TEXT"})
+        add_missing_columns(conn, "users", {"nohang_json": "TEXT", "review_date": "TEXT"})
         if "test_edge" in add_missing_columns(conn, "users", {"test_edge": "TEXT", "boulder_colors": "TEXT"}):
             conn.execute("UPDATE users SET test_edge = 'MX22' WHERE id = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, date)")
@@ -440,8 +443,9 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
         cur = conn.execute(
             """INSERT INTO sessions (user_id, date, type, title, duration_min, rpe, notes, raw_text,
                                      discipline, climb_focus, outdoor, max_grade,
-                                     intensity, distance_km, elevation_m, start_time, title_orig, avg_hr)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     intensity, distance_km, elevation_m, start_time, title_orig, avg_hr,
+                                     liked, sent)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (uid(), session["date"], session["type"], session["title"],
              session.get("duration_min"), session.get("rpe"),
              session.get("notes"), raw_text,
@@ -449,7 +453,8 @@ def save_session(session: dict, raw_text: str | None = None) -> int:
              None if session.get("outdoor") is None else int(session["outdoor"]),
              session.get("max_grade"),
              session.get("intensity"), session.get("distance_km"), session.get("elevation_m"),
-             session.get("start_time"), session.get("title_orig"), session.get("avg_hr")),
+             session.get("start_time"), session.get("title_orig"), session.get("avg_hr"),
+             session.get("liked"), None if session.get("sent") is None else int(session["sent"])),
         )
         session_id = cur.lastrowid
         for ex in session.get("exercises", []):
@@ -878,7 +883,8 @@ def replace_routes(session_id: int, discipline: str, max_grade: str | None, rout
 def update_session(session_id: int, fields: dict) -> bool:
     """Endre enkeltfelt på en økt (notater, tid, RPE, hardhet, klatretype, distanse, høydemeter, snittpuls)."""
     fields = {k: v for k, v in fields.items()
-              if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus", "distance_km", "elevation_m", "avg_hr")}
+              if k in ("notes", "duration_min", "rpe", "intensity", "climb_focus", "distance_km", "elevation_m", "avg_hr",
+                       "liked", "sent")}
     if not fields:
         return False
     with connect() as conn:
@@ -1024,11 +1030,29 @@ def checkin_done(week_start: str) -> bool:
                             (uid(), week_start)).fetchone() is not None
 
 
-def claim_checkin(week_start: str) -> bool:
-    """Merker uka som fulgt opp. False hvis den allerede var det (f.eks. åpnet på to enheter samtidig)."""
+def checkin_answers() -> list[tuple[str, str]]:
+    """(uke, svarene som JSON) for ukessjekkene med lagrede svar, eldste først."""
     with connect() as conn:
-        return conn.execute("INSERT OR IGNORE INTO weekly_checkins (user_id, week_start) VALUES (?, ?)",
-                            (uid(), week_start)).rowcount > 0
+        return [tuple(r) for r in conn.execute(
+            "SELECT week_start, answers_json FROM weekly_checkins WHERE user_id = ? AND answers_json IS NOT NULL "
+            "ORDER BY week_start", (uid(),))]
+
+
+def strength_rows() -> list[dict]:
+    """Alle styrkesett med vekt (uten oppvarming), eldste økt først."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            """SELECT s.id AS session_id, s.date, e.name, e.side, e.weight_mode, e.weight_kg
+               FROM exercises e JOIN sessions s ON s.id = e.session_id
+               WHERE s.user_id = ? AND s.type = 'styrke' AND e.weight_kg IS NOT NULL AND COALESCE(e.warmup, 0) = 0
+               ORDER BY s.date, s.id, e.id""", (uid(),))]
+
+
+def claim_checkin(week_start: str, answers: dict | None = None) -> bool:
+    """Merker uka som fulgt opp, og tar vare på svarene. False hvis den allerede var det (f.eks. åpnet på to enheter samtidig)."""
+    with connect() as conn:
+        return conn.execute("INSERT OR IGNORE INTO weekly_checkins (user_id, week_start, answers_json) VALUES (?, ?, ?)",
+                            (uid(), week_start, json.dumps(answers, ensure_ascii=False) if answers else None)).rowcount > 0
 
 
 def release_checkin(week_start: str) -> None:
@@ -1072,7 +1096,8 @@ def add_user(email: str, password_hash: str | None = None, is_admin: bool = Fals
 
 def update_user(user_id: int, fields: dict) -> None:
     fields = {k: v for k, v in fields.items()
-              if k in ("password_hash", "api_key", "invite_token", "email", "test_edge", "boulder_colors", "nohang_json")}
+              if k in ("password_hash", "api_key", "invite_token", "email", "test_edge", "boulder_colors", "nohang_json",
+                       "review_date")}
     if fields:
         with connect() as conn:
             sets = ", ".join(f"{k} = ?" for k in fields)

@@ -1,8 +1,8 @@
 """Aktivitet: tid per uke for hver aktivitet (Strava-aktig graf), og statistikk for året og totalt.
 
 Hver aktivitet er en gruppe økter (klatring, løping, fjelltur, ski, styrke, mobilitet). Tau og
-buldring er slått sammen til klatring. Fingerbrett hører også til klatring: tiden telles alltid med, men som egen økt bare når den varte
-mer enn FINGER_SESSION_MIN minutter. Det samme gjelder no hangs og mobilitet (no hangs er med i Totalt, ikke i klatring). Fingerbrett uten
+buldring er slått sammen til klatring. Fingerbrett hører også til klatring. I Totalt, og for fingerbrett i klatring, teller tiden alltid,
+men økta bare når den varte minst SESSION_MIN minutter. I de andre grafene teller alle økter. Fingerbrett uten
 oppgitt tid har fått et anslag ut fra settene når den ble lagret (db.minutes_from_sets). Grader vises ikke her (de er i Ruter inne).
 Grafen viser tid per uke de siste ukene; tallene for valgt uke vises over grafen.
 """
@@ -22,7 +22,7 @@ ACTIVITIES = {
 }
 
 
-FINGER_SESSION_MIN = 30
+SESSION_MIN = 20  # kortere økter (no hangs, 10 min mobilitet, styrke rett før en løpetur) er bare tid
 
 
 def _all_sessions() -> list[dict]:
@@ -38,18 +38,8 @@ def _minutes(s: dict) -> int:
     return s["duration_min"] or endurance.DEFAULT_MINUTES.get(s["type"], 60)
 
 
-# Fingerbrett, no hangs og mobilitet telles alltid som tid, men som egen økt bare når de varte mer enn 30 min
-SHORT_AS_TIME = ("fingerbrett", "vedlikehold", "mobilitet")
-
-
-# I Totalt teller andre korte økter (f.eks. 15 min styrke rett før en løpetur) også bare som tid
-TOTAL_SESSION_MIN = 20
-
-
 def _counts_as_session(s: dict, key: str = "") -> bool:
-    if s["type"] in SHORT_AS_TIME:
-        return _minutes(s) > FINGER_SESSION_MIN
-    return key != "totalt" or _minutes(s) >= TOTAL_SESSION_MIN
+    return _minutes(s) >= SESSION_MIN if key == "totalt" or s["type"] == "fingerbrett" else True
 
 
 def _totals(sessions: list[dict], key: str = "") -> dict:
@@ -66,7 +56,7 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    # Totalt: alt, der korte økter bare er tid (fingerbrett, no hangs, mobilitet ≤ 30 min, resten < 20 min)
+    # Totalt: alt, der korte økter bare er tid
     groups = [("totalt", "Totalt", rows, False)] if rows else []
     groups += [(key, title, [s for s in rows if s["type"] == type_
                              or (key == "klatring" and s["type"] == "fingerbrett")], distance)
@@ -89,5 +79,6 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
                         "elevation_m": round(recent["elevation_m"] / avg_weeks)},
             "year": _totals([s for s in sessions if s["date"] >= year_start], key),
             "all": {**_totals(sessions, key), "since": sessions[0]["date"]},
+            **({"split": endurance.run_split(today)} if key == "løping" else {}),
         })
     return result

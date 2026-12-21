@@ -17,7 +17,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, endurance, load, nohang, planning, progression, titles, treadmill  # noqa: E402
+from app import activity, chat, db, endurance, highlights, load, nohang, planning, progression, review, titles, treadmill  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -60,10 +60,10 @@ class TestDuration(Base):
 class TestActivity(Base):
     def test_fingerboard_counts_under_climbing(self):
         self.session("2026-11-23", "klatring", 90)
-        self.session("2026-11-24", "fingerbrett", 25)  # bare tid
-        self.session("2026-11-25", "fingerbrett", 45)  # egen økt (over 30 min)
+        self.session("2026-11-24", "fingerbrett", 15)  # bare tid
+        self.session("2026-11-25", "fingerbrett", 45)  # egen økt (minst 20 min)
         w = self.week("klatring")
-        self.assertEqual((w["sessions"], w["minutes"]), (2, 160))
+        self.assertEqual((w["sessions"], w["minutes"]), (2, 150))
 
     def test_no_hangs_not_in_climbing(self):
         self.session("2026-11-23", "klatring", 60)
@@ -240,15 +240,15 @@ class TestRoutes(Base):
 
 class TestTotal(Base):
     def test_total_follows_the_group_rules(self):
-        self.session(TODAY.isoformat(), "vedlikehold", 10)   # no hangs, fingerbrett og mobilitet ≤ 30 min: bare tid
+        self.session(TODAY.isoformat(), "vedlikehold", 10)   # under 20 min: bare tid i Totalt
         self.session(TODAY.isoformat(), "fingerbrett", 15)
         self.session(TODAY.isoformat(), "mobilitet", 9)
-        self.session(TODAY.isoformat(), "mobilitet", 40)    # lengre enn 30 min: egen økt
+        self.session(TODAY.isoformat(), "mobilitet", 40)    # minst 20 min: egen økt
         self.session(TODAY.isoformat(), "klatring", 75, discipline="tau", climb_focus="volum")
         self.session(TODAY.isoformat(), "styrke", 30)
         w = self.week("totalt")
         self.assertEqual((w["sessions"], w["minutes"]), (3, 179))
-        self.assertEqual(self.week("mobilitet")["sessions"], 1)
+        self.assertEqual(self.week("mobilitet")["sessions"], 2)  # i sin egen graf teller alle
 
     def test_short_sessions_are_only_time_in_total(self):
         self.session(TODAY.isoformat(), "styrke", 15)
@@ -257,6 +257,49 @@ class TestTotal(Base):
         self.assertEqual(self.week("styrke")["sessions"], 1)  # i sin egen graf teller den fortsatt
         self.session(TODAY.isoformat(), "styrke", 20)
         self.assertEqual(self.week("totalt")["sessions"], 2)
+
+
+class TestHighlights(Base):
+    def test_project_sent(self):
+        def route(grade, notes, warmup=None):
+            return {"name": "Rute", "grade": grade, "notes": notes, "warmup": warmup}
+        base = {"type": "klatring", "climb_focus": "prosjekt"}
+        self.assertTrue(highlights.project_sent({**base, "exercises": [
+            route("6a", "toppet", 1), route("7b", "ikke toppet"), route("7b", "toppet, på rad med forrige")]}))
+        self.assertFalse(highlights.project_sent({**base, "exercises": [route("6a", "toppet"), route("7b", "ikke toppet")]}))
+        self.assertTrue(highlights.project_sent({**base, "sent": 1, "exercises": []}))
+        self.assertFalse(highlights.project_sent({**base, "climb_focus": "volum", "exercises": [route("6a", "toppet")]}))
+
+    def test_records_need_an_earlier_session(self):
+        def lift(kg):
+            return {"name": "Pull-ups", "sets": 1, "reps": 4, "weight_kg": kg}
+        ids = [self.session(day, "styrke", 30, exercises=[lift(kg), lift(5)])
+               for day, kg in (("2026-11-02", 10), ("2026-11-09", 12), ("2026-11-16", 12), ("2026-11-23", 13))]
+        self.assertEqual(highlights.records(db.strength_rows()), {ids[1]: ["Pull-ups"], ids[3]: ["Pull-ups"]})
+
+
+class TestReview(Base):
+    def test_checkin_answers_are_kept_and_reviewed(self):
+        self.assertTrue(db.claim_checkin("2026-11-16", {"overall": 4, "body": "litt stive", "sore": []}))
+        sid = self.session("2026-11-17", "løping", 30, rpe=3)
+        db.update_session(sid, {"liked": 3})
+        text = review.text(TODAY)
+        self.assertIn("uka 4/5; fingre/ledd litt stive", text)
+        self.assertIn("løping rolig: ja 1", text)
+
+    def test_due_after_enough_checkins(self):
+        for i in range(review.MIN_CHECKINS):
+            self.assertFalse(review.due(TODAY))
+            db.claim_checkin(f"2026-10-{i + 1:02d}", {"overall": 3})
+        self.assertTrue(review.due(TODAY))
+        chat.execute_tool("get_training_review", {})
+        self.assertFalse(review.due(TODAY))
+
+    def test_run_split_counts_last_ten_runs(self):
+        for i in range(12):
+            self.session(f"2026-11-{i + 1:02d}", "løping", 30, rpe=8 if i == 11 else 3)
+        split = [r["intensity"] for r in endurance.run_split(TODAY)]
+        self.assertEqual((len(split), split.count("rolig"), split[-1]), (10, 9, "hard"))
 
 
 class TestMuscleGroups(unittest.TestCase):

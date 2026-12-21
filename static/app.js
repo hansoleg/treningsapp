@@ -1237,6 +1237,7 @@ function workoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    ${likedHtml(w.liked)}
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått ut fra settene</span>` : ""}</label>
@@ -1290,6 +1291,7 @@ function climbWorkoutHtml() {
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
+    ${likedHtml(w.liked)}
     <label class="wo-duration"><span class="wo-label">Varighet</span>
       <input id="wo-duration" inputmode="numeric" value="${workoutMinutes().minutes}" aria-label="Varighet i minutter"> min
       ${workoutMinutes().estimated ? `<span class="meta">anslått</span>` : ""}</label>
@@ -1619,6 +1621,7 @@ function molleHtml() {
         <div><strong>${num(Math.round(a.km * 100) / 100)}</strong><span>km</span></div>
         <div><strong>${a.elevation}</strong><span>høydemeter</span></div></div>
       <div class="wo-rpe"><span class="wo-label">Hvor hard var den? 1–10</span>${effort}</div>
+      ${likedHtml(workout.liked)}
       <button class="primary" data-ml-save>Lagre økta</button>
       <button class="secondary" data-ml-resume>Fortsett å løpe</button>
       <button class="link-btn wo-cancel" id="wo-cancel">Avbryt økta</button>
@@ -1794,7 +1797,7 @@ async function molleSave() {
   const title = (w.planTitle || (first ? `Mølle: ${first}` : "Mølleøkt")).slice(0, 80);
   try {
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "løping", title, start_time: startTimeOf(w), duration_min: a.minutes, rpe: w.rpe || w.effort, plan_item_id: w.planItemId,
+      type: "løping", title, start_time: startTimeOf(w), duration_min: a.minutes, rpe: w.rpe || w.effort, liked: w.liked || null, plan_item_id: w.planItemId,
       distance_km: Math.round(a.km * 100) / 100, elevation_m: a.elevation,
       notes: ["Mølle.", w.plan.summary, ...a.lines].filter(Boolean).join("\n").slice(0, 4000), exercises: [] }) });
     setCoachNote([coachNote(), `Brukeren løp en mølleøkt i appen (allerede lagret, ikke logg på nytt): ${res.session.date} «${title}», `
@@ -1813,6 +1816,29 @@ async function molleSave() {
     molleSaving = false;
   }
 }
+
+// Likte du økta? Ett valgfritt trykk (i loggerne og i oppslaget i Logg). Brukes i «Hva har funket».
+const likedHtml = (v, id = "") => `<div class="liked" data-liked-for="${id}"><span class="wo-label">Likte du økta?</span>
+      <div class="act-chips">${[[1, "nei"], [2, "ok"], [3, "ja"]].map(([n, t]) =>
+        `<button type="button" class="act-chip${v === n ? " on" : ""}" data-liked="${n}" aria-pressed="${v === n}">${t}</button>`).join("")}</div></div>`;
+$("#sheet-body").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-liked]");
+  if (!b) return;
+  const box = b.closest("[data-liked-for]"), id = Number(box.dataset.likedFor), target = id ? loggedSessions[id] : workout;
+  if (!target) return;
+  const before = target.liked ?? null, n = Number(b.dataset.liked);
+  const show = () => box.querySelectorAll("[data-liked]").forEach((x) => {
+    const on = Number(x.dataset.liked) === target.liked;
+    x.classList.toggle("on", on);
+    x.setAttribute("aria-pressed", on);
+  });
+  target.liked = before === n ? null : n; // trykk igjen for å angre
+  show();
+  if (!id) return saveWorkout();
+  try {
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ liked: target.liked }) });
+  } catch (err) { target.liked = before; show(); alert(err.message); }
+});
 
 // Kommentarfeltene vokser med teksten, så hele kommentaren synes
 const fitNotes = () => document.querySelectorAll("#sheet-body textarea.wo-note").forEach((ta) => fitTextarea(ta));
@@ -1986,7 +2012,7 @@ async function finishClimb() {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const exercises = climbExercises(w);
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
-      type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, plan_item_id: w.planItemId,
+      type: "klatring", date: w.date || undefined, start_time: startTimeOf(w), title: workoutTitle([]), duration_min: minutes, rpe: w.rpe || null, liked: w.liked || null, plan_item_id: w.planItemId,
       discipline: w.discipline, climb_focus: w.focus, max_grade: hardestTopped(), notes: w.notes.trim() || null, exercises }) });
     // Ruter på rad skrives som én gruppe: [6c ✓ → 6c+ ✓] på rad
     const groups = [];
@@ -2025,7 +2051,7 @@ async function finishWorkout() {
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || workoutMinutes().minutes)));
     const res = await api("/api/workout", { method: "POST", body: JSON.stringify({
       type: workout.type, date: workout.date || undefined, start_time: startTimeOf(workout), title: workoutTitle(rows), duration_min: minutes,
-      rpe: workout.rpe || null, plan_item_id: workout.planItemId, exercises: rows }) });
+      rpe: workout.rpe || null, liked: workout.liked || null, plan_item_id: workout.planItemId, exercises: rows }) });
     const summary = rows.map((r) => `${r.name}: ${setsText(r, workout.type, false)}${r.notes ? ` (kommentar: ${r.notes})` : ""}`).join("; ");
     setCoachNote([coachNote(), `Brukeren førte selv denne økta i øktloggeren (allerede lagret, ikke logg den på nytt): `
       + `${res.session.date} ${res.session.title}, ${minutes} min, RPE ${workout.rpe ?? "ikke satt"} – ${summary}.`].filter(Boolean).join("\n"));
@@ -2296,7 +2322,8 @@ async function loadProgressList() {
   activityWeek = null;
   // Oversikten øverst, så øvelsene, testene og helt nederst knappen for en totalvurdering
   const climbHtml = activityCard() + loadCard(load) + climbingCards(climb) + routesCard() + enduranceCards(endu) + trackerCards();
-  const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>`;
+  const assessBtn = `<button class="secondary" id="assess-btn">Be treneren om en totalvurdering</button>
+    <button class="secondary" id="review-btn">Hva har funket?</button>`;
   if (!rows.length) {
     list.innerHTML = climbHtml + `<p class="hint">Ingen øvelser ennå. Logg en økt i chatten, så dukker progresjonen opp her.</p>`
       + testsCard(tests) + assessBtn;
@@ -2406,6 +2433,17 @@ function activityChart(a, sel) {
   </svg>`;
 }
 
+// Løping: hardheten på de siste øktene som prikker (eldste først). Mål: ca. 80 % rolige.
+function runSplitHtml(split) {
+  if (!split?.length) return "";
+  const count = (k) => split.filter((r) => r.intensity === k).length;
+  const parts = [["rolig", "rolige"], ["moderat", "moderate"], ["hard", "harde"]]
+    .map(([one, many]) => [one, count(one), count(one) === 1 ? one : many]).filter(([, n]) => n);
+  return `<div class="run-split"><div class="run-split-head"><strong>Siste ${split.length} økter</strong><span class="meta">mål: ca. 80 % rolige</span></div>
+    <div class="run-dots" aria-hidden="true">${split.map((r) => `<i class="run-${r.intensity}"></i>`).join("")}</div>
+    <div class="run-legend">${parts.map(([k, n, t]) => `<span><i class="run-${k}"></i>${n} ${t}</span>`).join("")}</div></div>`;
+}
+
 function activityInner() {
   const a = currentActivity();
   const sel = activityWeek ?? a.weeks.length - 1;
@@ -2416,6 +2454,7 @@ function activityInner() {
       <div class="act-week">${sel === a.weeks.length - 1 ? "Denne uka" : `Uke ${isoWeek(new Date(w.week_start + "T12:00"))}`}</div>
       ${activityStats(a, w)}
       ${activityChart(a, sel)}
+      ${runSplitHtml(a.split)}
       <button class="link-btn act-more" data-activity-stats>Statistikk ›</button>
     </div>`;
 }
@@ -3050,6 +3089,11 @@ function longDate(iso) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+// ✓ prosjektet ble toppet, ★ tyngre enn før på en styrkeøvelse
+const STAR = `<span class="mark star-mark" role="img" aria-label="Ny pers">★</span>`;
+const marks = (s) => (s.sent ? ` <span class="mark sent-mark" role="img" aria-label="Toppet">✓</span>` : "")
+  + (s.records?.length ? ` ${STAR}` : "");
+
 // Én dag i dagboka: stor dato til venstre, dagens økter til høyre
 function diaryDay(day, sessions) {
   const d = new Date(day + "T12:00");
@@ -3068,11 +3112,11 @@ function diaryDay(day, sessions) {
         // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
         const meta = [s.duration_min ? durText(s.duration_min) : null,
           ...(["løping", "fjelltur", "ski"].includes(s.type) ? [paceText(s) ? `${paceText(s)} /km` : null,
-            isMill(s) && s.elevation_m ? `${s.elevation_m} hm` : null,
+            isMill(s) && s.elevation_m ? `▲ ${s.elevation_m} m` : null,
             s.avg_hr ? `♥ ${s.avg_hr}` : null] : []),
         ].filter(Boolean); // type, klatretype, grad og km står i tittelen; prikken viser typen med farge
         return `<button class="diary-entry" data-edit-session="${s.id}">
-          <span class="diary-title">${esc(s.title)}</span>
+          <span class="diary-title">${esc(s.title)}${marks(s)}</span>
           <span class="diary-meta"><i class="type-dot t-${esc(s.type)}" role="img" aria-label="${esc(typeName(s.type))}"></i>${esc(meta.join(" · ") || "–")}</span>
         </button>`;
       }).join("")}</div>
@@ -3102,7 +3146,7 @@ function openEditSession(id) {
     const notes = g.rows.map((r) => r.notes).filter(Boolean);
     const warm = g.rows.every((r) => r.warmup);
     return `<div class="entry-ex">
-      <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>${warm ? `<span class="meta"> · oppvarming</span>` : ""}
+      <button class="ex-name" data-exercise="${esc(g.name)}">${esc(g.name)}</button>${s.records?.includes(g.name) ? ` ${STAR}` : ""}${warm ? `<span class="meta"> · oppvarming</span>` : ""}
       ${g.rows.map((r) => setsText(r, s.type, false)).filter(Boolean).map((t) => `<div class="entry-set">${esc(t)}</div>`).join("")}
       ${notes.map((n) => `<div class="ex-note">${esc(n)}</div>`).join("")}
     </div>`;
@@ -3111,11 +3155,12 @@ function openEditSession(id) {
   openSheet(longDate(s.date), `
     ${s.start_time || s.outdoor ? `<div class="entry-kind"><i class="type-dot t-${esc(s.type)}" role="img" aria-label="${esc(typeName(s.type))}"></i>${
       esc([s.start_time && `kl. ${s.start_time}`, s.outdoor && "ute"].filter(Boolean).join(" · "))}</div>` : ""}
-    <div class="entry-title big">${esc(s.title)}</div>
+    <div class="entry-title big">${esc(s.title)}${marks(s)}</div>
     ${noteText ? `<p class="entry-desc">${esc(noteText).replace(/\n/g, "<br>")}</p>` : ""}
     ${stats.length ? `<div class="stat-grid${stats.length % 3 === 0 || stats.length === 5 ? " three" : ""}">${stats.map(statHtml).join("")}</div>` : ""}
     ${mill ? `<h3 class="sub">Mølleøkta</h3><div class="card ml-plan">${treadmillHtml(mill)}</div>` : ""}
     ${exercises}
+    ${likedHtml(s.liked, s.id)}
     <div class="sheet-actions"><button class="secondary" id="edit-entry-btn">Rediger</button></div>`);
   $("#edit-entry-btn").addEventListener("click", () => (climbEditable(s) ? editClimb(s) : editSession(s)));
 }
@@ -3141,7 +3186,7 @@ async function editClimb(s) {
   workout = { type: "klatring", editId: s.id, date: s.date, start: Date.now(), exercises: [],
               discipline: s.discipline || "tau", focus: s.climb_focus || null, routes,
               warmups: project ? [] : s.exercises.filter((x) => x.warmup).map((x) => x.grade), warm: false,
-              notes: s.notes || "", rpe: s.rpe || null, duration: s.duration_min || null };
+              notes: s.notes || "", rpe: s.rpe || null, liked: s.liked || null, duration: s.duration_min || null };
   openSheet(longDate(s.date), workoutHtml());
 }
 
@@ -3160,7 +3205,7 @@ async function saveClimbEdit() {
       body: JSON.stringify({ discipline: w.discipline, max_grade: hardestTopped(), routes }) });
     const minutes = Math.max(1, Math.min(600, Math.round(toNum($("#wo-duration").value) || w.duration || 60)));
     await api(`/api/sessions/${w.editId}`, { method: "PATCH", body: JSON.stringify({
-      notes: w.notes.trim(), duration_min: minutes, climb_focus: w.focus, ...(w.rpe ? { rpe: w.rpe } : {}) }) });
+      notes: w.notes.trim(), duration_min: minutes, climb_focus: w.focus, liked: w.liked || null, ...(w.rpe ? { rpe: w.rpe } : {}) }) });
     const id = w.editId;
     endClimbEdit();
     await loadLog();
@@ -3305,6 +3350,11 @@ document.addEventListener("click", (e) => {
     input.value = "Kan du gjøre en totalvurdering av treningen min? Se på all trening (klatring, fingerbrett, styrke, "
       + "kondisjon, mobilitet), belastningen, testene og hvordan jeg ligger an mot målene mine, og på generell helse "
       + "(skader, søvn, overskudd). Hva går bra, hva bør justeres, og hva bør jeg prioritere framover?";
+    return sendMessage();
+  }
+  if (e.target.closest("#review-btn")) {
+    showView("chat");
+    input.value = "Hva har funket for meg de siste ukene, hva har ikke funket, og hva liker jeg?";
     return sendMessage();
   }
   const ex = e.target.closest("[data-exercise]");
@@ -3499,13 +3549,13 @@ const GUIDE = [
     om hvordan du har det («fingrene er stive», «jeg er syk»). Du kan også sende bilder, f.eks. skjermbilder
     fra klokka eller Tindeq.`],
   ["Øktloggeren", `Skriv «start styrkeøkt» eller «start fingerbrett» for å føre sett for sett underveis.
-    Vektene fra forrige gang er fylt inn. Trykk ✓ på hvert sett og «Ferdig» til slutt.`],
+    Tallene fra forrige gang står i grått; trykk på settnummeret for å bruke dem. Dra i øvelsene for å bytte rekkefølge.`],
   ["Plan", `Ukeplanen dag for dag. Trykk på en økt for detaljer og «Start økta». Hold inne på en økt og
     dra den for å flytte den til en annen dag. Treneren justerer planen etter hva du faktisk gjør.`],
   ["Progresjon", `Aktivitet og belastning per uke, og øvelsene dine med forslag til neste vekt. Trykk ☆ på en
     øvelse for å følge den. Vil du følge med på noe eget, f.eks. falltrening, be treneren sette det opp.
-    Nederst kan du be treneren om en totalvurdering.`],
-  ["Logg", `Dagboka. Trykk på en økt for å se eller rette den. Trykk på en hviledag hvis du var syk.`],
+    Nederst kan du be treneren om en totalvurdering, eller spørre hva som har funket.`],
+  ["Logg", `Dagboka. Trykk på en økt for å se eller rette den, og si om du likte den. ✓ betyr toppet prosjekt, ★ ny pers. Trykk på en hviledag hvis du var syk.`],
   ["Profil", `Mål, utøverprofilen (det treneren vet om deg), øvelser du liker og senteret ditt. Treneren fyller ut
     mye av dette selv underveis, men det hjelper å sette et mål og fortelle litt om deg selv først.`],
   ["Tips", `Jo mer treneren vet, jo bedre blir rådene: skriv kort hvordan økta kjentes, og si fra om vondter.

@@ -73,6 +73,9 @@ class Session(BaseModel):
     elevation_m: Optional[int] = Field(None, description="Høydemeter. Mølle: fart (km/t) × tid (t) × stigning")
     avg_hr: Optional[int] = Field(None, ge=30, le=230, description="Snittpuls (slag/min), f.eks. fra et skjermbilde "
                                                                   "av klokka. Bare når den er kjent.")
+    liked: Optional[Literal[1, 2, 3]] = Field(None, description="Likte brukeren økta? 1 nei, 2 ok, 3 ja. Bare når "
+                                                                "brukeren sier det tydelig; ikke spør, ikke gjett.")
+    sent: Optional[bool] = Field(None, description="Bare prosjektøkter: true hvis prosjektet ble toppet, false hvis ikke")
     exercises: list[Exercise]
 
 
