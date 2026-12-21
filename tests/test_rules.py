@@ -292,6 +292,8 @@ class TestTitles(Base):
         self.assertEqual(t({"type": "styrke", "exercises": [{"name": "Knebøy"}, {"name": "Beinpress"}]}), "Styrke: bein")
         self.assertEqual(t({"type": "styrke", "exercises": [{"name": "Knebøy"}, {"name": "Pull-ups"}]}), "Styrke: fullkropp")
         self.assertEqual(t({"type": "styrke", "exercises": [{"name": "Benkpress"}]}), "Styrke: overkropp")
+        self.assertEqual(t({"type": "styrke", "exercises": [{"name": "Leg raises"}, {"name": "Pull-ups"}]}), "Styrke: overkropp")
+        self.assertEqual(t({"type": "styrke", "exercises": [{"name": "Leg raises"}, {"name": "Sideplanke"}]}), "Styrke: kjerne")
         self.assertEqual(t({"type": "styrke", "title": "Styrke: bein"}), "Styrke")  # fast tittel er ingen beskrivelse
 
     def test_climb_titles_use_routes(self):

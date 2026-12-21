@@ -100,9 +100,9 @@ GROUPS = [
     ("Kjerne", r"leg raise|beinsenk|beinhev|planke|plank|twist|dead ?bug|mountain climber|sit.?up|crunch|hollow|"
                r"ab.?wheel|mage|kjerne|core|toes to bar|l-sit"),
     ("Bein", r"knebøy|squat|markløft|deadlift|\brdl\b|utfall|lunge|beinpress|\bleg\b|hip thrust|seteløft|glute|step.?up|"
-             r"bulgar|pistol|rumensk|legg|calf|hamstring|nordic|box jump|tåhev|sving|swing"),
-    ("Rygg", r"pull.?up|chin|nedtrekk|pulldown|roing|\brow|rygg|lock.?off"),
-    ("Bryst og skuldre", r"benk|bench|press|push.?up|armhev|dips|skulder|face pull|flies|sidehev|rotasjon|bryst"),
+             r"bulgar|pistol|goblet|rumensk|legg|calf|hamstring|nordic|box jump|tåhev|sving|swing"),
+    ("Rygg", r"pull.?up|chin|nedtrekk|\blats?\b|pulldown|roing|\brow|rygg|lock.?off"),
+    ("Bryst og skuldre", r"benk|bench|militær|antagonist|press|push.?up|armhev|dips|skulder|face pull|flies|sidehev|rotasjon|bryst"),
     ("Armer", r"curl|biceps|triceps|underarm|håndledd"),
 ]
 

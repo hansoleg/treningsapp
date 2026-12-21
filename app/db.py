@@ -288,6 +288,8 @@ def init_db() -> None:
                      "AND climb_focus IS NOT NULL AND climb_focus NOT IN ('brett', 'kommersiell')")
         if "title_v3" in add_missing_columns(conn, "sessions", {"title_v2": "INTEGER", "title_v3": "INTEGER"}):
             standardize_titles(conn)  # «Type: innhold»
+        if "title_v4" in add_missing_columns(conn, "sessions", {"title_v4": "INTEGER"}):
+            standardize_titles(conn, "styrke")  # muskelgruppene fra Progresjon (leg raises er kjerne, ikke bein)
         add_missing_columns(conn, "plan_items", {"date": "TEXT", "duration_min": "INTEGER", "intensity": "TEXT",
                                                  "exercises_json": "TEXT"})
         add_missing_columns(conn, "tests", {"right_kg": "REAL", "left_kg": "REAL"})
@@ -310,9 +312,9 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_plan_user ON plan_items(user_id, week_start)")
 
 
-def standardize_titles(conn: sqlite3.Connection) -> None:
-    """Gir alle økter faste titler («Type: innhold») ut fra feltene deres."""
-    for row in conn.execute("SELECT * FROM sessions").fetchall():
+def standardize_titles(conn: sqlite3.Connection, type_: str | None = None) -> None:
+    """Gir alle økter (ev. bare én type) faste titler («Type: innhold») ut fra feltene deres."""
+    for row in conn.execute("SELECT * FROM sessions WHERE ? IS NULL OR type = ?", (type_, type_)).fetchall():
         s = dict(row)
         ex = _title_exercises(conn, s["id"])
         s["title_orig"] = s.get("title_orig") or s["title"]  # den opprinnelige beskrivelsen tas vare på

@@ -15,18 +15,14 @@ ble toppet. Når feltene ikke sier noe om innholdet (annet, mobilitet …), bruk
 
 import re
 
+from . import progression
+
 LABELS = {"løping": "Løping", "fjelltur": "Fjelltur", "ski": "Ski", "styrke": "Styrke", "fingerbrett": "Fingerbrett",
           "mobilitet": "Mobilitet", "vedlikehold": "No hangs", "klatring": "Klatring", "annet": "Annet"}
 CLIMB_FOCUS = {"prosjekt", "utholdenhet", "volum", "kommersiell", "brett"}
 # Beskrivelser som ikke sier mer enn typen selv
 GENERIC = {"økt", "styrkeøkt", "styrke", "fingerbrett", "no hangs", "mobilitet", "tøying", "løping",
            "klatring", "annet", "trening"}
-
-# Styrke: bein, overkropp eller fullkropp ut fra øvelsene (core og ukjente teller ikke)
-LEGS = re.compile(r"knebøy|squat|markløft|deadlift|utfall|lunge|beinpress|leg|hip thrust|step.?up|bulgar|pistol|"
-                  r"rumensk|goblet|legg|hamstring|nordic|box jump|kettlebell swing|sving", re.IGNORECASE)
-UPPER = re.compile(r"benk|press|pull.?up|chin|roing|row|dips|skulder|biceps|triceps|push|armhev|lat|face pull|"
-                   r"curl|flies|militær|antagonist|pushup", re.IGNORECASE)
 
 
 def _km(v) -> str:
@@ -115,10 +111,11 @@ def _climb_grade(s: dict, exercises: list[dict]) -> str | None:
 
 def _strength(exercises: list[dict]) -> str | None:
     names = [e["name"] for e in exercises if not e.get("warmup") and e.get("name")]
-    # Hver øvelse telles én gang: beinøvelse først (så «beinpress» ikke også blir overkropp)
-    legs = any(LEGS.search(n) for n in names)
-    upper = any(UPPER.search(n) and not LEGS.search(n) for n in names)
-    return "fullkropp" if legs and upper else "bein" if legs else "overkropp" if upper else None
+    # Samme muskelgrupper som i Progresjon. Kjerne og ukjente avgjør ikke, med mindre hele økta er kjerne.
+    groups = {progression.muscle_group(n, "styrke") for n in names}
+    legs, upper = "Bein" in groups, bool(groups & {"Rygg", "Bryst og skuldre", "Armer"})
+    return ("fullkropp" if legs and upper else "bein" if legs else "overkropp" if upper
+            else "kjerne" if groups == {"Kjerne"} else None)
 
 
 def standard_title(s: dict, exercises: list[dict] | None = None) -> str:
