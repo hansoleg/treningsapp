@@ -991,7 +991,7 @@ function openPlanItem(id) {
 
 // ---------- Øktloggeren: før sett for sett mens du trener (styrke og fingerbrett) ----------
 // Startes med «start styrkeøkt» i chatten eller «Start økta» på en økt i planen. Hver øvelse fylles ut
-// med det du gjorde sist; alle settene i lista lagres («+ Sett» kopierer forrige, ✕ fjerner). Økta ligger i
+// med tre tomme sett; det du gjorde sist står i grått. Sett du fyller ut, lagres; tomme regnes ikke som gjort. Økta ligger i
 // nettleseren til du trykker Ferdig, så den overlever at appen lukkes. Hengetid (f.eks. 7 s) tas
 // med fra forrige gang øvelsen ble logget. Treneren får beskjed med neste melding du sender.
 
@@ -1049,7 +1049,7 @@ function workoutMinutes() {
     const estimate = Math.min(180, Math.max(45, 20 + 8 * workout.routes.length)), elapsed = elapsedMinutes();
     return elapsed >= 20 && elapsed <= 300 ? { minutes: elapsed, estimated: false } : { minutes: estimate, estimated: true };
   }
-  const sets = workout.exercises.reduce((a, ex) => a + Math.max(1, ex.sets.length), 0);
+  const sets = workout.exercises.reduce((a, ex) => a + Math.max(1, ex.sets.filter(setDone).length), 0);
   const estimate = 10 + sets * 3;
   const elapsed = elapsedMinutes();
   const plausible = elapsed >= estimate * 0.5 && elapsed <= Math.max(estimate * 2.5, 30);
@@ -1064,6 +1064,21 @@ async function lastTime(name) {
   return { last, note: noted ? { date: noted.date, text: noted.notes } : null };
 }
 
+const START_SETS = 3;
+const emptySet = () => ({ reps: "", kg: "", kgL: "" });
+const filled = (v) => String(v ?? "").trim() !== "";
+const setDone = (st) => filled(st.reps) || filled(st.kg) || filled(st.kgL);
+// Det grå forslaget i et tomt felt: tallet fra nærmeste utfylte sett over, ellers fra sist gang
+function setHint(ex, j, f) {
+  for (let i = j - 1; i >= 0; i--) if (filled(ex.sets[i][f])) return String(ex.sets[i][f]);
+  return String(ex.ref?.[f] ?? "");
+}
+// Det som står i et tomt felt. Er settet påbegynt, vises det som faktisk lagres (ingen vekt = 0), ikke forslaget
+function setPlaceholder(ex, j, f) {
+  if (!setDone(ex.sets[j])) return setHint(ex, j, f);
+  return f === "reps" || (ex.sides && workout.type === "fingerbrett") ? "–" : "0";
+}
+
 async function makeExercise(name, type) {
   const { last, note } = await lastTime(name).catch(() => ({ last: [], note: null }));
   const sides = last.some((h) => h.side);
@@ -1075,7 +1090,8 @@ async function makeExercise(name, type) {
     mode: ref.weight_mode || (type === "fingerbrett" ? (sides ? "trukket" : "ekstra") : "total"),
     duration_s: ref.duration_s ?? null,
     last: last.length ? `${formatDate(last[0].date)}: ${last.map((h) => setsText(h, h.type, false)).join(" · ")}` : "",
-    sets: [{ reps: ref.reps ?? "", kg: ref.weight_kg || "", kgL: refL.weight_kg || "" }],
+    ref: { reps: ref.reps ?? "", kg: ref.weight_kg || "", kgL: refL.weight_kg || "" }, // sist gang, vises i grått
+    sets: Array.from({ length: START_SETS }, emptySet),
     lastNote: note, note: "",
   };
 }
@@ -1121,14 +1137,20 @@ async function openWorkout() {
   if (workout.type === "mølle" && workout.stage === "run") { if (workout.running) molleRun(); else molleRender(); }
 }
 
+// Øvelser gruppert etter muskelgruppe (satt på serveren), i fast rekkefølge
+const EX_GROUPS = ["Fingre", "Rygg", "Bryst og skuldre", "Armer", "Kjerne", "Bein", "Annet"];
+const byGroup = (rows) => EX_GROUPS.map((g) => [g, rows.filter((r) => (r.group || "Annet") === g)]).filter(([, r]) => r.length);
+
 function kgLabel(ex) { return ex.mode === "trukket" ? "kg trukket" : ex.mode === "ekstra" ? "+kg" : "kg"; }
 
 // Øverst i loggeren: hva slags økt (navnet settes når økta lagres), og en klokke som teller oppover. Trykk
 // nullstiller den (f.eks. etter et sett), så du ser omtrent hvor lang pausen er. Den påvirker ikke varigheten.
 function workoutHead() {
   if (workout.editId) return `<div class="wo-head"><span class="wo-type">Rediger klatreøkt</span></div>`;
-  return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span></div>
-    ${["fingerbrett", "styrke", "klatring"].includes(workout.type) ? `<button type="button" class="wo-clock${workout.type === "fingerbrett" ? "" : " small"}"
+  const hasClock = ["fingerbrett", "styrke", "klatring"].includes(workout.type), hidden = storeGet("clockHidden") === "1";
+  return `<div class="wo-head"><span class="wo-type">${esc(workout.planTitle || WORKOUT_TYPES[workout.type])}</span>
+      ${hasClock ? `<button type="button" class="link-btn" data-wo-clock-toggle>${hidden ? "Vis klokke" : "Skjul klokke"}</button>` : ""}</div>
+    ${hasClock && !hidden ? `<button type="button" class="wo-clock${workout.type === "fingerbrett" ? "" : " small"}"
       id="wo-clock" data-wo-clock aria-label="Klokke, trykk for å nullstille">${clockText()}</button>` : ""}`;
 }
 
@@ -1151,7 +1173,9 @@ function workoutHtml() {
   if (workout.type === "mølle") return molleHtml();
   const w = workout, reps = w.type === "styrke";
   const used = new Set(w.exercises.map((e) => e.name));
-  const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name)).map((r) => r.name);
+  const known = (exerciseOverview || []).filter((r) => r.type === w.type && !used.has(r.name));
+  const field = (ex, st, j, f, label, mode) => `<input inputmode="${mode}" data-f="${f}" value="${esc(String(st[f] ?? ""))}"
+          placeholder="${esc(setPlaceholder(ex, j, f))}" aria-label="${label}">`;
   const blocks = w.exercises.map((ex, i) => `<div class="card wo-ex" data-ex="${i}" style="--wo-cols:${(reps ? 1 : 0) + (ex.sides ? 2 : 1)}">
       <div class="wo-ex-head"><span class="wo-name">${esc(ex.name)}</span>
         <button class="link-btn" data-wo-remove>Fjern</button></div>
@@ -1159,24 +1183,25 @@ function workoutHtml() {
       ${ex.lastNote ? `<div class="wo-last-note">«${esc(ex.lastNote.text)}» <span class="meta">${esc(formatDate(ex.lastNote.date))}</span></div>` : ""}
       <div class="wo-set wo-cols"><span></span>${reps ? "<span>Reps</span>" : ""}
         ${ex.sides ? `<span>Høyre</span><span>Venstre</span>` : `<span>${kgLabel(ex)}</span>`}<span></span></div>
-      ${ex.sets.map((st, j) => `<div class="wo-set" data-set="${j}">
-        <span class="wo-n">${j + 1}</span>
-        ${reps ? `<input inputmode="numeric" data-f="reps" value="${esc(String(st.reps))}" aria-label="Reps">` : ""}
-        <input inputmode="decimal" data-f="kg" value="${esc(String(st.kg))}" aria-label="${ex.sides ? "Høyre" : "Vekt"}">
-        ${ex.sides ? `<input inputmode="decimal" data-f="kgL" value="${esc(String(st.kgL))}" aria-label="Venstre">` : ""}
+      ${ex.sets.map((st, j) => `<div class="wo-set${setDone(st) ? " done" : ""}" data-set="${j}">
+        <button type="button" class="wo-n" data-wo-fill aria-label="Fyll inn sett ${j + 1} med tallene i grått">${j + 1}</button>
+        ${reps ? field(ex, st, j, "reps", "Reps", "numeric") : ""}
+        ${field(ex, st, j, "kg", ex.sides ? "Høyre" : "Vekt", "decimal")}
+        ${ex.sides ? field(ex, st, j, "kgL", "Venstre", "decimal") : ""}
         <button class="wo-set-remove" data-wo-set-remove aria-label="Fjern settet">✕</button></div>`).join("")}
       <div class="wo-ex-foot"><button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
         <input class="wo-note" data-wo-note value="${esc(ex.note || "")}" placeholder="Kommentar …" aria-label="Kommentar til ${esc(ex.name)}"></div>
     </div>`).join("");
   return `<div id="wo">
     ${workoutHead()}
-    ${blocks || `<p class="hint">Legg til den første øvelsen.</p>`}
+    ${blocks ? `<p class="meta wo-set-hint">Tallene i grått er forslag. Trykk på settnummeret for å bruke dem. Tomme sett lagres ikke.</p>${blocks}`
+      : `<p class="hint">Legg til den første øvelsen.</p>`}
     <form class="card wo-add" id="wo-add-form">
       <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
       <datalist id="wo-names">${(exerciseOverview || []).map((r) => `<option value="${esc(r.name)}">`).join("")}</datalist>
       <button class="secondary small-btn" type="submit">Legg til</button>
-      ${known.length ? `<div class="wo-chips">${known.slice(0, 8).map((n) =>
-        `<button type="button" class="act-chip" data-wo-quick="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
+      ${byGroup(known).map(([g, rows], _, all) => `${all.length > 1 ? `<div class="ex-group">${esc(g)}</div>` : ""}<div class="wo-chips">${rows.map((r) =>
+        `<button type="button" class="act-chip" data-wo-quick="${esc(r.name)}">${esc(r.name)}</button>`).join("")}</div>`).join("")}
     </form>
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
@@ -1788,7 +1813,9 @@ function workoutRows() {
   for (const ex of workout.exercises) {
     const first = rows.length;
     for (const [side, key] of ex.sides ? [["høyre", "kg"], ["venstre", "kgL"]] : [[null, "kg"]]) {
-      for (const st of ex.sets) {
+      for (const st of ex.sets.filter(setDone)) {
+        // Fingerbrett per hånd: bare hendene som er fylt ut
+        if (side && workout.type === "fingerbrett" && !filled(st[key])) continue;
         const reps = workout.type === "styrke" ? toNum(st.reps) : null, w = toNum(st[key]) || null; // 0 kg = ingen vekt
         const prev = rows.at(-1);
         if (prev && prev.name === ex.name && prev.side === side && prev.reps === reps && prev.weight_kg === w) prev.sets++;
@@ -1872,7 +1899,9 @@ async function finishWorkout() {
   if (workout.type === "klatring") return finishClimb();
   if (workout.type === "vedlikehold") return finishNohang();
   const rows = workoutRows();
-  if (!rows.length) return alert("Legg til minst én øvelse før du lagrer.");
+  if (!rows.length) return alert("Fyll ut minst ett sett før du lagrer. Uten vekt: skriv 0.");
+  const empty = workout.exercises.filter((ex) => !ex.sets.some(setDone)).map((ex) => ex.name);
+  if (empty.length && !confirm(`Ingen sett er fylt ut på ${empty.join(", ")}, så det lagres ikke. Lagre resten?`)) return;
   const btn = $("#wo-finish");
   btn.disabled = true;
   try {
@@ -1912,7 +1941,14 @@ $("#sheet-body").addEventListener("input", (e) => {
   }
   const f = e.target.dataset.f, set = e.target.closest("[data-set]"), ex = e.target.closest("[data-ex]");
   if (!f || !set || !ex) return;
-  workout.exercises[ex.dataset.ex].sets[set.dataset.set][f] = e.target.value;
+  const model = workout.exercises[ex.dataset.ex];
+  model.sets[set.dataset.set][f] = e.target.value;
+  // Uten å tegne på nytt (da mister feltet fokus): marker settet og oppdater de grå forslagene under
+  ex.querySelectorAll("[data-set]").forEach((row) => {
+    const j = Number(row.dataset.set);
+    row.classList.toggle("done", setDone(model.sets[j]));
+    row.querySelectorAll("[data-f]").forEach((i) => { i.placeholder = setPlaceholder(model, j, i.dataset.f); });
+  });
   saveWorkout();
 });
 
@@ -1981,6 +2017,10 @@ $("#sheet-body").addEventListener("click", (e) => {
     saveWorkout();
     return rerenderWorkout();
   }
+  if (e.target.closest("[data-wo-clock-toggle]")) { // valget huskes til neste økt
+    storeSet("clockHidden", storeGet("clockHidden") === "1" ? null : "1");
+    return rerenderWorkout();
+  }
   if (e.target.closest("[data-wo-clock]")) {
     workout.clockFrom = Date.now();
     $("#wo-clock").textContent = clockText();
@@ -1995,10 +2035,14 @@ $("#sheet-body").addEventListener("click", (e) => {
   if (e.target.closest("[data-wo-set-remove]")) {
     ex.sets.splice(Number(e.target.closest("[data-set]").dataset.set), 1);
   } else if (e.target.closest("[data-wo-add-set]")) {
-    const { reps = "", kg = "", kgL = "" } = ex.sets.at(-1) || {};
-    ex.sets.push({ reps, kg, kgL });
+    ex.sets.push(emptySet());
+  } else if (e.target.closest("[data-wo-fill]")) { // settnummeret: bruk de grå tallene i feltene som er tomme
+    const j = Number(e.target.closest("[data-set]").dataset.set), st = ex.sets[j];
+    for (const f of [...(workout.type === "styrke" ? ["reps"] : []), "kg", ...(ex.sides ? ["kgL"] : [])]) {
+      if (!filled(st[f])) st[f] = setHint(ex, j, f) || (workout.type === "fingerbrett" ? "0" : "");
+    }
   } else if (e.target.closest("[data-wo-remove]")) {
-    if (ex.sets.length > 1 && !confirm(`Fjerne ${ex.name} fra økta?`)) return;
+    if (ex.sets.some(setDone) && !confirm(`Fjerne ${ex.name} fra økta?`)) return;
     workout.exercises.splice(Number(exEl.dataset.ex), 1);
   } else if (e.target.id === "wo-finish") {
     return finishWorkout();
@@ -2052,7 +2096,7 @@ function renderResume() {
       return;
     }
     const climb = workout.type === "klatring";
-    const n = climb ? workout.routes.length : workout.exercises.reduce((a, ex) => a + ex.sets.length, 0);
+    const n = climb ? workout.routes.length : workout.exercises.reduce((a, ex) => a + ex.sets.filter(setDone).length, 0);
     const unit = climb ? (workout.discipline === "tau" ? "ruter" : "problemer") : "sett";
     b.innerHTML = `<span><strong>${esc(WORKOUT_TYPES[workout.type])} pågår</strong> · ${n} ${unit} ført</span><span>Fortsett ›</span>`;
   }
@@ -2168,11 +2212,13 @@ async function loadProgressList() {
       ${r.points.length ? sparkline(r.points) : ""}${delta}</button>
       <button class="star ${r.pinned ? "on" : ""}" data-pin="${esc(r.name)}" aria-label="${r.pinned ? "Fjern fra" : "Vis i"} Progresjon">${r.pinned ? "★" : "☆"}</button></div>`;
   };
+  const groupedCard = (items) => `<div class="card">${byGroup(items).map(([g, r], _, all) =>
+    `${all.length > 1 ? `<div class="ex-group">${esc(g)}</div>` : ""}${r.map(rowHtml).join("")}`).join("")}</div>`;
   list.innerHTML = climbHtml + `<h2 class="section-title">Øvelser</h2>
-    ${shown.length ? `<div class="card">${shown.map(rowHtml).join("")}</div>`
+    ${shown.length ? groupedCard(shown)
       : `<p class="hint">Ingen øvelser valgt. Trykk ☆ på en øvelse under for å vise den her.</p>`}
     ${rest.length ? `<button class="link-btn show-all" id="show-all-ex">${showAllExercises ? "Skjul" : "Vis alle øvelser"} (${rest.length}) ${showAllExercises ? "‹" : "›"}</button>
-      ${showAllExercises ? `<div class="card">${rest.map(rowHtml).join("")}</div>` : ""}` : ""}
+      ${showAllExercises ? groupedCard(rest) : ""}` : ""}
 `
     + testsCard(tests) + assessBtn;
 }

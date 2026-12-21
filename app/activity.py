@@ -42,8 +42,14 @@ def _minutes(s: dict) -> int:
 SHORT_AS_TIME = ("fingerbrett", "vedlikehold", "mobilitet")
 
 
+# I Totalt teller andre korte økter (f.eks. 15 min styrke rett før en løpetur) også bare som tid
+TOTAL_SESSION_MIN = 20
+
+
 def _counts_as_session(s: dict, key: str = "") -> bool:
-    return not (s["type"] in SHORT_AS_TIME and _minutes(s) <= FINGER_SESSION_MIN)
+    if s["type"] in SHORT_AS_TIME:
+        return _minutes(s) > FINGER_SESSION_MIN
+    return key != "totalt" or _minutes(s) >= TOTAL_SESSION_MIN
 
 
 def _totals(sessions: list[dict], key: str = "") -> dict:
@@ -60,7 +66,7 @@ def overview(today: date, weeks: int = 8, avg_weeks: int = 12) -> list[dict]:
     year_start = date(today.year, 1, 1).isoformat()
     avg_start = (monday - timedelta(weeks=avg_weeks)).isoformat()  # hele uker før denne
     result = []
-    # Totalt: alt, med samme regel for korte økter (fingerbrett, no hangs, mobilitet ≤ 30 min er bare tid)
+    # Totalt: alt, der korte økter bare er tid (fingerbrett, no hangs, mobilitet ≤ 30 min, resten < 20 min)
     groups = [("totalt", "Totalt", rows, False)] if rows else []
     groups += [(key, title, [s for s in rows if s["type"] == type_
                              or (key == "klatring" and s["type"] == "fingerbrett")], distance)

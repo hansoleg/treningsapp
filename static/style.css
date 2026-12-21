@@ -851,3 +851,14 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .ci-missed { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
 .ci-missed + .ci-missed { border-top: 1px solid var(--border); padding-top: 10px; }
 .ci-missed-title { font-weight: 600; }
+
+/* Øvelser gruppert etter muskelgruppe (Progresjon og øktloggeren) */
+.ex-group { flex-basis: 100%; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin: 14px 0 2px; }
+.card > .ex-group:first-child { margin-top: 0; }
+.wo-add .ex-group { margin: 6px 0 -2px; }
+/* Tomme sett: forslaget i svakt grått, utfylte sett tydelig */
+.wo-set input::placeholder { color: var(--muted); opacity: 0.55; }
+.wo-set .wo-n { border: none; background: none; padding: 8px 0; font: inherit; font-weight: 600; color: var(--muted); }
+.wo-set.done .wo-n { color: var(--accent); }
+.wo-set.done input { font-weight: 600; }
+.wo-set-hint { margin: 0 0 8px; }

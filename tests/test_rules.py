@@ -17,7 +17,7 @@ _tmp = tempfile.mkdtemp(prefix="treningsapp-test-")
 os.environ["DATA_DIR"] = _tmp
 os.environ["ANTHROPIC_API_KEY"] = ""
 
-from app import activity, chat, db, endurance, load, nohang, planning, titles, treadmill  # noqa: E402
+from app import activity, chat, db, endurance, load, nohang, planning, progression, titles, treadmill  # noqa: E402
 
 TODAY = date(2026, 11, 25)  # en onsdag; uka starter mandag 23.11
 
@@ -251,6 +251,29 @@ class TestTotal(Base):
         w = self.week("totalt")
         self.assertEqual((w["sessions"], w["minutes"]), (3, 179))
         self.assertEqual(self.week("mobilitet")["sessions"], 1)
+
+    def test_short_sessions_are_only_time_in_total(self):
+        self.session(TODAY.isoformat(), "styrke", 15)
+        self.session(TODAY.isoformat(), "løping", 30)
+        self.assertEqual((self.week("totalt")["sessions"], self.week("totalt")["minutes"]), (1, 45))
+        self.assertEqual(self.week("styrke")["sessions"], 1)  # i sin egen graf teller den fortsatt
+        self.session(TODAY.isoformat(), "styrke", 20)
+        self.assertEqual(self.week("totalt")["sessions"], 2)
+
+
+class TestMuscleGroups(unittest.TestCase):
+    def test_groups(self):
+        for group, names in {
+            "Rygg": ["Pull-ups", "Nedtrekk", "Sittende kabelroing"],
+            "Bein": ["Knebøy med stang", "Eksentrisk seteløft", "RDL", "Hip thrust", "Bulgarsk utfall på BOSU", "Leg curl",
+                     "Ettbeins knebøy på revers BOSU", "Reverse lunge"],
+            "Kjerne": ["Leg raises med ryggstøtte", "Russian twist", "Sideplanke", "Mountain climbers BOSU", "Dead bug", "Beinsenk"],
+            "Bryst og skuldre": ["Skulderpress stående manualer", "Push-ups på knærne", "Manualbenk flat", "Face pulls"],
+            "Armer": ["Hammer curls", "Biceps curls"], "Annet": ["Noe ukjent"],
+        }.items():
+            for n in names:
+                self.assertEqual(progression.muscle_group(n, "styrke"), group, n)
+        self.assertEqual(progression.muscle_group("Drag MX22", "fingerbrett"), "Fingre")
 
 
 class TestTitles(Base):

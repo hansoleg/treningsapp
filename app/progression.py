@@ -95,6 +95,24 @@ def suggestions(history: list[dict]) -> list[dict]:
     return result
 
 
+# Muskelgruppe ut fra navnet, for å gruppere øvelsene i Progresjon og øktloggeren. Første treff gjelder.
+GROUPS = [
+    ("Kjerne", r"leg raise|beinsenk|beinhev|planke|plank|twist|dead ?bug|mountain climber|sit.?up|crunch|hollow|"
+               r"ab.?wheel|mage|kjerne|core|toes to bar|l-sit"),
+    ("Bein", r"knebøy|squat|markløft|deadlift|\brdl\b|utfall|lunge|beinpress|\bleg\b|hip thrust|seteløft|glute|step.?up|"
+             r"bulgar|pistol|rumensk|legg|calf|hamstring|nordic|box jump|tåhev|sving|swing"),
+    ("Rygg", r"pull.?up|chin|nedtrekk|pulldown|roing|\brow|rygg|lock.?off"),
+    ("Bryst og skuldre", r"benk|bench|press|push.?up|armhev|dips|skulder|face pull|flies|sidehev|rotasjon|bryst"),
+    ("Armer", r"curl|biceps|triceps|underarm|håndledd"),
+]
+
+
+def muscle_group(name: str, type_: str | None) -> str:
+    if type_ == "fingerbrett":
+        return "Fingre"
+    return next((g for g, pattern in GROUPS if re.search(pattern, name, re.IGNORECASE)), "Annet")
+
+
 CARD_TYPES = ("klatring", "løping", "fjelltur", "ski", "mobilitet")
 
 
@@ -114,7 +132,8 @@ def overview(names: list[str], history_for) -> list[dict]:
         if all(h.get("type") == "vedlikehold" for h in history):
             continue  # no hangs telles i vedlikeholdskortet, ikke som egne øvelser
         recent_from = (date.today() - timedelta(days=42)).isoformat()
-        row = {"name": name, "type": history[-1].get("type"), "last_date": history[-1]["date"],
+        row = {"name": name, "type": history[-1].get("type"),
+               "group": muscle_group(name, history[-1].get("type")), "last_date": history[-1]["date"],
                "sessions": len({h["date"] for h in history}),
                "recent": len({h["date"] for h in history if h["date"] >= recent_from}),  # økter siste 6 uker
                "points": [], "last": None, "change_4w": None}
