@@ -485,7 +485,7 @@ function checkinHtml() {
       `<div class="ci-missed"><div class="ci-missed-title">${esc(m.title)}${m.date ? ` <span class="meta">${esc(formatDate(m.date))}</span>` : ""}</div>
         ${chips("missed", CHECKIN_MISSED, false, i)}</div>`).join("")}</div>` : ""}
     <div class="ci-q"><div class="wo-label">Neste uke</div>${chips("next_week", CHECKIN_NEXT, true)}</div>
-    <input class="wo-note wide" id="ci-comment" value="${esc(d.comment)}" placeholder="Noe mer treneren bør vite? (valgfritt)">
+    <textarea class="wo-note" id="ci-comment" rows="1" placeholder="Noe mer treneren bør vite? (valgfritt)">${esc(d.comment)}</textarea>
     <button class="primary" id="ci-send" ${d.overall ? "" : "disabled"}>Send til treneren</button>
     <button class="link-btn wo-cancel" id="ci-later">Senere</button>
   </div>`;
@@ -507,6 +507,7 @@ $("#sheet-body").addEventListener("click", (e) => {
     if (key === "body" && d.body !== "vondt") d.sore = [];
     const panel = $(".sheet-panel"), top = panel.scrollTop;
     $("#sheet-body").innerHTML = checkinHtml();
+    fitNotes();
     panel.scrollTop = top;
   } else if (e.target.id === "ci-later") {
     checkinSnoozed = true;
@@ -1068,14 +1069,44 @@ const START_SETS = 3;
 const emptySet = () => ({ reps: "", kg: "", kgL: "" });
 const filled = (v) => String(v ?? "").trim() !== "";
 const setDone = (st) => filled(st.reps) || filled(st.kg) || filled(st.kgL);
-// Det grå forslaget i et tomt felt: tallet fra nærmeste utfylte sett over, ellers fra sist gang
+// Det grå forslaget i et tomt felt: samme sett sist gang. Gjorde du noe annet enn sist i settet over
+// (f.eks. mer vekt), følger forslaget det i stedet.
 function setHint(ex, j, f) {
-  for (let i = j - 1; i >= 0; i--) if (filled(ex.sets[i][f])) return String(ex.sets[i][f]);
-  return String(ex.ref?.[f] ?? "");
+  const before = (i) => String((ex.lastSets?.[i] ?? ex.lastSets?.at(-1))?.[f] ?? "");
+  for (let i = j - 1; i >= 0; i--) {
+    if (!filled(ex.sets[i][f])) continue;
+    if (toNum(ex.sets[i][f]) !== toNum(before(i))) return String(ex.sets[i][f]);
+    break;
+  }
+  return before(j);
+}
+// Radene fra sist (3 × 5 reps = én rad) som ett element per sett, med høyre og venstre hånd sammen
+function expandSets(rows) {
+  const flat = (list) => list.flatMap((h) => Array.from({ length: Math.min(h.sets || 1, 12) }, () => h));
+  const one = (h) => ({ reps: h?.reps ?? "", kg: h?.weight_kg || "", s: h?.duration_s ?? "" });
+  if (!rows.some((h) => h.side)) return flat(rows).map(one);
+  const right = flat(rows.filter((h) => h.side !== "venstre")), left = flat(rows.filter((h) => h.side === "venstre"));
+  return Array.from({ length: Math.max(right.length, left.length) }, (_, i) => ({
+    ...one(right[i] || left[i]), kg: right[i]?.weight_kg || "", kgL: left[i]?.weight_kg || "" }));
+}
+// Ett sett fra sist: «8 × 12 kg», «8 reps», «H 40 · V 33 kg», «30 s»
+function lastSetText(st, ex) {
+  const kg = (v) => `${ex.mode === "ekstra" && v > 0 ? "+" : ""}${num(v)}`;
+  const weight = ex.sides ? [st.kg !== "" && `H ${kg(st.kg)}`, st.kgL !== "" && `V ${kg(st.kgL)}`].filter(Boolean).join(" · ")
+    : st.kg !== "" ? kg(st.kg) : "";
+  if (weight) return `${st.reps ? `${st.reps} × ` : ""}${weight} kg`;
+  return st.reps ? `${st.reps} reps` : st.s ? `${st.s} s` : "uten vekt";
+}
+function lastTimeHtml(ex) {
+  if (!ex.lastSets?.length) return "";
+  const hang = ex.duration_s && ex.lastSets.some((st) => st.kg !== "" || st.kgL) ? ` · ${ex.duration_s} s` : "";
+  return `<div class="wo-last"><div class="wo-last-head"><strong>Sist</strong> · ${esc(formatDate(ex.lastDate))}${hang}</div>
+      <div class="wo-last-sets">${ex.lastSets.map((st) => `<span>${esc(lastSetText(st, ex))}</span>`).join("")}</div>
+      ${ex.lastNote ? `<p class="wo-last-note">«${esc(ex.lastNote.text)}»${ex.lastNote.date !== ex.lastDate ? ` ${esc(formatDate(ex.lastNote.date))}` : ""}</p>` : ""}</div>`;
 }
 // Det som står i et tomt felt. Er settet påbegynt, vises det som faktisk lagres (ingen vekt = 0), ikke forslaget
 function setPlaceholder(ex, j, f) {
-  if (!setDone(ex.sets[j])) return setHint(ex, j, f);
+  if (!setDone(ex.sets[j])) return setHint(ex, j, f).replace(".", ",");
   return f === "reps" || (ex.sides && workout.type === "fingerbrett") ? "–" : "0";
 }
 
@@ -1084,13 +1115,11 @@ async function makeExercise(name, type) {
   const sides = last.some((h) => h.side);
   const heaviest = (rows) => rows.reduce((a, h) => (a == null || (h.weight_kg ?? -1e9) > (a.weight_kg ?? -1e9) ? h : a), null);
   const ref = heaviest(sides ? last.filter((h) => h.side === "høyre") : last) || last[0] || {};
-  const refL = sides ? heaviest(last.filter((h) => h.side === "venstre")) || {} : {};
   return {
     name, sides,
     mode: ref.weight_mode || (type === "fingerbrett" ? (sides ? "trukket" : "ekstra") : "total"),
     duration_s: ref.duration_s ?? null,
-    last: last.length ? `${formatDate(last[0].date)}: ${last.map((h) => setsText(h, h.type, false)).join(" · ")}` : "",
-    ref: { reps: ref.reps ?? "", kg: ref.weight_kg || "", kgL: refL.weight_kg || "" }, // sist gang, vises i grått
+    lastDate: last[0]?.date ?? null, lastSets: expandSets(last), // sist gang, sett for sett
     sets: Array.from({ length: START_SETS }, emptySet),
     lastNote: note, note: "",
   };
@@ -1177,10 +1206,10 @@ function workoutHtml() {
   const field = (ex, st, j, f, label, mode) => `<input inputmode="${mode}" data-f="${f}" value="${esc(String(st[f] ?? ""))}"
           placeholder="${esc(setPlaceholder(ex, j, f))}" aria-label="${label}">`;
   const blocks = w.exercises.map((ex, i) => `<div class="card wo-ex" data-ex="${i}" style="--wo-cols:${(reps ? 1 : 0) + (ex.sides ? 2 : 1)}">
-      <div class="wo-ex-head"><span class="wo-name">${esc(ex.name)}</span>
+      <div class="wo-ex-head">${w.exercises.length > 1 ? `<button type="button" class="wo-grip" data-wo-grip aria-label="Flytt ${esc(ex.name)}">
+          <svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg></button>` : ""}<span class="wo-name">${esc(ex.name)}</span>
         <button class="link-btn" data-wo-remove>Fjern</button></div>
-      ${ex.last ? `<div class="meta">Sist ${esc(ex.last)}</div>` : ""}
-      ${ex.lastNote ? `<div class="wo-last-note">«${esc(ex.lastNote.text)}» <span class="meta">${esc(formatDate(ex.lastNote.date))}</span></div>` : ""}
+      ${lastTimeHtml(ex)}
       <div class="wo-set wo-cols"><span></span>${reps ? "<span>Reps</span>" : ""}
         ${ex.sides ? `<span>Høyre</span><span>Venstre</span>` : `<span>${kgLabel(ex)}</span>`}<span></span></div>
       ${ex.sets.map((st, j) => `<div class="wo-set${setDone(st) ? " done" : ""}" data-set="${j}">
@@ -1189,12 +1218,12 @@ function workoutHtml() {
         ${field(ex, st, j, "kg", ex.sides ? "Høyre" : "Vekt", "decimal")}
         ${ex.sides ? field(ex, st, j, "kgL", "Venstre", "decimal") : ""}
         <button class="wo-set-remove" data-wo-set-remove aria-label="Fjern settet">✕</button></div>`).join("")}
-      <div class="wo-ex-foot"><button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
-        <input class="wo-note" data-wo-note value="${esc(ex.note || "")}" placeholder="Kommentar …" aria-label="Kommentar til ${esc(ex.name)}"></div>
+      <button class="link-btn wo-add-set" data-wo-add-set>+ Sett</button>
+      <textarea class="wo-note" data-wo-note rows="1" placeholder="Kommentar …" aria-label="Kommentar til ${esc(ex.name)}">${esc(ex.note || "")}</textarea>
     </div>`).join("");
   return `<div id="wo">
     ${workoutHead()}
-    ${blocks ? `<p class="meta wo-set-hint">Tallene i grått er forslag. Trykk på settnummeret for å bruke dem. Tomme sett lagres ikke.</p>${blocks}`
+    ${blocks ? `<p class="meta wo-set-hint">Tallene i grått er forslag. Trykk på settnummeret for å bruke dem. Tomme sett lagres ikke.</p><div id="wo-list">${blocks}</div>`
       : `<p class="hint">Legg til den første øvelsen.</p>`}
     <form class="card wo-add" id="wo-add-form">
       <input id="wo-add-input" list="wo-names" placeholder="Legg til øvelse …" autocomplete="off">
@@ -1255,7 +1284,7 @@ function climbWorkoutHtml() {
       <div class="wo-grades">${grades.map((g) =>
         `<button type="button" class="grade-chip" data-wo-grade="${esc(g)}">${gradeChip(g)}</button>`).join("")}</div>
     </div>
-    <input class="wo-note wide" id="wo-notes" value="${esc(w.notes || "")}" placeholder="Kommentar til økta …">
+    <textarea class="wo-note" id="wo-notes" rows="1" placeholder="Kommentar til økta …" aria-label="Kommentar til økta">${esc(w.notes || "")}</textarea>
     <div class="wo-rpe"><span class="wo-label">Hvor hard? 1–10</span>
       <div class="rpe-buttons">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
         `<button type="button" class="rpe ${n === w.rpe ? "on" : ""}" data-wo-rpe="${n}">${n}</button>`).join("")}</div></div>
@@ -1790,9 +1819,102 @@ async function molleSave() {
   }
 }
 
+// Kommentarfeltene vokser med teksten, så hele kommentaren synes
+const fitNotes = () => document.querySelectorAll("#sheet-body textarea.wo-note").forEach((ta) => fitTextarea(ta));
+$("#sheet-body").addEventListener("input", (e) => {
+  if (!e.target.matches("textarea.wo-note")) return;
+  const panel = $(".sheet-panel"), top = panel.scrollTop;
+  fitTextarea(e.target);
+  panel.scrollTop = top; // ikke hopp mens du skriver
+});
+
+// ---------- Flytt en øvelse i økta: dra i håndtaket, eller hold inne på navnet og dra ----------
+// Øvelsene krymper til bare navnet mens du drar. Kortene flyttes bare visuelt; rekkefølgen settes når du slipper.
+let exDrag = null; // { card, from, to, startY, slot, cards, timer, active }
+
+function liftExercise() {
+  const d = exDrag, list = $("#wo-list"), panel = $(".sheet-panel");
+  list.classList.add("reordering");
+  d.card.classList.add("lifted");
+  d.cards = [...list.querySelectorAll(".wo-ex")];
+  d.slot = d.cards[1].getBoundingClientRect().top - d.cards[0].getBoundingClientRect().top;
+  // Hold kortet under fingeren selv om alt over krympet: scroll først, og skyv lista ned hvis det ikke rekker
+  const gap = () => { const b = d.card.getBoundingClientRect(); return d.startY - (b.top + b.height / 2); };
+  panel.scrollTop -= gap();
+  if (gap() > 0) list.style.marginTop = `${gap()}px`;
+  d.scroll0 = panel.scrollTop;
+  d.y = d.startY;
+  d.active = true;
+  navigator.vibrate?.(12);
+  const edge = () => { // scroll når kortet holdes mot kanten
+    if (exDrag !== d) return;
+    const b = panel.getBoundingClientRect();
+    const step = d.y > b.bottom - 90 && d.y > d.startY + 10 ? 6 : d.y < b.top + 90 && d.y < d.startY - 10 ? -6 : 0;
+    if (step) { panel.scrollTop += step; placeCards(); }
+    requestAnimationFrame(edge);
+  };
+  requestAnimationFrame(edge);
+}
+
+function placeCards() {
+  const d = exDrag, dy = d.y - d.startY + $(".sheet-panel").scrollTop - d.scroll0;
+  d.to = Math.max(0, Math.min(d.cards.length - 1, d.from + Math.round(dy / d.slot)));
+  d.cards.forEach((c, i) => {
+    const shift = i === d.from ? dy : i > d.from && i <= d.to ? -d.slot : i < d.from && i >= d.to ? d.slot : 0;
+    c.style.transform = shift ? `translateY(${shift}px)` : "";
+  });
+}
+
+function moveExercise(from, to) {
+  if (to < 0 || to >= workout.exercises.length || to === from) return;
+  workout.exercises.splice(to, 0, workout.exercises.splice(from, 1)[0]);
+  saveWorkout();
+}
+
+function endExDrag(commit) {
+  if (!exDrag) return;
+  const d = exDrag;
+  exDrag = null;
+  clearTimeout(d.timer);
+  if (!d.active) return;
+  if (commit) moveExercise(d.from, d.to);
+  rerenderWorkout();
+  document.querySelector(`#wo-list [data-ex="${commit ? d.to : d.from}"]`)?.scrollIntoView({ block: "center" });
+}
+
+$("#sheet-body").addEventListener("pointerdown", (e) => {
+  const head = e.target.closest("#wo-list .wo-ex-head");
+  if (!head || e.button > 0 || e.target.closest("[data-wo-remove]") || workout.exercises.length < 2) return;
+  const card = head.closest("[data-ex]"), from = Number(card.dataset.ex);
+  exDrag = { card, from, to: from, startX: e.clientX, startY: e.clientY, active: false };
+  if (e.target.closest("[data-wo-grip]")) liftExercise(); else exDrag.timer = setTimeout(liftExercise, 350);
+});
+document.addEventListener("pointermove", (e) => {
+  const d = exDrag;
+  if (!d) return;
+  if (!d.active) { if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 8) endExDrag(false); return; } // scrolling, ikke flytting
+  d.y = e.clientY;
+  placeCards();
+});
+document.addEventListener("pointerup", () => endExDrag(true));
+document.addEventListener("pointercancel", () => endExDrag(false));
+document.addEventListener("touchmove", (e) => { if (exDrag?.active) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", (e) => { if (exDrag) e.preventDefault(); });
+$("#sheet-body").addEventListener("keydown", (e) => { // piltaster på håndtaket
+  const step = { ArrowUp: -1, ArrowDown: 1 }[e.key], card = e.target.closest("[data-wo-grip]")?.closest("[data-ex]");
+  if (!step || !card) return;
+  e.preventDefault();
+  const from = Number(card.dataset.ex), to = Math.max(0, Math.min(workout.exercises.length - 1, from + step));
+  moveExercise(from, to);
+  rerenderWorkout();
+  document.querySelector(`#wo-list [data-ex="${to}"] [data-wo-grip]`)?.focus();
+});
+
 function rerenderWorkout() {
+  if (exDrag) { clearTimeout(exDrag.timer); exDrag = null; } // kortet som holdes finnes ikke lenger
   const panel = $(".sheet-panel"), top = panel.scrollTop;
   $("#sheet-body").innerHTML = workoutHtml();
+  fitNotes();
   panel.scrollTop = top;
   tickClock();
   if (workout?.type === "vedlikehold" && workout.variant) nohangRender();
@@ -2118,6 +2240,7 @@ function openSheet(title, html, onBack = null) {
   $("#sheet-back").onclick = onBack;
   $("#sheet-body").innerHTML = html;
   $("#sheet").hidden = false;
+  fitNotes();
   $(".sheet-panel").scrollTop = 0;
 }
 
@@ -2948,13 +3071,13 @@ function diaryDay(day, sessions) {
       <div class="diary-date"><span class="diary-num">${d.getDate()}</span><span class="diary-wd">${esc(weekday)}</span></div>
       <div class="diary-entries">${tripTag}${sick ? `<span class="diary-sick">Syk</span>` : ""}${sessions.map((s) => {
         // Bare kategori og tid (klatretype for klatring) i lista – RPE og resten står i oppslaget
-        const meta = [typeName(s.type), s.duration_min ? durText(s.duration_min) : null,
+        const meta = [s.duration_min ? durText(s.duration_min) : null,
           ...(["løping", "fjelltur", "ski"].includes(s.type) ? [paceText(s) ? `${paceText(s)} /km` : null,
             s.avg_hr ? `♥ ${s.avg_hr}` : null] : []),
-        ].filter(Boolean); // klatretype, grad og km står i tittelen
+        ].filter(Boolean); // type, klatretype, grad og km står i tittelen; prikken viser typen med farge
         return `<button class="diary-entry" data-edit-session="${s.id}">
           <span class="diary-title">${esc(s.title)}</span>
-          <span class="diary-meta"><i class="type-dot t-${esc(s.type)}"></i>${esc(meta.join(" · "))}</span>
+          <span class="diary-meta"><i class="type-dot t-${esc(s.type)}" role="img" aria-label="${esc(typeName(s.type))}"></i>${esc(meta.join(" · ") || "–")}</span>
         </button>`;
       }).join("")}</div>
     </div>`;
@@ -2990,7 +3113,8 @@ function openEditSession(id) {
   }).join("")}</div>` : "";
   const mill = parseTreadmill(s.notes), noteText = mill ? mill.rest : s.notes;
   openSheet(longDate(s.date), `
-    <div class="entry-kind"><i class="type-dot t-${esc(s.type)}"></i>${esc(typeName(s.type))}${s.start_time ? ` · kl. ${esc(s.start_time)}` : ""}${s.outdoor ? " · ute" : ""}</div>
+    ${s.start_time || s.outdoor ? `<div class="entry-kind"><i class="type-dot t-${esc(s.type)}" role="img" aria-label="${esc(typeName(s.type))}"></i>${
+      esc([s.start_time && `kl. ${s.start_time}`, s.outdoor && "ute"].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="entry-title big">${esc(s.title)}</div>
     ${noteText ? `<p class="entry-desc">${esc(noteText).replace(/\n/g, "<br>")}</p>` : ""}
     ${stats.length ? `<div class="stat-grid${stats.length % 3 === 0 || stats.length === 5 ? " three" : ""}">${stats.map(statHtml).join("")}</div>` : ""}

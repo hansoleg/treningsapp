@@ -594,14 +594,18 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
   margin: 4px 0 12px; display: block; width: 100%; border: none; font-family: inherit; cursor: pointer; }
 /* Styrke og klatring: mindre, bare for å følge med på pausene */
 .wo-clock.small { font-size: 2rem; padding: 8px 12px; border-radius: 14px; margin: 2px 0 10px; }
-.wo-last-note { font-size: 0.86rem; color: var(--muted); font-style: italic; margin-top: 2px; }
-.wo-last-note .meta { font-style: normal; }
-.wo-ex-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-.wo-ex-foot .wo-add-set { flex-shrink: 0; }
-.wo-note { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: none;
-  border: none; border-bottom: 1px dashed var(--border); padding: 6px 2px; outline: none; }
+/* Sist gang: dato, ett felt per sett, kommentaren */
+.wo-last { margin: 6px 0 12px; }
+.wo-last-head { font-size: 0.86rem; color: var(--muted); }
+.wo-last-head strong { color: var(--text); font-weight: 600; }
+.wo-last-sets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wo-last-sets span { padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); font-variant-numeric: tabular-nums; }
+.wo-last-note { font-size: 0.92rem; line-height: 1.45; color: var(--muted); margin: 8px 0 0; }
+/* Kommentar: egen linje i full bredde, vokser med teksten */
+.wo-note { display: block; width: 100%; font: inherit; font-size: 16px; line-height: 1.4; color: var(--text); background: none;
+  border: none; border-bottom: 1px dashed var(--border); border-radius: 0; padding: 6px 2px; margin: 6px 0 4px; outline: none;
+  resize: none; overflow: hidden; }
 .wo-note:focus { border-bottom-color: var(--accent); }
-.wo-note.wide { display: block; width: 100%; margin: 4px 0 10px; }
 /* Klatreøkt */
 #wo .act-chip { --c: var(--accent); }
 .wo-climb-chips { margin-bottom: 6px; }
@@ -862,3 +866,15 @@ body.plan-dragging { -webkit-user-select: none; user-select: none; }
 .wo-set.done .wo-n { color: var(--accent); }
 .wo-set.done input { font-weight: 600; }
 .wo-set-hint { margin: 0 0 8px; }
+
+/* Flytt øvelser: håndtak foran navnet. Mens du drar, krymper kortene til bare navnet */
+.wo-ex-head { gap: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.wo-ex-head .wo-name { flex: 1; min-width: 0; }
+.wo-grip { align-self: center; flex-shrink: 0; width: 32px; height: 32px; margin: -4px 0 -4px -8px; padding: 6px; border: none;
+  background: none; color: var(--muted); cursor: grab; touch-action: none; }
+.wo-grip svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.reordering .wo-ex > :not(.wo-ex-head), .reordering [data-wo-remove] { display: none; }
+.reordering .wo-ex { transition: transform 0.15s ease; }
+.reordering .wo-ex.lifted { transition: none; position: relative; z-index: 3; border-color: var(--accent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+@media (prefers-reduced-motion: reduce) { .reordering .wo-ex { transition: none; } }
