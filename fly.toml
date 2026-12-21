@@ -3,7 +3,7 @@
 app = "treningslogg-1b1f"
 primary_region = "arn"   # Stockholm, nærmest Norge
 
-# Vekselminne på disk: uten det krasjer serveren når de 256 MB minnet er brukt opp.
+# Vekselminne på disk: en ekstra buffer, så serveren ikke krasjer hvis minnet blir brukt opp.
 swap_size_mb = 512
 
 [build]
@@ -19,7 +19,7 @@ swap_size_mb = 512
 [http_service]
   internal_port = 8080
   force_https = true
-  # Serveren går hele tiden (ingen ventetid når appen åpnes). Den minste maskinen koster ca. 2,20 dollar i
+  # Serveren går hele tiden (ingen ventetid når appen åpnes). Maskinen koster ca. 3,70 dollar i
   # måneden. Starter den på nytt (ny versjon, feil), starter den automatisk.
   auto_stop_machines = "off"
   auto_start_machines = true
@@ -27,4 +27,4 @@ swap_size_mb = 512
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"   # 256 var for lite: skjermbilder i chatten fylte minnet, og serveren krasjet
