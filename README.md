@@ -1,12 +1,49 @@
 # Treningslogg
 
+*English summary below · [norsk beskrivelse lenger ned](#norsk)*
+
+A personal training app for climbing, fingerboard, strength and running, built around an AI coach.
+I built it for my own training and it has been in daily use by two people since October 2026.
+
+You talk to the coach (Claude) in a chat. It logs sessions, keeps a day-by-day weekly plan, remembers goals and
+injuries, and looks up your history before giving advice. Structured loggers for strength, fingerboard, indoor
+climbing (route by route), no-hangs and treadmill runs save sessions directly, and the Progress tab turns it all
+into training load, weekly activity and progression per exercise.
+
+| Log | Strength logger | Climbing logger | Session |
+|---|---|---|---|
+| ![Log](docs/screenshots/log.png) | ![Strength logger](docs/screenshots/strength.png) | ![Climbing logger](docs/screenshots/climb.png) | ![Session](docs/screenshots/detail.png) |
+
+**How it works**
+
+- **Agent loop with tool use:** the coach calls 27 tools (log sessions, set the plan, read exercise history, log tests,
+  set goals, web search, and more). Each tool has a Pydantic model that gives both the JSON schema and validation,
+  and replies are streamed to the app with Server-Sent Events.
+- **Rules in code, judgement in the model:** training load (RPE × minutes in 7-day windows vs. the 4-week average),
+  finger sessions per 6-hour window, progression suggestions and a check of every plan the coach writes (rest days,
+  hard finger days 48 h apart) are plain Python the coach gets as input, so they are testable and explainable.
+- **Context:** each conversation starts with a compact snapshot (profile, goals, plan, recent sessions, load, tests),
+  plus short summaries of recent conversations and a coaching handbook written for the app.
+- **Feedback loop:** a short weekly check-in form on Sundays, a "did you like this session?" tap and a
+  "what has worked?" review that lines up training, check-ins and test results.
+- **Stack:** FastAPI and SQLite on Fly.io (one small machine with a volume), vanilla JavaScript PWA with no build step,
+  Anthropic API, multiple users with their own data and API key, weekly e-mail report, automatic backups, unit tests
+  for the rules.
+
+The rest of this README is the detailed (Norwegian) documentation I keep for myself.
+
+---
+
+<a id="norsk"></a>
+
+## Norsk
+
 En personlig treningsapp for klatring, fingerbrett, styrke, løping og fjell.
 Du chatter med en AI-trener (Claude) som logger øktene dine, holder en
 ukeplan, husker mål og skader, og slår opp i historikken
 før den gir råd. Hver mandag kommer et ukesbrev på e-post med en oppsummering av uka som var.
 
-Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på
-[Fly.io](https://fly.io): https://treningslogg-1b1f.fly.dev
+Appen er en PWA (nettside som installeres på hjemskjermen) og kjører på [Fly.io](https://fly.io).
 
 **Flere brukere:** hver bruker logger inn med e-post og passord, har sine egne data og
 sin egen trener, og bruker sin egen Claude API-nøkkel. Eieren inviterer nye brukere
